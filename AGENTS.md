@@ -42,6 +42,19 @@ with MP4 metadata at the front for progressive playback. There is no WebM
 alternative. The camera travels forward and cuts back on looping, as in
 the original; this is not a seamless circular camera path.
 
+The video source is deliberately stored in `data-src`, with `preload="none"`.
+JavaScript attaches it only when reduced motion is off. CSS alone cannot
+prevent a hidden video downloading or playing. Reduced motion, including
+a live preference change, restores the poster and hides the playback button.
+The button works with keyboard and touch; a user's pause survives scrolling
+away and back. Leaving the viewport or hiding the tab also pauses playback.
+Without JavaScript the poster and a normal YouTube link remain usable.
+
+The YouTube iframe is created only on activation. Its preview shares the
+exact hero poster URL to reuse that download. `tools/render_hero.py` therefore
+expects three poster references (hero, preview, Open Graph), and one film
+reference, including when that film reference is in `data-src`.
+
 The original hero was added on 2026-11-22. Its shot matches `02-kelp` in
 the renderer's `native/tools/reel.py`: world 26, fly keys 8–9 with 2.5 m
 added to the camera and target heights, fov 0.85, animation starting at
@@ -96,3 +109,74 @@ Merge the completed feature branch into main and push main to trigger
 Pages publication; no separate build is needed. Verify the Pages build
 and compare the live film and poster with the committed files before
 reporting completion. The owner reviews the published result afterwards.
+
+## Gallery stills, 2026-12-11
+
+The great white, hammerhead school and longship pictures were rendered on
+homarchy's NVIDIA RTX 4050 / Vulkan from noatun-impl commit
+`bf6df0fa0aaf3c3921dcc8fb4385aeba42c38c20` (generator 17). Only rendered
+images were brought into this repository. The hero film and 1600 × 900
+poster were not regenerated. No colour grading or scene changes were made.
+The high preset includes the current animal motion, sand and caustics.
+
+These are equivalent render commands from a prepared private checkout's
+`native/` directory. Shot JSON contains camera instructions, not scene
+buffers; keep the intermediate render files outside this public repository.
+
+```sh
+cargo build --locked --release
+shots=/tmp/noatun-stills-t111
+mkdir -p "$shots"
+cat > "$shots/great-white.json" <<'JSON'
+{"follow":0,"keys":[[3.2,0.6,0.8,0]],"fov":0.65,"still":true,"time":12}
+JSON
+cat > "$shots/hammerheads.json" <<'JSON'
+{"follow":0,"keys":[[7,1,-2,-3]],"fov":0.75,"still":true,"time":12}
+JSON
+cat > "$shots/longship.json" <<'JSON'
+{"around":[68.47021484375,-42.75,-40.09022521972656],"keys":[[22,6,172,2]],"fov":0.75,"still":true,"time":12}
+JSON
+render_still() {
+  XDG_DATA_HOME="$shots/data" target/release/abyssal-native --headless \
+    --preset=high --q:foveation=false --q:dynamic_resolution=false \
+    --q:dynamic_detail=false --size=2560 "--q:world=$2" "$3" \
+    "--reel=$shots/$1.json" "--out=$shots/$1"
+}
+render_still great-white 14 --q:feature_creature=greatwhite
+render_still hammerheads 7 --q:feature_creature=hammerhead
+render_still longship 2 --q:feature=longship
+```
+
+The renderer averages two subpixel samples into a square PNG. Crop its
+centre to 16:9, then downsample with ImageMagick; repeat for each shot:
+
+```sh
+magick "$shots/great-white.png" -gravity center -crop 2560x1440+0+0 \
+  +repage -resize 1280x720 -strip -quality 75 great-white.webp
+magick "$shots/great-white.png" -gravity center -crop 2560x1440+0+0 \
+  +repage -resize 640x360 -strip -quality 75 great-white-640.webp
+```
+
+All gallery images have 1280 × 720 and 640 × 360 WebP variants, explicit
+dimensions and `srcset`/`sizes` matching the grid. The nine older JPEGs
+remain as originals; their WebP variants use ImageMagick `-resize 1280x`
+or `-resize 640x`, `-strip -quality 75`. The hero poster keeps its original
+size, format and content hash.
+
+The animals described as “bläckfiskar” in Swedish are **squid**, not octopus
+(the app's drifters have eight arms and two tentacles). The great white and
+hammerheads belong in the Tripo credit, per native/CREDITS.md; squid and
+the procedural longship do not belong in that list.
+
+Validation used Chromium 158, 390 × 844 CSS pixels / DPR 2, empty cache,
+150 ms latency and 1.6 Mbit/s, before and after with the same full-page
+scroll. The website's requested resource bodies fell from 5.11 MB to
+4.83 MB with the hero film, and to 1.00 MB with reduced motion (decimal
+MB; excludes third-party traffic and playback of the separate YouTube film).
+Keyboard pause/resume, persistent pause, viewport pause, live motion
+preference changes, no-JavaScript fallback, and 640 px selection at DPR 1
+were checked. All 28 website URLs returned HTTP 200. External links were
+also checked: Tripo's existing sponsored invite returns a Cloudflare bot
+challenge (403) to automation; the other eight destinations returned 200.
+Keep the invite intact rather than dropping its referral parameters to
+make an automated link check pass.

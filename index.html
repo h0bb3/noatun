@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noatun: Sunken Gardens</title>
-<meta name="description" content="A diving garden in VR, native on Meta Quest 3: every dive is a world grown from a seed, with its own seabed, rock and gardens, and mantas, sharks, turtles, whales and reef fish. Written in Rust; in development.">
+<meta name="description" content="A diving garden in VR, native on Meta Quest 3. Explore kelp forests and sunken ruins, with great whites, schools of hammerheads and caustic light over rippled sand.">
 <link rel="canonical" href="https://h0bb3.github.io/noatun/">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <meta property="og:title" content="Noatun: Sunken Gardens">
-<meta property="og:description" content="A diving garden in VR, native on Meta Quest 3. Every dive is a world grown from a seed.">
+<meta property="og:description" content="A diving garden in VR, native on Meta Quest 3. Kelp forests, sunken ruins, great whites and schools of hammerheads, in worlds grown from a seed.">
 <meta property="og:image" content="https://h0bb3.github.io/noatun/img/hero.jpg?v=588aaa405df5">
+<meta property="og:image:alt" content="Sunlight filters through a kelp forest over the seabed in Noatun: Sunken Gardens.">
 <meta property="og:image:width" content="1600">
 <meta property="og:image:height" content="900">
 <meta property="og:type" content="website">
@@ -22,6 +24,9 @@
   body { margin: 0; background: var(--deep); color: var(--foam);
          font: 17px/1.6 "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif; }
   a { color: var(--glow); text-underline-offset: 3px; }
+  button { font: inherit; cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--glow); outline-offset: 5px; }
+  [hidden] { display: none !important; }
   .hero { position: relative; height: 100svh; min-height: 420px; overflow: hidden; display: grid; place-items: center; text-align: center; }
   .hero video, .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .hero::after { content: ""; position: absolute; inset: 0;
@@ -30,11 +35,19 @@
   h1 { margin: 0; font-weight: 400; font-size: clamp(2.4rem, 9vw, 5.5rem); letter-spacing: .32em; margin-right: -.32em; }
   .sub { margin: .6em 0 0; font-size: clamp(.95rem, 2.8vw, 1.5rem); letter-spacing: .34em; margin-right: -.34em; text-transform: uppercase; }
   .tag { margin: 1.6em 0 0; font-size: clamp(.95rem, 2.2vw, 1.15rem); color: var(--foam); }
+  .motion-toggle { position: absolute; z-index: 1; bottom: 24px; right: 24px;
+                   min-height: 44px; padding: 8px 14px; color: var(--foam);
+                   background: rgba(4,22,29,.85); border: 1px solid var(--mist); border-radius: 6px; font-size: .85rem; }
   main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 56px; }
   .lead { max-width: 62ch; margin: 0 auto 40px; text-align: center; color: var(--mist); text-wrap: balance; }
   .lead strong { color: var(--foam); font-weight: 400; }
   .film { aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--water); }
   .film iframe { display: block; width: 100%; height: 100%; border: 0; }
+  .film-preview { position: relative; display: grid; place-items: center; width: 100%; height: 100%;
+                  padding: 16px; border: 0; color: var(--foam); background: var(--water); text-decoration: none; }
+  .film-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .65; }
+  .film-preview span { position: relative; padding: 10px 18px; border: 1px solid var(--foam);
+                       border-radius: 6px; background: rgba(4,22,29,.85); text-align: center; }
   .filmlink { margin: 8px 0 40px; font-size: .9rem; color: var(--mist); text-align: center; }
   .shots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin: 0; padding: 0; list-style: none; }
   .shots img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
@@ -48,14 +61,15 @@
 </head>
 <body>
 <header class="hero">
-  <video autoplay muted loop playsinline poster="img/hero.jpg?v=588aaa405df5" aria-hidden="true">
-    <source src="img/hero.mp4?v=bf2d7b694c69" type="video/mp4">
+  <video id="hero-video" width="1280" height="720" autoplay muted loop playsinline preload="none" poster="img/hero.jpg?v=588aaa405df5" aria-hidden="true">
+    <source data-src="img/hero.mp4?v=bf2d7b694c69" type="video/mp4">
   </video>
   <div class="title">
     <h1>NOATUN</h1>
     <p class="sub">Sunken Gardens</p>
     <p class="tag">A diving garden in VR, native on Meta Quest 3</p>
   </div>
+  <button class="motion-toggle" type="button" aria-controls="hero-video" hidden>Pause background video</button>
 </header>
 
 <main>
@@ -65,32 +79,41 @@
     nowhere you have to be. You steer by looking where you want to go.
   </p>
 
-  <div class="film">
-    <iframe src="https://www.youtube-nocookie.com/embed/LKpfEWuEbvA" title="Noatun: Sunken Gardens, the film"
-            loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen></iframe>
+  <div class="film" id="film">
+    <a class="film-preview" href="https://youtu.be/LKpfEWuEbvA">
+      <img src="img/hero.jpg?v=588aaa405df5" width="1600" height="900" loading="lazy" alt="">
+      <span>Play the film on YouTube</span>
+    </a>
   </div>
   <p class="filmlink"><a href="https://youtu.be/LKpfEWuEbvA">Watch the film on YouTube</a> (4K, 85 seconds)</p>
 
   <ul class="shots">
-    <li><img src="img/orca.jpg" alt="An orca bull in open blue water, a cow and a calf following behind him" loading="lazy"><span>Orcas in the open sea</span></li>
-    <li><img src="img/whale.jpg" alt="A humpback whale and her calf passing through a kelp forest" loading="lazy"><span>Humpback and calf</span></li>
-    <li><img src="img/shark.jpg" alt="A shark gliding past, a shoal of small fish behind it" loading="lazy"><span>Shark</span></li>
-    <li><img src="img/manta.jpg" alt="A manta ray seen from below, gliding between kelp under a shoal of small fish" loading="lazy"><span>Manta</span></li>
-    <li><img src="img/reef.jpg" alt="Clownfish among kelp above a coral bed" loading="lazy"><span>Reef fish</span></li>
-    <li><img src="img/statue.jpg" alt="The Venus de Milo standing among coral and fallen column drums" loading="lazy"><span>Venus de Milo</span></li>
-    <li><img src="img/tholos.jpg" alt="A ring of sunken columns among kelp and coral" loading="lazy"><span>Sunken ruins</span></li>
-    <li><img src="img/submarine.jpg" alt="A sunken submarine on the seabed, its tower and deck gun before a kelp forest" loading="lazy"><span>The submarine</span></li>
-    <li><img src="img/night.jpg" alt="The seabed at night, lit by drifting points of green light" loading="lazy"><span>Night dive</span></li>
+    <li><img src="img/great-white.webp" srcset="img/great-white-640.webp 640w, img/great-white.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A great white shark swimming through blue open water" loading="lazy" decoding="async"><span>A great white beyond the drop-off</span></li>
+    <li><img src="img/hammerheads.webp" srcset="img/hammerheads-640.webp 640w, img/hammerheads.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A school of hammerhead sharks swimming together in open water" loading="lazy" decoding="async"><span>The hammerhead school</span></li>
+    <li><img src="img/longship.webp" srcset="img/longship-640.webp 640w, img/longship.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken Viking longship on the sandy seabed, with caustic light across the bottom" loading="lazy" decoding="async"><span>Sand, light and a sunken longship</span></li>
+    <li><img src="img/orca.webp" srcset="img/orca-640.webp 640w, img/orca.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="An orca bull in open blue water, a cow and a calf following behind him" loading="lazy" decoding="async"><span>Orcas in the open sea</span></li>
+    <li><img src="img/whale.webp" srcset="img/whale-640.webp 640w, img/whale.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A humpback whale and her calf passing through a kelp forest" loading="lazy" decoding="async"><span>Humpback and calf</span></li>
+    <li><img src="img/shark.webp" srcset="img/shark-640.webp 640w, img/shark.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A shark gliding past, a shoal of small fish behind it" loading="lazy" decoding="async"><span>Shark</span></li>
+    <li><img src="img/manta.webp" srcset="img/manta-640.webp 640w, img/manta.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A manta ray seen from below, gliding between kelp under a shoal of small fish" loading="lazy" decoding="async"><span>Manta</span></li>
+    <li><img src="img/reef.webp" srcset="img/reef-640.webp 640w, img/reef.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="Clownfish among kelp above a coral bed" loading="lazy" decoding="async"><span>Reef fish</span></li>
+    <li><img src="img/statue.webp" srcset="img/statue-640.webp 640w, img/statue.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The Venus de Milo standing among coral and fallen column drums" loading="lazy" decoding="async"><span>Venus de Milo</span></li>
+    <li><img src="img/tholos.webp" srcset="img/tholos-640.webp 640w, img/tholos.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A ring of sunken columns among kelp and coral" loading="lazy" decoding="async"><span>Sunken ruins</span></li>
+    <li><img src="img/submarine.webp" srcset="img/submarine-640.webp 640w, img/submarine.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken submarine on the seabed, its tower and deck gun before a kelp forest" loading="lazy" decoding="async"><span>The submarine</span></li>
+    <li><img src="img/night.webp" srcset="img/night-640.webp 640w, img/night.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The seabed at night, lit by drifting points of green light" loading="lazy" decoding="async"><span>Night dive</span></li>
   </ul>
 
   <section>
     <h2>What it is</h2>
     <p>Every dive is a world grown from a seed: its own seabed, rock, gardens
-      and landmark, by day, at dusk or at night. Sharks, turtles, mantas or
-      reef fish swim their own rounds in it. In some worlds a humpback with
-      her calf or a pod of orcas keeps to the edge instead, where the
-      seabed falls away into the open sea: you have to swim out to find
-      them.</p>
+      and landmarks, by day, at dusk or at night. Ripples run across sandy
+      clearings, and moving patterns of light &mdash; caustics &mdash; play
+      over the bottom. Among the kelp and coral you may find sunken temples,
+      statues or a Viking longship lying on its side in the sand. Small squid
+      or jellyfish drift in the water.</p>
+    <p>Sharks, turtles, mantas or reef fish swim their rounds in the garden.
+      Out beyond the drop-off, you can meet a humpback with her calf, a pod
+      of orcas, a solitary great white or a school of hammerheads. Some come
+      closer to look at the diver before returning to open water.</p>
     <p>It runs natively on the headset, with no computer attached. All
       pictures on this page are rendered by the app itself.</p>
   </section>
@@ -125,7 +148,7 @@
     <p>Based on <a href="https://github.com/Noniv/abyssal-garden">Abyssal Garden</a>
       by Maksymilian Dendura / Noniv (MIT licence), whose look, light and
       water this keeps.</p>
-    <p>The manta, the shark, the turtle, the whale, the orcas, the reef fish,
+    <p>The manta, the shark, the great white, the hammerheads, the turtle, the whale, the orcas, the reef fish,
       the submarine and one of the statues were generated with <a href="https://studio.tripo3d.ai/?utm_source=creator_invite&amp;utm_medium=linkcopy&amp;utm_campaign=referral_landing_page&amp;invite_code=WGGNL1&amp;uid=10421584" rel="sponsored noopener">Tripo</a>
       (an invite link: signing up through it supports this project).</p>
     <p>The statues from antiquity are 3D scans of plaster casts in the Royal
@@ -138,5 +161,67 @@
     <p>Made by <a href="https://github.com/h0bb3">h0bb3</a>.</p>
   </footer>
 </main>
+<script>
+  const hero = document.querySelector('.hero');
+  const video = document.querySelector('#hero-video');
+  const source = video.querySelector('source');
+  const toggle = document.querySelector('.motion-toggle');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let userPaused = false;
+  let inView = true;
+
+  function updateLabel() {
+    toggle.textContent = video.paused ? 'Play background video' : 'Pause background video';
+  }
+  function updatePlayback() {
+    toggle.hidden = reducedMotion.matches;
+    if (reducedMotion.matches) {
+      video.pause();
+      if (source.hasAttribute('src')) {
+        source.removeAttribute('src');
+        video.load(); // Return to the poster, including after a preference change.
+      }
+    } else if (inView && !document.hidden && !userPaused) {
+      if (!source.hasAttribute('src')) {
+        source.src = source.dataset.src;
+        video.load();
+      }
+      video.play().catch(updateLabel);
+    } else {
+      video.pause();
+    }
+    updateLabel();
+  }
+  toggle.addEventListener('click', () => {
+    userPaused = !video.paused;
+    updatePlayback();
+  });
+  video.addEventListener('play', updateLabel);
+  video.addEventListener('pause', updateLabel);
+  reducedMotion.addEventListener('change', updatePlayback);
+  document.addEventListener('visibilitychange', updatePlayback);
+  new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    updatePlayback();
+  }).observe(hero);
+  updatePlayback();
+
+  // Keep the link usable without JavaScript; load the embedded player on request.
+  const filmLink = document.querySelector('.film-preview');
+  const filmButton = document.createElement('button');
+  filmButton.type = 'button';
+  filmButton.className = filmLink.className;
+  filmButton.append(...filmLink.childNodes);
+  filmLink.replaceWith(filmButton);
+  filmButton.addEventListener('click', () => {
+    const player = document.createElement('iframe');
+    player.src = 'https://www.youtube-nocookie.com/embed/LKpfEWuEbvA?autoplay=1';
+    player.title = 'Noatun: Sunken Gardens, the film';
+    player.allow = 'autoplay; encrypted-media; gyroscope; picture-in-picture; fullscreen';
+    player.allowFullscreen = true;
+    filmButton.replaceWith(player);
+    player.focus();
+  }, {once: true});
+</script>
 </body>
 </html>

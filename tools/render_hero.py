@@ -74,7 +74,8 @@ def main():
     run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-xerror", "-i", video, "-f", "null", "-"])
     page = site / "index.html"
     html = page.read_text()
-    for asset, expected in ((video, 1), (poster, 2)):
+    # The poster is shared by the hero, Open Graph and the film's click-to-load preview.
+    for asset, expected in ((video, 1), (poster, 3)):
         relative = f"img/{asset.name}"
         version = hashlib.sha256(asset.read_bytes()).hexdigest()[:12]
         html, count = re.subn(
