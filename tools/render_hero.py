@@ -2,7 +2,9 @@
 """Render the landing-page film using a prepared, private noatun-impl checkout."""
 
 import argparse
+import hashlib
 import json
+import re
 import subprocess
 from pathlib import Path
 
@@ -70,8 +72,20 @@ def main():
         "-q:v", "2", "-update", "1", poster,
     ])
     run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-xerror", "-i", video, "-f", "null", "-"])
+    page = site / "index.html"
+    html = page.read_text()
+    for asset, expected in ((video, 1), (poster, 2)):
+        relative = f"img/{asset.name}"
+        version = hashlib.sha256(asset.read_bytes()).hexdigest()[:12]
+        html, count = re.subn(
+            re.escape(relative) + r"(?:\?v=[0-9a-f]+)?",
+            f"{relative}?v={version}", html,
+        )
+        if count != expected:
+            raise SystemExit(f"Expected {expected} references to {relative} in index.html, found {count}")
     video.replace(site / "img" / "hero.mp4")
     poster.replace(site / "img" / "hero.jpg")
+    page.write_text(html)
     print(f"Updated {site / 'img' / 'hero.mp4'} and hero.jpg")
 
 
