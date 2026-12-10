@@ -2,8 +2,9 @@
 
 This public repository serves https://h0bb3.github.io/noatun/. GitHub Pages
 publishes the repository root from **main** (legacy Pages build). A push to
-a feature branch does not publish the site. Obtain the owner's explicit
-approval before merging to main or otherwise publishing.
+a feature branch does not publish the site. The owner's workflow, clarified
+on 2026-12-10, is to review after publication: requested website work is
+complete when merged, pushed, published and checked on the live site.
 
 The app and renderer live in the separate, private `h0bb3/noatun-impl`
 repository. Do not copy their source, binaries, scene buffers or signing
@@ -62,5 +63,7 @@ Use `--encode-only` to repeat encoding from the existing local master.
 Before committing, check `ffprobe img/hero.mp4`, inspect the first, middle
 and last frames plus the poster, and compare with the previous film.
 Show before/after stills for owner review. Keep local masters out of git.
-Once the owner approves, merging the reviewed feature branch into main
-and pushing main triggers Pages publication; no separate build is needed.
+Merge the completed feature branch into main and push main to trigger
+Pages publication; no separate build is needed. Verify the Pages build
+and compare the live film and poster with the committed files before
+reporting completion. The owner reviews the published result afterwards.
