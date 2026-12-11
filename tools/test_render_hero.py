@@ -2,11 +2,14 @@
 
 import copy
 import json
+import os
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -15,6 +18,33 @@ import render_hero as hero
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMIT = "a" * 40
+
+# A stand-in for a stuck ffprobe/ffmpeg/renderer: records its own and a
+# grandchild's pid, then hangs. Real processes, so timeouts and signals are real.
+HANG = """#!/usr/bin/env python3
+import os, subprocess, sys, time
+child = subprocess.Popen(["sleep", "600"])
+with open(os.environ["HERO_TEST_PIDS"], "a") as out:
+    out.write(f"{os.getpid()} {child.pid}\\n")
+time.sleep(600)
+"""
+
+
+def alive(pid):
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return state != "Z"
+
+
+def wait_for(predicate, seconds=20):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.05)
+    return False
 
 
 class HeroTests(unittest.TestCase):
@@ -403,6 +433,201 @@ class HeroTests(unittest.TestCase):
                 hero.render_master(self.site, Path("/private/native"), self.work, self.recipe)
         with self.assertRaisesRegex(hero.HeroError, "without --encode-only"):
             self.encode()
+        self.unchanged()
+
+    # --- t262: isolated attempts, publication lock, time limits, interrupts ---
+
+    def install_cli(self):
+        script = self.site / "tools" / "render_hero.py"
+        shutil.copy2(ROOT / "tools" / "render_hero.py", script)
+        return script
+
+    def hanging_tools(self, *names):
+        """A PATH whose named tools hang; returns (env, pid file)."""
+        bin_dir = self.site / "fake-bin"
+        bin_dir.mkdir(exist_ok=True)
+        for name in names:
+            (bin_dir / name).write_text(HANG)
+            (bin_dir / name).chmod(0o755)
+        pids = self.site / "pids.txt"
+        env = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}", HERO_TEST_PIDS=str(pids))
+        return env, pids
+
+    def bystander(self):
+        """Another agent's process: it must survive our timeouts and interrupts."""
+        process = subprocess.Popen(["sleep", "600"])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process
+
+    def manifests(self):
+        return [json.loads(path.read_text()) for path in sorted(self.work.glob("runs/*/manifest.json"))]
+
+    def assert_group_stopped(self, pids):
+        recorded = [int(pid) for line in pids.read_text().split("\n") if line for pid in line.split()]
+        self.assertTrue(recorded)
+        for pid in recorded:
+            self.assertTrue(wait_for(lambda: not alive(pid), 10), f"process {pid} still runs")
+
+    def test_timeout_stops_own_child_and_grandchild_only(self):
+        env, pids = self.hanging_tools("ffprobe")
+        other = self.bystander()
+        started = time.monotonic()
+        with self.assertRaisesRegex(hero.HeroError, "1 s time limit"):
+            hero.run([self.site / "fake-bin" / "ffprobe"], step="ffprobe", timeout=1, env=env)
+        self.assertLess(time.monotonic() - started, 1 + hero.GRACE_SECONDS + 3)
+        self.assert_group_stopped(pids)
+        self.assertIsNone(other.poll())
+
+    def test_cli_timeout_saves_failed_report_and_leaves_site_intact(self):
+        script = self.install_cli()
+        env, pids = self.hanging_tools("ffprobe")
+        result = subprocess.run([sys.executable, script, "/unused", "--encode-only", "--ffprobe-timeout", "1"],
+                                env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("time limit", result.stderr)
+        self.assert_group_stopped(pids)
+        [manifest] = self.manifests()
+        self.assertEqual((manifest["status"], manifest["source_run"], manifest["timeouts"]["ffprobe"]),
+                         ("failed", "legacy", 1))
+        self.assertEqual(manifest["steps"][-1]["status"], "timed-out")
+        self.assertEqual(json.loads((self.work / "provenance.json").read_text()), self.record)
+        self.unchanged()
+
+    def test_cli_interrupt_stops_children_and_saves_incomplete_report(self):
+        script = self.install_cli()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            with self.subTest(signal=sig.name):
+                env, pids = self.hanging_tools("ffprobe")
+                pids.unlink(missing_ok=True)
+                other = self.bystander()
+                cli = subprocess.Popen([sys.executable, script, "/unused", "--encode-only"], env=env,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                self.assertTrue(wait_for(lambda: pids.exists() and pids.read_text().endswith("\n")))
+                cli.send_signal(sig)
+                _, stderr = cli.communicate(timeout=30)
+                self.assertEqual(cli.returncode, 130, stderr)
+                self.assertIn("Incomplete report", stderr)
+                self.assert_group_stopped(pids)
+                self.assertIsNone(other.poll())
+                manifest = self.manifests()[-1]
+                self.assertEqual(manifest["status"], "interrupted")
+                self.assertEqual(manifest["steps"][-1]["status"], "interrupted")
+                self.unchanged()
+
+    def test_publication_lock_is_exclusive_and_released_when_holder_dies(self):
+        holder = subprocess.Popen([sys.executable, "-c", (
+            "import sys, time; sys.path.insert(0, sys.argv[1]); import render_hero as h; from pathlib import Path\n"
+            "lock = h.publication_lock(Path(sys.argv[2]), owner='holder'); lock.__enter__()\n"
+            "print('locked', flush=True); time.sleep(600)"), str(ROOT / "tools"), str(self.site)],
+            stdout=subprocess.PIPE, text=True)
+        self.addCleanup(holder.stdout.close)
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        self.assertEqual(holder.stdout.readline().strip(), "locked")
+        with self.assertRaisesRegex(hero.HeroError, f"pid {holder.pid} holder"):
+            with hero.publication_lock(self.site, timeout=0.5):
+                self.fail("lock acquired while held")
+        # A blocked publication leaves everything as it was.
+        with mock.patch.object(hero, "verify_media"), mock.patch.object(hero, "run", side_effect=self.fake_encode):
+            with self.assertRaisesRegex(hero.HeroError, "holds"):
+                hero.encode_master(self.site, self.work, self.recipe, lock_timeout=0.5)
+        self.unchanged()
+        holder.kill()  # SIGKILL: no cleanup code runs, the kernel releases flock.
+        holder.wait()
+        with hero.publication_lock(self.site, timeout=5):
+            pass
+
+    def test_publication_after_another_one_finished_is_refused(self):
+        # The second attempt snapshots the site, a first attempt publishes
+        # meanwhile, and the second must not install its products over it.
+        inner_done = []
+        def encode(command, **kwargs):
+            result = self.fake_encode(command, **kwargs)
+            if Path(command[-1]).name == "hero.jpg" and not inner_done:
+                inner_done.append(True)
+                def other(command, **kwargs):
+                    Path(command[-1]).write_bytes(b"other " + Path(command[-1]).name.encode())
+                    return subprocess.CompletedProcess(command, 0)
+                with mock.patch.object(hero, "run", side_effect=other):
+                    hero.encode_master(self.site, self.work, self.recipe)
+            return result
+        with mock.patch.object(hero, "verify_media"), mock.patch.object(hero, "run", side_effect=encode):
+            with self.assertRaisesRegex(hero.HeroError, "changed during encoding"):
+                hero.encode_master(self.site, self.work, self.recipe)
+        video, poster = self.paths[0].read_bytes(), self.paths[1].read_bytes()
+        self.assertEqual((video, poster), (b"other hero.mp4", b"other hero.jpg"))
+        html = self.paths[2].read_text()
+        self.assertIn(f"hero.mp4?v={hero.digest(self.paths[0])[:12]}", html)
+        self.assertEqual(html.count(f"hero.jpg?v={hero.digest(self.paths[1])[:12]}"), 3)
+
+    def test_two_real_cli_publications_never_mix_files(self):
+        script = self.install_cli()
+        run_id = "20261211T120000Z-1-abcdef"
+        source = self.work / "runs" / run_id
+        source.mkdir(parents=True)
+        for name in ("hero-shot.json", "render.log", "master_wide.mp4", "provenance.json"):
+            shutil.copy2(self.work / name, source / name)
+        evidence = {path.name: path.read_bytes() for path in source.iterdir()}
+        commands = [[sys.executable, script, "/unused", "--encode-only"],
+                    [sys.executable, script, "/unused", "--encode-only", "--run", run_id]]
+        processes = [subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                     for command in commands]
+        results = [(process.wait(timeout=120), *process.communicate()) for process in processes]
+        codes = sorted(code for code, _, _ in results)
+        self.assertIn(0, codes, results)
+        for code, _, stderr in results:
+            if code:
+                self.assertRegex(stderr, "changed during encoding|holds")
+        html = self.paths[2].read_text()
+        self.assertEqual(html.count(f"hero.mp4?v={hero.digest(self.paths[0])[:12]}"), 1)
+        self.assertEqual(html.count(f"hero.jpg?v={hero.digest(self.paths[1])[:12]}"), 3)
+        hero.verify_media(self.paths[0], "video")
+        hero.verify_media(self.paths[1], "poster")
+        # Each attempt has its own report; the selected evidence is not relabelled.
+        manifests = self.manifests()
+        self.assertEqual(len([m for m in manifests if m["mode"] == "encode-only"]), 2)
+        self.assertEqual(sorted(m["source_run"] for m in manifests if m["id"] != run_id), sorted(["legacy", run_id]))
+        self.assertEqual({path.name: path.read_bytes() for path in source.iterdir()}, evidence)
+        self.assertEqual(json.loads((self.work / "provenance.json").read_text()), self.record)
+        self.assertFalse(list(self.work.glob("runs/*/encode-*")))
+        self.assertFalse(list(self.work.glob("runs/*/publish-*")))
+
+    def test_render_attempts_get_separate_directories(self):
+        attempts = [hero.Attempt(self.work, "render") for _ in range(2)]
+        self.assertNotEqual(attempts[0].dir, attempts[1].dir)
+        def render(command, **kwargs):
+            if command[0] != "cargo":
+                out = Path(command[2].removeprefix("--out=")).parent
+                shutil.copy2(self.media / "valid.mp4", out / "master_wide.mp4")
+                kwargs["stdout"].write(f"camera within 0.4 m of rock in 0 of 270 frames\n# {out.name}\n")
+            return subprocess.CompletedProcess(command, 0)
+        with mock.patch.object(hero, "renderer_revision", return_value=COMMIT), \
+             mock.patch.object(hero, "run", side_effect=render), mock.patch.object(hero, "verify_media"):
+            for attempt in attempts:
+                hero.render_master(self.site, Path("/private/native"), attempt.dir, self.recipe)
+        for attempt in attempts:
+            self.assertIn(attempt.dir.name, (attempt.dir / "render.log").read_text())
+            hero.verify_provenance(attempt.dir, self.recipe)
+            self.assertEqual(hero.resolve_source(self.work, attempt.id), attempt.dir)
+        # The t207 flat evidence was neither moved nor rewritten.
+        self.assertEqual(json.loads((self.work / "provenance.json").read_text()), self.record)
+        self.unchanged()
+
+    def test_run_selection_is_explicit_and_requires_certified_master(self):
+        uncertified = hero.Attempt(self.work, "render")
+        (uncertified.dir / "master_wide.mp4").write_bytes(b"interrupted render")
+        uncertified.finish("interrupted", "KeyboardInterrupt")
+        for selection, message in (("../hero", "run id"), ("latest", "run id"), (uncertified.id, "no certified")):
+            with self.subTest(selection=selection):
+                with self.assertRaisesRegex(hero.HeroError, message):
+                    hero.resolve_source(self.work, selection)
+        self.assertEqual(hero.resolve_source(self.work, "legacy"), self.work)
+        script = self.install_cli()
+        result = subprocess.run([sys.executable, script, "/unused", "--run", uncertified.id],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("requires --encode-only", result.stderr)
         self.unchanged()
 
 

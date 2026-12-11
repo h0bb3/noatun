@@ -60,7 +60,9 @@ Loading is limited to 15 seconds; user pause and reduced motion are respected.
 The same test command includes [hero recovery checks](docs/t228-hero-recovery.md).
 
 Hero regeneration and safe reuse of a local render are documented in
-[AGENTS.md](AGENTS.md) and [the validation record](docs/t207-hero-validation.md).
+[AGENTS.md](AGENTS.md), [the validation record](docs/t207-hero-validation.md)
+and [render isolation](docs/t262-render-isolation.md) (per-attempt run
+directories, publication lock, time limits and Ctrl-C handling).
 Tooling checks require Python 3, FFmpeg with libx264 and libwebp, and ffprobe:
 
 ```sh

@@ -104,13 +104,15 @@ poster is frame zero of the master, downsampled to 1600 × 900. The script
 updates all film/poster URLs in `index.html` with a `?v=` content hash,
 including the Open Graph image, so returning visitors get the new assets.
 
-Masters, render log and source commit/command are saved under ignored
-`.local/hero/`. The renderer also produces an unused portrait master.
-After rendering, the script requires all 270 camera positions to clear
-solid rock and verifies the master before saving its provenance. Use
-`--encode-only` to repeat encoding from a verified local master; see the
-validation contract below. Old masters without that metadata require a
-fresh render and cannot be silently adopted.
+Each attempt gets its own ignored directory `.local/hero/runs/<run id>/`
+with `manifest.json`; a render keeps its master, render log, saved shot and
+provenance there (see t262 below). The renderer also produces an unused
+portrait master. After rendering, the script requires all 270 camera
+positions to clear solid rock and verifies the master before saving its
+provenance. Use `--encode-only --run <run id>` to repeat encoding from a
+certified master, or plain `--encode-only` for the older flat t207 cache;
+see the validation contract below. Old masters without that metadata
+require a fresh render and cannot be silently adopted.
 
 Before committing, check `ffprobe img/hero.mp4`, inspect the first, middle
 and last frames plus the poster, and compare with the previous film.
@@ -122,7 +124,8 @@ reporting completion. The owner reviews the published result afterwards.
 
 ## Hero validation and replacement (t207)
 
-- `.local/hero/provenance.json` version 2 binds the master and render log
+- `provenance.json` version 2 (in a run directory, or the flat t207
+  `.local/hero/` cache) binds the master and render log
   by SHA-256 to a saved `hero-shot.json`, full camera/render recipe, clean
   renderer commit, exact render options and successful 0/270 rock-clearance
   report. A fresh render invalidates the old certificate before replacing
@@ -141,7 +144,7 @@ reporting completion. The owner reviews the published result afterwards.
   1600 × 900 JPEG. No GPU is needed for these checks or re-encoding.
 - Film, poster and versioned HTML (one film/three poster references) are all
   staged and checked before any destination changes. Original files are
-  backed up under `.local/hero/publish-*`; caught installation errors restore
+  backed up under the attempt's `publish-*` directory; caught installation errors restore
   earlier replacements. If rollback itself fails, backups remain and the
   error gives their location. Three renames are **not one atomic update**:
   SIGKILL/power loss can leave a mixed set and requires inspection/recovery.
@@ -150,6 +153,42 @@ reporting completion. The owner reviews the published result afterwards.
   and ffprobe installed, plus the required `npm test`. Python tests use
   temporary synthetic movies and stubbed rendering; they never run a GPU
   render or change the real site's assets/private renderer.
+
+## Hero render isolation (t262)
+
+- Every invocation of `tools/render_hero.py` creates
+  `.local/hero/runs/<UTC time>Z-<pid>-<random>/` with `manifest.json`
+  (mode, status running/published/failed/interrupted, source run, per-step
+  program/time limit/duration/status, published hashes or error). A render
+  writes `hero-shot.json`, `render.log`, `master*` and finally
+  `provenance.json` only there; encode staging (`encode-*`) and t207
+  backups (`publish-*`) also live in the attempt's own directory.
+- `--encode-only --run <id>` reuses exactly that run's master and only if
+  its v2 provenance verifies. Its evidence is read, never rewritten: the new
+  attempt's manifest records `source_run` and the provenance SHA-256.
+  There is no implicit "latest". **Backward compatibility:** plain
+  `--encode-only` means `--run legacy`, the flat t207 `.local/hero/` cache,
+  under exactly the t207 rules (verified v2 provenance or a refusal telling
+  you to render again). New renders never write the flat layout. `--run`
+  without `--encode-only` is a usage error. A full render encodes its own run.
+- Only publication is serialized: `fcntl.flock` on `.local/hero/publish.lock`
+  (holder pid/run written in it; waits `--lock-timeout`, default 600 s, then
+  fails without changes). The kernel releases it when the holder dies, even
+  on SIGKILL. Under the lock the script re-checks that hero.mp4, hero.jpg
+  and index.html still equal the snapshot taken before encoding; if another
+  attempt published meanwhile it refuses, so master/poster/film/HTML never
+  mix. Renders may run in parallel in separate run directories.
+- Time limits per child process (seconds, CLI `--<step>-timeout`): git 60,
+  build 3600, render 7200, ffprobe 600, ffmpeg 1800. Each child starts in its
+  own session/process group; on timeout, Ctrl-C or SIGTERM the script sends
+  SIGTERM to that group, SIGKILL after 5 s, then writes status
+  failed/interrupted to the manifest and exits 1/130. It never signals
+  processes it did not start (another agent's renderer is untouched).
+  SIGKILL of the script itself still cannot run this cleanup (t207 limits).
+- Camera, quality, colour and encoder parameters are unchanged; no public
+  re-render was made. Tests use real hanging Python fixtures (with a
+  grandchild), real SIGINT/SIGTERM to the CLI, a SIGKILLed lock holder and
+  two concurrent real CLI encodes. See `docs/t262-render-isolation.md`.
 
 ## Gallery stills, 2026-12-11
 
