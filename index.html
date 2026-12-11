@@ -60,7 +60,7 @@
              padding: 0; margin: auto; border: 1px solid var(--mist); border-radius: 8px;
              background: var(--deep); color: var(--foam); overflow: hidden; }
   .gallery::backdrop { background: rgba(2, 12, 17, .92); }
-  .gallery-shell { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .gallery-shell { position: relative; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
   .gallery-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
   .gallery .gallery-title { margin: 0; font-size: 1rem; letter-spacing: .04em; text-transform: none; color: var(--mist); }
   .gallery button { min-width: 44px; min-height: 44px; padding: 8px 14px;
@@ -75,15 +75,18 @@
   .gallery-stage.is-zoomed { display: block; }
   .gallery-stage.is-zoomed img { width: var(--zoom-width); height: auto; max-width: none; max-height: none; }
   .gallery-status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; }
-  .gallery-bottom { padding: 12px 16px 16px; }
+  .gallery-bottom { min-height: 0; overflow: auto; padding: 12px 16px 16px; }
   .gallery-caption { margin: 0 0 10px; text-align: center; line-height: 1.4; }
+  .gallery-link { margin: 0 0 10px; }
+  .gallery-link label { display: block; font-size: .85rem; }
+  .gallery-link input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--mist); border-radius: 6px; background: var(--water); color: var(--foam); font: inherit; }
   .gallery-count { color: var(--mist); white-space: nowrap; }
   .gallery-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
   .gallery-actions button { flex: 0 1 116px; }
   @media (max-width: 600px) {
     .gallery { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
     .gallery-toolbar { padding: 8px 12px; }
-    .gallery-bottom { padding: 10px 12px 12px; }
+    .gallery-bottom { min-height: 0; overflow: auto; padding: 10px 12px 12px; }
     .gallery-actions button { flex: 1 1 92px; padding: 8px; }
   }
   @media (min-width: 601px) and (max-height: 500px) {
@@ -94,6 +97,8 @@
     .gallery-bottom { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 10px 10px; }
     .gallery-caption { font-size: .85rem; }
     .gallery-actions { display: grid; grid-template-columns: 1fr; gap: 6px; }
+    .gallery-link { position: absolute; left: 10px; right: 200px; bottom: 10px; z-index: 1;
+                    margin: 0; padding: 10px; background: var(--deep); border: 1px solid var(--mist); border-radius: 6px; }
   }
   h2 { margin: 56px 0 12px; font-weight: 400; font-size: 1rem; letter-spacing: .3em; text-transform: uppercase; color: var(--glow); }
   section p { max-width: 68ch; margin: 0 0 12px; color: var(--mist); }
@@ -132,18 +137,18 @@
 
   <p class="gallery-hint">Select a picture to explore it.</p>
   <ul class="shots" aria-label="Game images">
-    <li><a href="img/great-white.webp" aria-label="View larger: A great white beyond the drop-off"><img src="img/great-white.webp" srcset="img/great-white-640.webp 640w, img/great-white.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A great white shark swimming through blue open water" loading="lazy" decoding="async"><span>A great white beyond the drop-off</span></a></li>
-    <li><a href="img/hammerheads.webp" aria-label="View larger: The hammerhead school"><img src="img/hammerheads.webp" srcset="img/hammerheads-640.webp 640w, img/hammerheads.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A school of hammerhead sharks swimming together in open water" loading="lazy" decoding="async"><span>The hammerhead school</span></a></li>
-    <li><a href="img/longship.webp" aria-label="View larger: Sand, light and a sunken longship"><img src="img/longship.webp" srcset="img/longship-640.webp 640w, img/longship.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken Viking longship on the sandy seabed, with caustic light across the bottom" loading="lazy" decoding="async"><span>Sand, light and a sunken longship</span></a></li>
-    <li><a href="img/orca.webp" aria-label="View larger: Orcas in the open sea"><img src="img/orca.webp" srcset="img/orca-640.webp 640w, img/orca.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="An orca bull in open blue water, a cow and a calf following behind him" loading="lazy" decoding="async"><span>Orcas in the open sea</span></a></li>
-    <li><a href="img/whale.webp" aria-label="View larger: Humpback and calf"><img src="img/whale.webp" srcset="img/whale-640.webp 640w, img/whale.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A humpback whale and her calf passing through a kelp forest" loading="lazy" decoding="async"><span>Humpback and calf</span></a></li>
-    <li><a href="img/shark.webp" aria-label="View larger: Shark"><img src="img/shark.webp" srcset="img/shark-640.webp 640w, img/shark.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A shark gliding past, a shoal of small fish behind it" loading="lazy" decoding="async"><span>Shark</span></a></li>
-    <li><a href="img/manta.webp" aria-label="View larger: Manta"><img src="img/manta.webp" srcset="img/manta-640.webp 640w, img/manta.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A manta ray seen from below, gliding between kelp under a shoal of small fish" loading="lazy" decoding="async"><span>Manta</span></a></li>
-    <li><a href="img/reef.webp" aria-label="View larger: Reef fish"><img src="img/reef.webp" srcset="img/reef-640.webp 640w, img/reef.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="Clownfish among kelp above a coral bed" loading="lazy" decoding="async"><span>Reef fish</span></a></li>
-    <li><a href="img/statue.webp" aria-label="View larger: Venus de Milo"><img src="img/statue.webp" srcset="img/statue-640.webp 640w, img/statue.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The Venus de Milo standing among coral and fallen column drums" loading="lazy" decoding="async"><span>Venus de Milo</span></a></li>
-    <li><a href="img/tholos.webp" aria-label="View larger: Sunken ruins"><img src="img/tholos.webp" srcset="img/tholos-640.webp 640w, img/tholos.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A ring of sunken columns among kelp and coral" loading="lazy" decoding="async"><span>Sunken ruins</span></a></li>
-    <li><a href="img/submarine.webp" aria-label="View larger: The submarine"><img src="img/submarine.webp" srcset="img/submarine-640.webp 640w, img/submarine.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken submarine on the seabed, its tower and deck gun before a kelp forest" loading="lazy" decoding="async"><span>The submarine</span></a></li>
-    <li><a href="img/night.webp" aria-label="View larger: Night dive"><img src="img/night.webp" srcset="img/night-640.webp 640w, img/night.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The seabed at night, lit by drifting points of green light" loading="lazy" decoding="async"><span>Night dive</span></a></li>
+    <li><a data-gallery-id="great-white" href="img/great-white.webp" aria-label="View larger: A great white beyond the drop-off"><img src="img/great-white.webp" srcset="img/great-white-640.webp 640w, img/great-white.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A great white shark swimming through blue open water" loading="lazy" decoding="async"><span>A great white beyond the drop-off</span></a></li>
+    <li><a data-gallery-id="hammerheads" href="img/hammerheads.webp" aria-label="View larger: The hammerhead school"><img src="img/hammerheads.webp" srcset="img/hammerheads-640.webp 640w, img/hammerheads.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A school of hammerhead sharks swimming together in open water" loading="lazy" decoding="async"><span>The hammerhead school</span></a></li>
+    <li><a data-gallery-id="longship" href="img/longship.webp" aria-label="View larger: Sand, light and a sunken longship"><img src="img/longship.webp" srcset="img/longship-640.webp 640w, img/longship.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken Viking longship on the sandy seabed, with caustic light across the bottom" loading="lazy" decoding="async"><span>Sand, light and a sunken longship</span></a></li>
+    <li><a data-gallery-id="orca" href="img/orca.webp" aria-label="View larger: Orcas in the open sea"><img src="img/orca.webp" srcset="img/orca-640.webp 640w, img/orca.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="An orca bull in open blue water, a cow and a calf following behind him" loading="lazy" decoding="async"><span>Orcas in the open sea</span></a></li>
+    <li><a data-gallery-id="whale" href="img/whale.webp" aria-label="View larger: Humpback and calf"><img src="img/whale.webp" srcset="img/whale-640.webp 640w, img/whale.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A humpback whale and her calf passing through a kelp forest" loading="lazy" decoding="async"><span>Humpback and calf</span></a></li>
+    <li><a data-gallery-id="shark" href="img/shark.webp" aria-label="View larger: Shark"><img src="img/shark.webp" srcset="img/shark-640.webp 640w, img/shark.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A shark gliding past, a shoal of small fish behind it" loading="lazy" decoding="async"><span>Shark</span></a></li>
+    <li><a data-gallery-id="manta" href="img/manta.webp" aria-label="View larger: Manta"><img src="img/manta.webp" srcset="img/manta-640.webp 640w, img/manta.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A manta ray seen from below, gliding between kelp under a shoal of small fish" loading="lazy" decoding="async"><span>Manta</span></a></li>
+    <li><a data-gallery-id="reef" href="img/reef.webp" aria-label="View larger: Reef fish"><img src="img/reef.webp" srcset="img/reef-640.webp 640w, img/reef.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="Clownfish among kelp above a coral bed" loading="lazy" decoding="async"><span>Reef fish</span></a></li>
+    <li><a data-gallery-id="statue" href="img/statue.webp" aria-label="View larger: Venus de Milo"><img src="img/statue.webp" srcset="img/statue-640.webp 640w, img/statue.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The Venus de Milo standing among coral and fallen column drums" loading="lazy" decoding="async"><span>Venus de Milo</span></a></li>
+    <li><a data-gallery-id="tholos" href="img/tholos.webp" aria-label="View larger: Sunken ruins"><img src="img/tholos.webp" srcset="img/tholos-640.webp 640w, img/tholos.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A ring of sunken columns among kelp and coral" loading="lazy" decoding="async"><span>Sunken ruins</span></a></li>
+    <li><a data-gallery-id="submarine" href="img/submarine.webp" aria-label="View larger: The submarine"><img src="img/submarine.webp" srcset="img/submarine-640.webp 640w, img/submarine.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken submarine on the seabed, its tower and deck gun before a kelp forest" loading="lazy" decoding="async"><span>The submarine</span></a></li>
+    <li><a data-gallery-id="night" href="img/night.webp" aria-label="View larger: Night dive"><img src="img/night.webp" srcset="img/night-640.webp 640w, img/night.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The seabed at night, lit by drifting points of green light" loading="lazy" decoding="async"><span>Night dive</span></a></li>
   </ul>
 
   <section>
@@ -219,10 +224,15 @@
       <p class="gallery-caption" id="gallery-caption" aria-live="polite" aria-atomic="true">
         <span class="gallery-count"></span> <span class="gallery-description"></span>
       </p>
+      <div class="gallery-link" hidden>
+        <label for="gallery-link-value">Copy this link:</label>
+        <input id="gallery-link-value" type="text" readonly>
+      </div>
       <nav class="gallery-actions" aria-label="Image controls">
         <button class="gallery-prev" type="button" aria-label="Previous image"><span aria-hidden="true">←</span> Previous</button>
         <button class="gallery-zoom" type="button" aria-controls="gallery-stage" aria-pressed="false">Zoom in</button>
         <button class="gallery-retry" type="button" hidden>Try again</button>
+        <button class="gallery-copy" type="button">Copy image link</button>
         <button class="gallery-next" type="button" aria-label="Next image">Next <span aria-hidden="true">→</span></button>
       </nav>
     </div>
@@ -290,167 +300,6 @@
     player.focus();
   }, {once: true});
 </script>
-<script>
-  // Enhance real image links; no source is attached to the viewer until opened.
-  (() => {
-    const gallery = document.querySelector('#gallery');
-    if (typeof gallery.showModal !== 'function') return;
-    const links = [...document.querySelectorAll('.shots a')];
-    const stage = gallery.querySelector('.gallery-stage');
-    let picture = stage.querySelector('img');
-    const status = gallery.querySelector('.gallery-status');
-    const count = gallery.querySelector('.gallery-count');
-    const caption = gallery.querySelector('.gallery-description');
-    const close = gallery.querySelector('.gallery-close');
-    const zoom = gallery.querySelector('.gallery-zoom');
-    const retry = gallery.querySelector('.gallery-retry');
-    const loadTimeout = 15000;
-    let pendingLoad;
-    let retryCount = 0;
-    let current = 0;
-    let opener;
-    let scrollPosition;
-    let oldOverflow;
-    gallery.hidden = false;
-
-    function fitImage() {
-      stage.classList.remove('is-zoomed');
-      stage.style.removeProperty('--zoom-width');
-      stage.scrollTo(0, 0);
-      zoom.setAttribute('aria-pressed', 'false');
-      zoom.textContent = 'Zoom in';
-    }
-    function cancelLoad() {
-      if (!pendingLoad) return;
-      clearTimeout(pendingLoad.timer);
-      pendingLoad.image.onload = pendingLoad.image.onerror = null;
-      pendingLoad.image.removeAttribute('src');
-      pendingLoad = null;
-    }
-    function showImage(index, retrying = false) {
-      cancelLoad();
-      current = (index + links.length) % links.length;
-      const link = links[current];
-      const thumbnail = link.querySelector('img');
-      fitImage();
-      // Do not leave keyboard focus on a control we are about to hide or disable.
-      if (document.activeElement === retry || document.activeElement === zoom) stage.focus({preventScroll: true});
-      retry.hidden = true;
-      zoom.hidden = false;
-      zoom.disabled = true;
-      status.textContent = 'Loading image…';
-      status.hidden = false;
-      stage.setAttribute('aria-busy', 'true');
-      count.textContent = `${current + 1} / ${links.length} ·`;
-      caption.textContent = link.querySelector('span').textContent;
-      // A fresh element binds load/error events to this attempt, even after Close/Next.
-      const image = new Image(1280, 720);
-      image.decoding = 'async';
-      image.hidden = true;
-      image.alt = thumbnail.alt;
-      picture.replaceWith(image);
-      picture = image;
-      const attempt = { image, timer: null };
-      pendingLoad = attempt;
-      function finish(error) {
-        if (pendingLoad !== attempt || !gallery.open) return;
-        clearTimeout(attempt.timer);
-        image.onload = image.onerror = null;
-        pendingLoad = null;
-        stage.setAttribute('aria-busy', 'false');
-        if (error) {
-          image.removeAttribute('src');
-          status.textContent = error;
-          zoom.hidden = true;
-          retry.hidden = false;
-        } else {
-          image.hidden = false;
-          status.textContent = '';
-          status.hidden = true;
-          zoom.disabled = false;
-        }
-      }
-      image.onload = () => finish();
-      image.onerror = () => finish('This image could not load. Try again or choose another picture.');
-      attempt.timer = setTimeout(() => finish('This image is taking too long. Try again or choose another picture.'), loadTimeout);
-      // Only this selected delivery image: no preload of neighbours or originals.
-      const url = new URL(link.href);
-      // An explicit retry must not reuse a cached error or join the stalled request.
-      if (retrying) url.searchParams.set('gallery-retry', `${Date.now()}-${++retryCount}`);
-      image.src = url.href;
-    }
-    retry.addEventListener('click', () => showImage(current, true));
-    links.forEach((link, index) => {
-      link.setAttribute('aria-haspopup', 'dialog');
-      link.setAttribute('aria-controls', 'gallery');
-      link.addEventListener('click', event => {
-        // Modified clicks retain the normal open-in-new-tab behaviour.
-        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        opener = link;
-        scrollPosition = [window.scrollX, window.scrollY];
-        oldOverflow = document.documentElement.style.overflow;
-        gallery.showModal();
-        document.documentElement.style.overflow = 'hidden';
-        showImage(index);
-      });
-    });
-    close.addEventListener('click', () => gallery.close());
-    gallery.querySelector('.gallery-prev').addEventListener('click', () => showImage(current - 1));
-    gallery.querySelector('.gallery-next').addEventListener('click', () => showImage(current + 1));
-    zoom.addEventListener('click', () => {
-      if (stage.classList.contains('is-zoomed')) {
-        fitImage();
-      } else {
-        const fitWidth = Math.min(stage.clientWidth, stage.clientHeight * picture.naturalWidth / picture.naturalHeight);
-        stage.style.setProperty('--zoom-width', `${Math.max(picture.naturalWidth, fitWidth * 2)}px`);
-        stage.classList.add('is-zoomed');
-        stage.scrollTo((stage.scrollWidth - stage.clientWidth) / 2, (stage.scrollHeight - stage.clientHeight) / 2);
-        zoom.setAttribute('aria-pressed', 'true');
-        zoom.textContent = 'Fit image';
-        stage.focus({preventScroll: true});
-      }
-    });
-    gallery.addEventListener('keydown', event => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === 'Tab') {
-        const controls = [...gallery.querySelectorAll('button:not(:disabled):not([hidden]), [tabindex="0"]')];
-        const first = controls[0], last = controls[controls.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault(); last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault(); first.focus();
-        }
-        return;
-      }
-      // Leave arrow keys to native scrolling when inspecting a zoomed image.
-      if (stage.classList.contains('is-zoomed') && document.activeElement === stage) return;
-      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        event.preventDefault();
-        showImage(current + (event.key === 'ArrowRight' ? 1 : -1));
-      }
-    });
-    gallery.addEventListener('click', event => {
-      const rect = gallery.getBoundingClientRect();
-      if (event.target === gallery && (event.clientX < rect.left || event.clientX > rect.right ||
-          event.clientY < rect.top || event.clientY > rect.bottom)) gallery.close();
-    });
-    // Native dialog handles Escape and makes the background inert. Restore the exact opener
-    // (not the last viewed image) and the page's scroll position for every close path.
-    gallery.addEventListener('close', () => {
-      cancelLoad();
-      document.documentElement.style.overflow = oldOverflow;
-      picture.removeAttribute('src');
-      picture.hidden = true;
-      status.hidden = true;
-      status.textContent = '';
-      retry.hidden = true;
-      stage.setAttribute('aria-busy', 'false');
-      fitImage();
-      opener.focus({preventScroll: true});
-      window.scrollTo(...scrollPosition);
-    });
-  })();
-</script>
+<script src="gallery-history.js"></script>
 </body>
 </html>

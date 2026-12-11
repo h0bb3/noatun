@@ -9,6 +9,12 @@ The twelve game images open in an accessible gallery with captions,
 keyboard navigation and zoom/pan. Image links also work without JavaScript.
 If an image fails or takes longer than 15 seconds, **Try again** retries the
 selected image; navigation and Close remain available.
+Each image can be bookmarked, for example
+[the longship](https://h0bb3.github.io/noatun/#image-longship).
+**Copy image link** copies the current picture's page link, or shows a
+selected text field for manual copying when clipboard access is unavailable.
+Back closes a gallery opened from a thumbnail, and Forward restores it;
+browsing images does not add more history steps.
 
 Browser checks require Node.js 20+ and npm. From a fresh clone, install the
 locked development dependency and use an existing Chromium executable:
@@ -38,3 +44,4 @@ step: GitHub Pages still serves the root of `main` directly.
 See [the gallery verification record](docs/t139-gallery.md) for the exact
 test conditions and resource measurements.
 The same command includes [gallery load-recovery checks](docs/t185-gallery-recovery.md).
+It also includes [direct-link, history and clipboard checks](docs/t206-gallery-history.md).

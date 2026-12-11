@@ -1,0 +1,177 @@
+// Run by npm test, using the same browser and server as the original gallery suites.
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+
+export async function checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed }) {
+  const ids = ['great-white', 'hammerheads', 'longship', 'orca', 'whale', 'shark',
+    'manta', 'reef', 'statue', 'tholos', 'submarine', 'night'];
+  const url = id => `${origin}/#image-${id}`;
+  async function selected(page, id) {
+    await page.waitForURL(url(id));
+    await loaded(page);
+    assert.equal(await page.locator('.gallery-stage img').getAttribute('alt'),
+      await page.locator(`[data-gallery-id="${id}"] img`).getAttribute('alt'));
+    assert.equal(await page.locator('.gallery-description').textContent(),
+      await page.locator(`[data-gallery-id="${id}"] span`).textContent());
+  }
+  for (const [name, viewport, touch] of [
+    ['desktop', { width: 1440, height: 1000 }, false],
+    ['phone', { width: 390, height: 844 }, true],
+    ['landscape', { width: 844, height: 390 }, true],
+  ]) {
+    const options = { viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 };
+    async function activate(locator) { if (touch) await locator.tap(); else await locator.press('Enter'); }
+    {
+      const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
+      await context.route(`${origin}/outside`, route => route.fulfill({contentType: 'text/html', body: '<p>Previous document</p>'}));
+      await page.goto(`${origin}/outside`); // A direct link must never close back to this document.
+      await page.goto(url('longship')); await selected(page, 'longship');
+      const length = await page.evaluate(() => history.length);
+      await page.reload(); await selected(page, 'longship');
+      await activate(page.locator('.gallery-close')); await closed(page, 2);
+      assert.equal(page.url(), `${origin}/`);
+      assert.equal(await page.evaluate(() => history.length), length);
+      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      for (const id of ids) {
+        await page.goto(url(id)); await selected(page, id);
+      }
+      await page.keyboard.press('Escape');
+      await page.waitForURL(`${origin}/`);
+      assert(await page.locator('#hero-video').evaluate(video => !video.querySelector('source').hasAttribute('src')));
+      for (const hash of ['#film', '#image-missing', '#image-%E0%A4%A']) {
+        await page.goto(`${origin}/${hash}`);
+        assert.equal(await page.locator('#gallery').evaluate(el => el.open), false);
+        assert.equal(page.url(), `${origin}/${hash}`);
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+      passed(`${name}: all stable direct links, reload, safe direct close, unknown fragments, reduced motion`);
+    }
+    {
+      const { context, page, errors } = await setup(options);
+      await page.goto(origin);
+      await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+      await page.getByRole('button', { name: 'Pause background video' }).press('Enter');
+      await page.evaluate(() => history.replaceState({other: 'preserved'}, '', '#film'));
+      const opener = page.locator('.shots a').nth(2);
+      await opener.scrollIntoViewIfNeeded();
+      const scroll = await page.evaluate(() => window.scrollY);
+      const length = await page.evaluate(() => history.length);
+      await activate(opener); await selected(page, 'longship');
+      assert.equal(await page.evaluate(() => history.length), length + 1);
+      await activate(page.locator('.gallery-next')); await selected(page, 'orca');
+      await activate(page.locator('.gallery-next')); await selected(page, 'whale');
+      assert.equal(await page.evaluate(() => history.length), length + 1);
+      await page.goBack(); await closed(page, 2);
+      await page.waitForURL(`${origin}/#film`);
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await page.evaluate(() => window.scrollY), scroll);
+      assert.deepEqual(await page.evaluate(() => history.state), {other: 'preserved'});
+      await page.goForward(); await selected(page, 'whale');
+      await page.keyboard.press('Escape'); await closed(page, 2);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert(await page.locator('#hero-video').evaluate(video => video.paused));
+      await page.goForward(); await selected(page, 'whale');
+      await page.reload(); await selected(page, 'whale');
+      await activate(page.locator('.gallery-close')); await closed(page, 2);
+      assert.equal(page.url(), `${origin}/#film`);
+      // A new unrelated anchor while open must close without rewriting that URL.
+      await activate(opener); await selected(page, 'longship');
+      await page.evaluate(() => { location.hash = 'film'; });
+      await page.waitForFunction(() => !document.querySelector('#gallery').open);
+      assert.equal(page.url(), `${origin}/#film`);
+      assert.deepEqual(errors, []);
+      await context.close();
+      passed(`${name}: one history step, replace on navigation, Back/Forward, Escape/Close, reload, focus/scroll and hero pause`);
+    }
+    {
+      const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: async text => { window.copiedText = text; },
+        }});
+      });
+      await page.goto(url('great-white')); await selected(page, 'great-white');
+      await activate(page.locator('.gallery-copy'));
+      await page.getByRole('button', { name: 'Link copied', exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.copiedText), url('great-white'));
+      await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('Permission denied'); }; });
+      await activate(page.locator('.gallery-copy'));
+      const input = page.locator('#gallery-link-value');
+      assert(await input.isVisible());
+      assert.equal(await input.inputValue(), url('great-white'));
+      assert(await input.evaluate(el => document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length));
+      await page.keyboard.press('ArrowLeft');
+      assert.equal(page.url(), url('great-white'), 'Editing the manual link must not navigate');
+      const box = await input.boundingBox();
+      assert(box.y >= 0 && box.y + box.height <= viewport.height);
+      for (const button of await page.locator('#gallery button:visible').all()) {
+        const bounds = await button.boundingBox();
+        assert(bounds.y >= 0 && bounds.y + bounds.height <= viewport.height && bounds.height >= 44);
+      }
+      await page.screenshot({path: resolve(output, `${name}-gallery-copy-fallback.png`)});
+      await activate(page.locator('.gallery-next')); await selected(page, 'hammerheads');
+      assert(await input.isHidden());
+      await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', {value: undefined, configurable: true}); });
+      await activate(page.locator('.gallery-copy'));
+      assert.equal(await input.inputValue(), url('hammerheads'));
+      // A delayed clipboard denial belongs only to its own selected image/opening.
+      await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', {value: {
+        writeText: () => new Promise((resolve, reject) => { window.rejectCopy = reject; }),
+      }, configurable: true}); });
+      await activate(page.locator('.gallery-copy'));
+      await activate(page.locator('.gallery-next')); await selected(page, 'longship');
+      await page.evaluate(() => window.rejectCopy(new Error('Late denial')));
+      assert(await input.isHidden());
+      assert.equal(await page.locator('.gallery-copy').textContent(), 'Copy image link');
+      assert.deepEqual(errors, []);
+      await context.close();
+      passed(`${name}: clipboard success, rejection/missing API manual fallback, selection, stale copy rejection`);
+    }
+    {
+      const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
+      await page.clock.install();
+      const requests = [];
+      await context.route(/\/img\/[^/]+\.webp(?:\?.*)?$/, route => {
+        if (new URL(route.request().url()).pathname.endsWith('-640.webp')) return route.continue();
+        requests.push(route);
+      });
+      async function requested(n) {
+        for (let i = 0; requests.length < n && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(requests.length, n, 'No neighbour preload or duplicate popstate/hashchange request');
+      }
+      async function respond(n, status = 200) {
+        const path = new URL(requests[n].request().url()).pathname;
+        await requests[n].fulfill(status === 200 ? {path: resolve(root, path.slice(1)), contentType: 'image/webp'} : {status, body: 'Missing'});
+      }
+      await page.goto(origin);
+      await activate(page.locator('.shots a').first()); await requested(1);
+      await activate(page.locator('.gallery-next')); await requested(2);
+      assert.equal(page.url(), url('hammerheads'));
+      await respond(1, 404);
+      await page.locator('.gallery-retry').waitFor({state: 'visible'});
+      const length = await page.evaluate(() => history.length);
+      await activate(page.locator('.gallery-retry')); await requested(3);
+      await respond(2); await selected(page, 'hammerheads');
+      assert.equal(await page.evaluate(() => history.length), length);
+      await activate(page.locator('.gallery-next')); await requested(4);
+      await page.clock.fastForward(16000);
+      await page.locator('.gallery-retry').waitFor({state: 'visible'});
+      assert.equal(page.url(), url('longship'));
+      await page.goBack(); await closed(page, 0);
+      await page.goForward(); await requested(5);
+      await respond(4); await selected(page, 'longship');
+      await respond(0); await respond(3);
+      await page.clock.fastForward(16000);
+      await selected(page, 'longship');
+      assert.deepEqual(requests.map(r => new URL(r.request().url()).pathname), [
+        '/img/great-white.webp', '/img/hammerheads.webp', '/img/hammerheads.webp', '/img/longship.webp', '/img/longship.webp',
+      ]);
+      assert(new URL(requests[2].request().url()).searchParams.has('gallery-retry'));
+      assert.deepEqual(errors.filter(error => !/Failed to load resource:.*404/.test(error)), []);
+      await context.close();
+      passed(`${name}: history during pending loads, 404/retry, timeout, late replies and exact request counts`);
+    }
+  }
+}

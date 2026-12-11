@@ -8,19 +8,20 @@ import { constants, createReadStream } from 'node:fs';
 import { resolve, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
+import { checkGalleryHistory } from './check_gallery_history.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, '.local/gallery-qa');
 await mkdir(output, { recursive: true });
 const baseline = process.env.BASELINE_HTML;
-const mime = { '.html': 'text/html', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
+const mime = { '.html': 'text/html', '.js': 'application/javascript', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
 const server = createServer(async (req, res) => {
   try {
     let path = new URL(req.url, 'http://localhost').pathname;
     const before = path.startsWith('/before/');
     if (before) path = path.slice('/before'.length);
     if (path === '/') path = '/index.html';
-    if (path !== '/index.html' && path !== '/favicon.ico' && !/^\/img\/[\w.-]+$/.test(path)) {
+    if (!['/index.html', '/favicon.ico', '/gallery-history.js'].includes(path) && !/^\/img\/[\w.-]+$/.test(path)) {
       res.writeHead(404).end(); return;
     }
     const file = before && path === '/index.html' && baseline ? resolve(baseline) : resolve(root, path.slice(1));
@@ -55,6 +56,7 @@ async function count(page, value) {
 }
 async function closed(page, index) {
   await page.waitForFunction(() => !document.querySelector('#gallery').open && document.documentElement.style.overflow === '');
+  await page.waitForFunction(index => [...document.querySelectorAll('.shots a')].indexOf(document.activeElement) === index, index);
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.shots a')].indexOf(document.activeElement)), index);
   assert.equal(await page.evaluate(() => document.documentElement.style.overflow), '');
 }
@@ -257,10 +259,12 @@ try {
       assert.deepEqual(errors, []);
       await context.close();
     }
-    if (baseline) assert.deepEqual(Object.keys(measurements[0].bodies), Object.keys(measurements[1].bodies));
+    if (baseline) assert.deepEqual(Object.keys(measurements[0].bodies).filter(p => p !== '/gallery-history.js'),
+      Object.keys(measurements[1].bodies).filter(p => p !== '/gallery-history.js'));
     passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
   await checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed });
+  await checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed });
   console.log(JSON.stringify(results, null, 2));
 } catch (error) {
   results.error = error.stack;

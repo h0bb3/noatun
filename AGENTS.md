@@ -248,3 +248,27 @@ make an automated link check pass.
   Checks include decoded visible pixels, alt/caption/status, zoom and exact
   request counts with the hero already user-paused. See
   `docs/t185-gallery-recovery.md` for the verification record.
+
+## Gallery links and history (t206)
+
+- `gallery-history.js` contains the gallery enhancement. Keep its explicit
+  `data-gallery-id` values stable even if images, captions or order change.
+  The page links use `#image-<id>`; these intentionally are not DOM anchor
+  IDs, so native fragment scrolling cannot move the background of the modal.
+  Thumbnail `href`s remain delivery WebPs for modified clicks and no-JS use.
+- Opening a thumbnail pushes one entry. Previous/Next replace that entry.
+  The namespaced `history.state.noatunGallery` stores the on-site predecessor,
+  original opener and scroll position, including across reload. Only entries
+  created this way use Back for Close/Escape/backdrop; direct links without
+  this marker clear their fragment with replaceState and stay on this page.
+  Popstate/hashchange share an idempotent handler to avoid duplicate loads.
+- Unknown or unrelated fragments are left untouched and close an open viewer;
+  ordinary anchor navigation keeps its native scroll behavior. Returning to
+  the thumbnail's predecessor restores its exact focus and scroll position.
+- **Copy image link** uses Clipboard API when available. Denial or missing API
+  reveals a selected, readonly field for manual copy. Arrow keys in that field
+  edit the selection rather than switching images. Late clipboard results are
+  ignored after a new selection or close, just like late image responses.
+- `npm test` includes `tools/check_gallery_history.mjs`, alongside both existing
+  suites. Its controlled requests verify history during 404/timeout/retry and
+  pending loads, with no neighbour requests. See `docs/t206-gallery-history.md`.
