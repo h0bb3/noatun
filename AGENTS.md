@@ -331,3 +331,23 @@ make an automated link check pass.
   viewports. It uses real MP4 responses, held/404/invalid media requests and
   controlled play promises, media events, visibility and browser time.
   Browser assertions have a 10-second limit (navigation: 20 seconds).
+
+## Embedded film lifecycle (t229)
+
+- `film-player.js` enhances the existing external preview link. Play creates
+  one YouTube-nocookie iframe and focuses **Stop film**. Stop destroys that
+  browsing context, restores the same preview element and focuses Play.
+  **Reload player** replaces the iframe only on a user action, keeping its
+  own focus. The external film link and film ID remain unchanged.
+- There are no YouTube/ytimg/googlevideo requests before Play. The preview
+  retains the exact hero poster URL. No-JS visitors keep the ordinary link;
+  reduced-motion users can still explicitly play this separate film.
+- A 12-second status deadline offers Reload/the external link, without
+  retrying. iframe.load is not evidence that a cross-origin video can play;
+  even after load the text offers those alternatives. Removed frames' load
+  events and timers cannot change the active or restored preview state.
+- `npm test` includes `tools/check_film_player.mjs`. Controlled cross-origin
+  iframe documents, blocked requests and held loads verify keyboard/touch,
+  focus, no-JS, reduced motion, exact request/frame counts and destroyed
+  iframe activity at desktop/phone/landscape sizes. These checks do not
+  depend on the availability of the real YouTube player.

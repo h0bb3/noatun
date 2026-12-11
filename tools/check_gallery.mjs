@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
 import { checkGalleryHistory } from './check_gallery_history.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
+import { checkFilmPlayer } from './check_film_player.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, '.local/gallery-qa');
@@ -22,7 +23,7 @@ const server = createServer(async (req, res) => {
     const before = path.startsWith('/before/');
     if (before) path = path.slice('/before'.length);
     if (path === '/') path = '/index.html';
-    if (!['/index.html', '/favicon.ico', '/gallery-history.js', '/hero-playback.js'].includes(path) && !/^\/img\/[\w.-]+$/.test(path)) {
+    if (!['/index.html', '/favicon.ico', '/gallery-history.js', '/hero-playback.js', '/film-player.js'].includes(path) && !/^\/img\/[\w.-]+$/.test(path)) {
       res.writeHead(404).end(); return;
     }
     const file = before && path === '/index.html' && baseline ? resolve(baseline) : resolve(root, path.slice(1));
@@ -266,6 +267,7 @@ try {
       Object.keys(measurements[1].bodies).filter(p => p !== '/gallery-history.js'));
     passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
+  await checkFilmPlayer({ setup, origin, output, passed });
   await checkHeroPlayback({ setup, origin, root, output, passed });
   await checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed });
   await checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed });
