@@ -7,6 +7,7 @@ import { access, mkdir, writeFile, stat } from 'node:fs/promises';
 import { constants, createReadStream } from 'node:fs';
 import { resolve, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, '.local/gallery-qa');
@@ -121,7 +122,7 @@ try {
     else await page.getByRole('button', { name: 'Next image', exact: true }).click();
     await count(page, 1);
     assert.equal(await page.locator('.gallery-description').textContent(), 'A great white beyond the drop-off');
-    for (const button of await page.locator('#gallery button').all()) {
+    for (const button of await page.locator('#gallery button:visible').all()) {
       const box = await button.boundingBox();
       assert(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= viewport.height + 1);
     }
@@ -259,6 +260,7 @@ try {
     if (baseline) assert.deepEqual(Object.keys(measurements[0].bodies), Object.keys(measurements[1].bodies));
     passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
+  await checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed });
   console.log(JSON.stringify(results, null, 2));
 } catch (error) {
   results.error = error.stack;

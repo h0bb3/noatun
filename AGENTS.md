@@ -227,3 +227,24 @@ make an automated link check pass.
   server before writing results, so report errors cannot leave a server alive.
   `.local/` and `node_modules/` stay ignored. This is tooling only: no runtime
   dependencies, site build or change to root-of-main Pages publication.
+
+## Gallery load recovery (t185)
+
+- Each selected image gets 15 seconds to load. Failure or timeout offers
+  **Try again** in place of Zoom; Previous, Next and Close remain available.
+  There are no automatic retries. Keep this English label with the English UI.
+- Every attempt uses a new image element and its own completion handlers and
+  deadline. Navigation and Close cancel the pending attempt; settled or old
+  attempts cannot change the active opening's image, caption, status or zoom.
+  A retry gets a unique `gallery-retry` query on the selected delivery URL so
+  it cannot reuse a cached error or join the old stalled request. Ordinary
+  selections retain their original cacheable URLs; no neighbours are fetched.
+- Hiding Retry or disabling the focused Zoom control moves focus to the image
+  region. Hidden controls are excluded from Tab wrapping. Normal opener focus,
+  page scroll restoration, image links without JS and hero pause are preserved.
+- `npm test` also runs `tools/check_gallery_recovery.mjs`: controlled real
+  requests and Playwright's browser clock exercise timeout, 404/retry, slow
+  success, rapid selection and close/reopen at all three gallery viewport sizes.
+  Checks include decoded visible pixels, alt/caption/status, zoom and exact
+  request counts with the hero already user-paused. See
+  `docs/t185-gallery-recovery.md` for the verification record.

@@ -7,6 +7,8 @@ A diving garden in VR, native on Meta Quest 3. Based on
 
 The twelve game images open in an accessible gallery with captions,
 keyboard navigation and zoom/pan. Image links also work without JavaScript.
+If an image fails or takes longer than 15 seconds, **Try again** retries the
+selected image; navigation and Close remain available.
 
 Browser checks require Node.js 20+ and npm. From a fresh clone, install the
 locked development dependency and use an existing Chromium executable:
@@ -35,3 +37,4 @@ unset to use the locked dependency. Screenshots/results go to
 step: GitHub Pages still serves the root of `main` directly.
 See [the gallery verification record](docs/t139-gallery.md) for the exact
 test conditions and resource measurements.
+The same command includes [gallery load-recovery checks](docs/t185-gallery-recovery.md).

@@ -222,6 +222,7 @@
       <nav class="gallery-actions" aria-label="Image controls">
         <button class="gallery-prev" type="button" aria-label="Previous image"><span aria-hidden="true">←</span> Previous</button>
         <button class="gallery-zoom" type="button" aria-controls="gallery-stage" aria-pressed="false">Zoom in</button>
+        <button class="gallery-retry" type="button" hidden>Try again</button>
         <button class="gallery-next" type="button" aria-label="Next image">Next <span aria-hidden="true">→</span></button>
       </nav>
     </div>
@@ -296,12 +297,16 @@
     if (typeof gallery.showModal !== 'function') return;
     const links = [...document.querySelectorAll('.shots a')];
     const stage = gallery.querySelector('.gallery-stage');
-    const picture = stage.querySelector('img');
+    let picture = stage.querySelector('img');
     const status = gallery.querySelector('.gallery-status');
     const count = gallery.querySelector('.gallery-count');
     const caption = gallery.querySelector('.gallery-description');
     const close = gallery.querySelector('.gallery-close');
     const zoom = gallery.querySelector('.gallery-zoom');
+    const retry = gallery.querySelector('.gallery-retry');
+    const loadTimeout = 15000;
+    let pendingLoad;
+    let retryCount = 0;
     let current = 0;
     let opener;
     let scrollPosition;
@@ -315,34 +320,66 @@
       zoom.setAttribute('aria-pressed', 'false');
       zoom.textContent = 'Zoom in';
     }
-    function showImage(index) {
+    function cancelLoad() {
+      if (!pendingLoad) return;
+      clearTimeout(pendingLoad.timer);
+      pendingLoad.image.onload = pendingLoad.image.onerror = null;
+      pendingLoad.image.removeAttribute('src');
+      pendingLoad = null;
+    }
+    function showImage(index, retrying = false) {
+      cancelLoad();
       current = (index + links.length) % links.length;
       const link = links[current];
       const thumbnail = link.querySelector('img');
       fitImage();
-      picture.hidden = true;
+      // Do not leave keyboard focus on a control we are about to hide or disable.
+      if (document.activeElement === retry || document.activeElement === zoom) stage.focus({preventScroll: true});
+      retry.hidden = true;
+      zoom.hidden = false;
       zoom.disabled = true;
       status.textContent = 'Loading image…';
       status.hidden = false;
       stage.setAttribute('aria-busy', 'true');
       count.textContent = `${current + 1} / ${links.length} ·`;
       caption.textContent = link.querySelector('span').textContent;
-      picture.alt = thumbnail.alt;
+      // A fresh element binds load/error events to this attempt, even after Close/Next.
+      const image = new Image(1280, 720);
+      image.decoding = 'async';
+      image.hidden = true;
+      image.alt = thumbnail.alt;
+      picture.replaceWith(image);
+      picture = image;
+      const attempt = { image, timer: null };
+      pendingLoad = attempt;
+      function finish(error) {
+        if (pendingLoad !== attempt || !gallery.open) return;
+        clearTimeout(attempt.timer);
+        image.onload = image.onerror = null;
+        pendingLoad = null;
+        stage.setAttribute('aria-busy', 'false');
+        if (error) {
+          image.removeAttribute('src');
+          status.textContent = error;
+          zoom.hidden = true;
+          retry.hidden = false;
+        } else {
+          image.hidden = false;
+          status.textContent = '';
+          status.hidden = true;
+          zoom.disabled = false;
+        }
+      }
+      image.onload = () => finish();
+      image.onerror = () => finish('This image could not load. Try again or choose another picture.');
+      attempt.timer = setTimeout(() => finish('This image is taking too long. Try again or choose another picture.'), loadTimeout);
       // Only this selected delivery image: no preload of neighbours or originals.
-      picture.src = link.href;
+      const url = new URL(link.href);
+      // An explicit retry must not reuse a cached error or join the stalled request.
+      if (retrying) url.searchParams.set('gallery-retry', `${Date.now()}-${++retryCount}`);
+      image.src = url.href;
     }
-    picture.addEventListener('load', () => {
-      if (!gallery.open) return;
-      picture.hidden = false;
-      status.hidden = true;
-      zoom.disabled = false;
-      stage.setAttribute('aria-busy', 'false');
-    });
-    picture.addEventListener('error', () => {
-      if (!gallery.open) return;
-      status.textContent = 'This image could not load. Try another picture or close the gallery.';
-      stage.setAttribute('aria-busy', 'false');
-    });
+    retry.addEventListener('click', () => showImage(current, true));
     links.forEach((link, index) => {
       link.setAttribute('aria-haspopup', 'dialog');
       link.setAttribute('aria-controls', 'gallery');
@@ -377,7 +414,7 @@
     gallery.addEventListener('keydown', event => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.key === 'Tab') {
-        const controls = [...gallery.querySelectorAll('button:not(:disabled), [tabindex="0"]')];
+        const controls = [...gallery.querySelectorAll('button:not(:disabled):not([hidden]), [tabindex="0"]')];
         const first = controls[0], last = controls[controls.length - 1];
         if (event.shiftKey && document.activeElement === first) {
           event.preventDefault(); last.focus();
@@ -401,10 +438,14 @@
     // Native dialog handles Escape and makes the background inert. Restore the exact opener
     // (not the last viewed image) and the page's scroll position for every close path.
     gallery.addEventListener('close', () => {
+      cancelLoad();
       document.documentElement.style.overflow = oldOverflow;
       picture.removeAttribute('src');
       picture.hidden = true;
       status.hidden = true;
+      status.textContent = '';
+      retry.hidden = true;
+      stage.setAttribute('aria-busy', 'false');
       fitImage();
       opener.focus({preventScroll: true});
       window.scrollTo(...scrollPosition);
