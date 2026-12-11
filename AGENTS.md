@@ -180,3 +180,33 @@ also checked: Tripo's existing sponsored invite returns a Cloudflare bot
 challenge (403) to automation; the other eight destinations returned 200.
 Keep the invite intact rather than dropping its referral parameters to
 make an automated link check pass.
+
+## Enlarged gallery (t139)
+
+- Every thumbnail is a real link to its existing 1280 × 720 delivery WebP.
+  Keep the thumbnail `srcset`, `sizes`, lazy loading and dimensions. No
+  renderer, new master image or private app resource is needed for this UI.
+- JavaScript enhances those links with a native modal `dialog` only when
+  `showModal` is supported. Without JavaScript or native dialog support,
+  ordinary image navigation remains. Modified clicks still open image links.
+  The viewer image has **no `src` before opening**; only the selected image
+  is assigned, with no neighbour preloading. Close removes that source.
+- The gallery has no animation, including on reduced-motion systems. Its
+  script is separate from the unchanged hero/YouTube script. Do not reset
+  the user's hero pause when opening or closing a picture.
+- Escape, Close and desktop backdrop clicks share cleanup: restore the
+  original thumbnail's focus and page scroll, even after browsing other
+  images. Native dialog makes the background inert; Tab wraps between the
+  gallery controls. Left/right arrows browse except on the focused, zoomed
+  image region, where they pan. Touch uses 44px-minimum controls and native
+  image scrolling; pinch zoom is not disabled.
+- Fit shows the full picture. Zoom uses at least the 1280px image width or
+  twice its fitted width and allows scrolling; it resets on image changes.
+  Zoom moves focus to the image region so keyboard arrows can pan at once.
+  On short, wide viewports controls move to a side column so the picture
+  has enough height. Keep Close/navigation reachable at small viewport sizes.
+- `tools/check_gallery.mjs` exercises Chromium at 390 × 844, 844 × 390 and
+  1440 × 1000, with touch emulation, focus, zoom/pan, fallback, hero pause
+  and reduced motion. It writes ignored screenshots/results under
+  `.local/gallery-qa/`. The public page has no added runtime dependency.
+  See `docs/t139-gallery.md` for reproduction and before/after resource costs.

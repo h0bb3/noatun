@@ -1,0 +1,247 @@
+// Browser regression checks. Install Playwright separately; the site has no runtime dependencies.
+// PLAYWRIGHT_MODULE may name an existing installation's index.mjs.
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile, mkdir, writeFile, stat } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { resolve, dirname, extname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const output = resolve(root, '.local/gallery-qa');
+await mkdir(output, { recursive: true });
+const baseline = process.env.BASELINE_HTML;
+const mime = { '.html': 'text/html', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
+const server = createServer(async (req, res) => {
+  try {
+    let path = new URL(req.url, 'http://localhost').pathname;
+    const before = path.startsWith('/before/');
+    if (before) path = path.slice('/before'.length);
+    if (path === '/') path = '/index.html';
+    if (path !== '/index.html' && path !== '/favicon.ico' && !/^\/img\/[\w.-]+$/.test(path)) {
+      res.writeHead(404).end(); return;
+    }
+    const file = before && path === '/index.html' && baseline ? resolve(baseline) : resolve(root, path.slice(1));
+    const info = await stat(file);
+    res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'Content-Length': info.size });
+    createReadStream(file).pipe(res);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(ready => server.listen(0, '127.0.0.1', ready));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, headless: true });
+const results = { browser: browser.version(), checks: [], network: [] };
+const pause = ms => new Promise(done => setTimeout(done, ms));
+
+async function setup(options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...options });
+  // Avoid recording synthetic test visits in the owner's analytics.
+  await context.route('https://gc.zgo.at/**', route => route.fulfill({ contentType: 'application/javascript', body: '' }));
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+  return { context, page, errors };
+}
+async function loaded(page) {
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.gallery-stage img');
+    return img && !img.hidden && img.complete && img.naturalWidth === 1280;
+  });
+}
+async function count(page, value) {
+  await page.waitForFunction(value => document.querySelector('.gallery-count').textContent.startsWith(`${value} / 12`), value);
+  await loaded(page);
+}
+async function closed(page, index) {
+  await page.waitForFunction(() => !document.querySelector('#gallery').open && document.documentElement.style.overflow === '');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.shots a')].indexOf(document.activeElement)), index);
+  assert.equal(await page.evaluate(() => document.documentElement.style.overflow), '');
+}
+async function scrollGallery(page) {
+  for (const link of await page.locator('.shots li').all()) {
+    await link.scrollIntoViewIfNeeded();
+    await pause(40);
+  }
+  await page.waitForFunction(() => [...document.querySelectorAll('.shots img')].every(img => img.complete && img.naturalWidth));
+}
+function passed(name) { results.checks.push(name); console.log(`PASS ${name}`); }
+
+try {
+  for (const [name, viewport, touch] of [
+    ['desktop', { width: 1440, height: 1000 }, false],
+    ['phone', { width: 390, height: 844 }, true],
+    ['landscape', { width: 844, height: 390 }, true],
+  ]) {
+    const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 2 : 1 });
+    await page.goto(origin);
+    assert.equal(await page.locator('.shots a').count(), 12);
+    assert.equal(await page.locator('.shots img[loading="lazy"][srcset]').count(), 12);
+    assert.equal(await page.locator('.gallery-stage img').getAttribute('src'), null);
+    const link = page.locator('.shots a').first();
+    await link.scrollIntoViewIfNeeded();
+    const initialScroll = await page.evaluate(() => window.scrollY);
+    if (touch) await link.tap(); else await link.press('Enter');
+    await count(page, 1);
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-close');
+    // Native modal focus containment, including backward wrapping.
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-next');
+    for (let i = 0; i < 10; i++) {
+      await page.keyboard.press('Tab');
+      assert(await page.evaluate(() => document.querySelector('#gallery').contains(document.activeElement)));
+    }
+    await page.keyboard.press('ArrowRight'); await count(page, 2);
+    await page.keyboard.press('ArrowLeft'); await count(page, 1);
+    await page.keyboard.press('ArrowLeft'); await count(page, 12);
+    if (touch) await page.getByRole('button', { name: 'Next image', exact: true }).tap();
+    else await page.getByRole('button', { name: 'Next image', exact: true }).click();
+    await count(page, 1);
+    assert.equal(await page.locator('.gallery-description').textContent(), 'A great white beyond the drop-off');
+    for (const button of await page.locator('#gallery button').all()) {
+      const box = await button.boundingBox();
+      assert(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= viewport.height + 1);
+    }
+    await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
+    const zoomButton = page.getByRole('button', { name: 'Zoom in', exact: true });
+    if (touch) await zoomButton.tap(); else await zoomButton.press('Enter');
+    assert.equal(await page.locator('.gallery-zoom').getAttribute('aria-pressed'), 'true');
+    const stage = page.locator('.gallery-stage');
+    assert(await stage.evaluate(el => document.activeElement === el));
+    const zoomed = await stage.evaluate(el => ({ width: el.scrollWidth, viewport: el.clientWidth, left: el.scrollLeft }));
+    assert(zoomed.width > zoomed.viewport && zoomed.left > 0);
+    if (touch) {
+      const cdp = await context.newCDPSession(page);
+      const box = await stage.boundingBox();
+      const x = box.x + box.width * .65, y = box.y + box.height * .5;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] });
+      for (let i = 1; i <= 6; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - i * 12, y, id: 0 }] });
+        await pause(20);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForFunction(left => document.querySelector('.gallery-stage').scrollLeft > left, zoomed.left);
+    } else {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForFunction(left => document.querySelector('.gallery-stage').scrollLeft > left, zoomed.left);
+    }
+    assert.equal(await page.evaluate(() => window.scrollY), initialScroll);
+    await page.screenshot({ path: resolve(output, `${name}-zoom.png`) });
+    await page.getByRole('button', { name: 'Fit image', exact: true }).click();
+    assert.equal(await stage.evaluate(el => el.scrollLeft), 0);
+    await page.keyboard.press('Escape'); await closed(page, 0);
+    assert.equal(await page.evaluate(() => window.scrollY), initialScroll);
+    await page.locator('.shots a').nth(2).click(); await count(page, 3);
+    await page.getByRole('button', { name: 'Next image', exact: true }).click(); await count(page, 4);
+    await page.getByRole('button', { name: 'Close', exact: true }).click(); await closed(page, 2);
+    if (!touch) {
+      await link.click(); await count(page, 1);
+      await page.mouse.click(2, 2); await closed(page, 0);
+    }
+    assert.deepEqual(errors, []);
+    passed(`${name}: opening, navigation/wrap, touch or keyboard pan, buttons, focus, Escape/close, scroll`);
+    await context.close();
+  }
+
+  {
+    const { context, page, errors } = await setup();
+    await page.goto(origin);
+    await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+    await page.getByRole('button', { name: 'Pause background video' }).focus();
+    await page.keyboard.press('Enter');
+    assert(await page.locator('#hero-video').evaluate(video => video.paused));
+    await page.locator('.shots a').first().click(); await loaded(page);
+    await page.keyboard.press('Escape'); await closed(page, 0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await pause(150);
+    assert(await page.locator('#hero-video').evaluate(video => video.paused));
+    await page.getByRole('button', { name: 'Play background video' }).click();
+    await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+    await page.locator('.shots a').first().scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector('#hero-video').paused);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => !document.querySelector('#hero-video source').hasAttribute('src'));
+    assert(await page.locator('.motion-toggle').isHidden());
+    await page.locator('.shots a').first().click(); await loaded(page);
+    const moving = await page.locator('#gallery, #gallery *').evaluateAll(elements => elements.some(el => {
+      const style = getComputedStyle(el);
+      return style.animationName !== 'none' || style.transitionDuration.split(',').some(t => parseFloat(t) > 0);
+    }));
+    assert.equal(moving, false);
+    await page.keyboard.press('Escape'); await closed(page, 0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+    // Equivalent CSS space to a 200% zoom of a 1440 x 1000 window.
+    await page.setViewportSize({ width: 720, height: 500 });
+    await page.locator('.shots a').first().click(); await loaded(page);
+    await page.screenshot({ path: resolve(output, 'desktop-200-percent-layout.png') });
+    assert(await page.getByRole('button', { name: 'Close', exact: true }).isVisible());
+    assert.deepEqual(errors, []);
+    passed('hero keyboard/persistent/viewport pause, live reduced motion, no gallery animation, 200% layout');
+    await context.close();
+  }
+
+  for (const javascript of [false, true]) {
+    const { context, page, errors } = await setup({ javaScriptEnabled: javascript });
+    if (javascript) await page.addInitScript(() => { HTMLDialogElement.prototype.showModal = undefined; });
+    const requests = [];
+    page.on('request', request => requests.push(request.url()));
+    await page.goto(origin);
+    assert(await page.locator('#gallery').isHidden());
+    if (!javascript) assert.equal(requests.some(url => url.includes('hero.mp4')), false);
+    const target = await page.locator('.shots a').first().getAttribute('href');
+    await page.locator('.shots a').first().click();
+    await page.waitForURL(`${origin}/${target}`);
+    assert.deepEqual(errors, []);
+    passed(javascript ? 'unsupported dialog uses real image links' : 'no-JavaScript image links and hero poster');
+    await context.close();
+  }
+
+  // Fresh caches, same full-page scroll. Resource bodies exclude third-party analytics.
+  // DPR 1 also proves that opening fetches only the selected 1280px image.
+  for (const dpr of [1, 2]) for (const motion of ['reduce', 'no-preference']) {
+    const cases = baseline ? ['before', 'after'] : ['after'];
+    const measurements = [];
+    for (const version of cases) {
+      const { context, page, errors } = await setup({ viewport: { width: 390, height: 844 }, deviceScaleFactor: dpr,
+        isMobile: true, hasTouch: true, reducedMotion: motion });
+      const requested = new Map();
+      page.on('response', response => {
+        if (!response.url().startsWith(origin)) return;
+        const path = new URL(response.url()).pathname.replace('/before/', '/');
+        requested.set(path, Number(response.headers()['content-length'] || 0));
+      });
+      await page.goto(version === 'before' ? `${origin}/before/` : origin);
+      await scrollGallery(page);
+      await pause(150);
+      if (motion === 'reduce') assert.equal([...requested.keys()].some(path => path.endsWith('.mp4')), false);
+      const row = { version, dpr, motion, bodies: Object.fromEntries([...requested].sort()),
+        requestedBodyBytes: [...requested.values()].reduce((a, b) => a + b, 0) };
+      results.network.push(row); measurements.push(row);
+      if (version === 'after' && dpr === 1) {
+        assert(![...requested.keys()].some(path => path.endsWith('.webp') && !path.includes('-640')));
+        const beforeOpen = new Set(requested.keys());
+        await page.locator('.shots a').first().click(); await loaded(page);
+        assert.deepEqual([...requested.keys()].filter(path => !beforeOpen.has(path)), ['/img/great-white.webp']);
+        await page.getByRole('button', { name: 'Next image', exact: true }).click(); await loaded(page);
+        assert.deepEqual([...requested.keys()].filter(path => !beforeOpen.has(path)), ['/img/great-white.webp', '/img/hammerheads.webp']);
+        passed(`${motion}: only selected full-size image requested on demand`);
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+    if (baseline) assert.deepEqual(Object.keys(measurements[0].bodies), Object.keys(measurements[1].bodies));
+    passed(`network DPR ${dpr}, motion ${motion}: same pre-gallery resources`);
+  }
+  console.log(JSON.stringify(results, null, 2));
+} finally {
+  await writeFile(resolve(output, 'results.json'), JSON.stringify(results, null, 2) + '\n');
+  await browser.close();
+  server.closeAllConnections();
+  await new Promise(done => server.close(done));
+}
+console.log('PASS browser and local server cleanup');
