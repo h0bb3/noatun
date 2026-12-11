@@ -46,6 +46,10 @@ test conditions and resource measurements.
 The same command includes [gallery load-recovery checks](docs/t185-gallery-recovery.md).
 It also includes [direct-link, history and clipboard checks](docs/t206-gallery-history.md).
 
+Background video errors show the poster and offer an explicit retry.
+Loading is limited to 15 seconds; user pause and reduced motion are respected.
+The same test command includes [hero recovery checks](docs/t228-hero-recovery.md).
+
 Hero regeneration and safe reuse of a local render are documented in
 [AGENTS.md](AGENTS.md) and [the validation record](docs/t207-hero-validation.md).
 Tooling checks require Python 3, FFmpeg with libx264 and ffprobe:

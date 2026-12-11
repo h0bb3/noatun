@@ -305,3 +305,29 @@ make an automated link check pass.
 - `npm test` includes `tools/check_gallery_history.mjs`, alongside both existing
   suites. Its controlled requests verify history during 404/timeout/retry and
   pending loads, with no neighbour requests. See `docs/t206-gallery-history.md`.
+
+## Hero playback recovery (t228)
+
+- `hero-playback.js` owns poster/loading/playing/paused/blocked/error states.
+  Initial HTML keeps autoplay/muted/loop/playsinline and data-src/preload=none;
+  JavaScript disables native autoplay before attaching a source, and starts
+  only through guarded play(). Intersection and tab visibility gate startup.
+- Loading or interrupted playback has a 15-second deadline. Repeated stalled
+  events cannot extend it; a stalled download with playable buffered frames
+  is not itself a playback failure. File failures require **Retry background
+  video**; autoplay denial requires **Play background video**. Neither retries
+  on timers, scroll, visibility or motion preference changes.
+- Each play attempt uses a new video element to isolate old media events and
+  promises. Pause cancels the source, shows the poster and retains the time
+  for resume. User pause survives gallery use, scrolling and motion changes.
+  Explicit file retry adds a unique hero-retry query; other starts retain
+  the cacheable URL. Reduced motion never attaches a source, including at
+  first load. If its change hides the focused button, focus goes to the title.
+- The visible fallback image is created from the video's existing poster URL;
+  keep t207's one film / three poster references in HTML unchanged. No media
+  assets were regenerated. `tools/fixtures/hero.mp4` is a synthetic 160x90,
+  2-second H.264 test pattern used only by the browser checks, not the site.
+- `npm test` includes `tools/check_hero_playback.mjs` at the three gallery
+  viewports. It uses real MP4 responses, held/404/invalid media requests and
+  controlled play promises, media events, visibility and browser time.
+  Browser assertions have a 10-second limit (navigation: 20 seconds).

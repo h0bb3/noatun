@@ -9,6 +9,7 @@ import { resolve, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
 import { checkGalleryHistory } from './check_gallery_history.mjs';
+import { checkHeroPlayback } from './check_hero_playback.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, '.local/gallery-qa');
@@ -21,7 +22,7 @@ const server = createServer(async (req, res) => {
     const before = path.startsWith('/before/');
     if (before) path = path.slice('/before'.length);
     if (path === '/') path = '/index.html';
-    if (!['/index.html', '/favicon.ico', '/gallery-history.js'].includes(path) && !/^\/img\/[\w.-]+$/.test(path)) {
+    if (!['/index.html', '/favicon.ico', '/gallery-history.js', '/hero-playback.js'].includes(path) && !/^\/img\/[\w.-]+$/.test(path)) {
       res.writeHead(404).end(); return;
     }
     const file = before && path === '/index.html' && baseline ? resolve(baseline) : resolve(root, path.slice(1));
@@ -36,11 +37,13 @@ const pause = ms => new Promise(done => setTimeout(done, ms));
 
 async function setup(options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...options });
+  context.setDefaultTimeout(10000);
+  context.setDefaultNavigationTimeout(20000);
   // Avoid recording synthetic test visits in the owner's analytics.
   await context.route('https://gc.zgo.at/**', route => route.fulfill({ contentType: 'application/javascript', body: '' }));
   const page = await context.newPage();
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
+  page.on('pageerror', error => { errors.push(error.message); console.error(error); });
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   return { context, page, errors };
 }
@@ -172,7 +175,7 @@ try {
   {
     const { context, page, errors } = await setup();
     await page.goto(origin);
-    await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+    await page.waitForFunction(() => { const video = document.querySelector('#hero-video'); return !video.paused && video.readyState >= 3; });
     await page.getByRole('button', { name: 'Pause background video' }).focus();
     await page.keyboard.press('Enter');
     assert(await page.locator('#hero-video').evaluate(video => video.paused));
@@ -182,11 +185,11 @@ try {
     await pause(150);
     assert(await page.locator('#hero-video').evaluate(video => video.paused));
     await page.getByRole('button', { name: 'Play background video' }).click();
-    await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+    await page.waitForFunction(() => { const video = document.querySelector('#hero-video'); return !video.paused && video.readyState >= 3; });
     await page.locator('.shots a').first().scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelector('#hero-video').paused);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+    await page.waitForFunction(() => { const video = document.querySelector('#hero-video'); return !video.paused && video.readyState >= 3; });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.waitForFunction(() => !document.querySelector('#hero-video source').hasAttribute('src'));
     assert(await page.locator('.motion-toggle').isHidden());
@@ -199,7 +202,7 @@ try {
     await page.keyboard.press('Escape'); await closed(page, 0);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
+    await page.waitForFunction(() => { const video = document.querySelector('#hero-video'); return !video.paused && video.readyState >= 3; });
     // Equivalent CSS space to a 200% zoom of a 1440 x 1000 window.
     await page.setViewportSize({ width: 720, height: 500 });
     await page.locator('.shots a').first().click(); await loaded(page);
@@ -263,11 +266,19 @@ try {
       Object.keys(measurements[1].bodies).filter(p => p !== '/gallery-history.js'));
     passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
+  await checkHeroPlayback({ setup, origin, root, output, passed });
   await checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed });
   await checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed });
   console.log(JSON.stringify(results, null, 2));
 } catch (error) {
   results.error = error.stack;
+  for (const context of browser?.contexts() || []) for (const page of context.pages()) {
+    console.error(await page.evaluate(() => ({ hero: document.querySelector('.hero')?.dataset.playback,
+      source: document.querySelector('#hero-video source')?.getAttribute('src'),
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      focus: document.activeElement?.className })).catch(() => null));
+    await page.screenshot({ path: resolve(output, 'failure.png') }).catch(() => {});
+  }
   throw error;
 } finally {
   // Even a browser-close or report-write failure must not leave the server alive.

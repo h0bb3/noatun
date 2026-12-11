@@ -1,0 +1,174 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+
+// A real 160x90 H.264 fixture, independent of the site's large delivery film.
+export async function checkHeroPlayback({ setup, origin, root, output, passed }) {
+  for (const [name, viewport, touch] of [
+    ['desktop', { width: 1440, height: 1000 }, false],
+    ['phone', { width: 390, height: 844 }, true],
+    ['landscape', { width: 844, height: 390 }, true],
+  ]) {
+    async function prepare(mode = 'success', options = {}) {
+      const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, ...options });
+      await page.clock.install();
+      await page.addInitScript(mode => {
+        window.testHidden = false;
+        Object.defineProperty(document, 'hidden', { get: () => window.testHidden });
+        const nativePlay = HTMLMediaElement.prototype.play;
+        let count = 0;
+        HTMLMediaElement.prototype.play = function () {
+          if (this.id !== 'hero-video') return nativePlay.call(this);
+          count++;
+          if (mode === 'denied' && count === 1) return Promise.reject(new DOMException('Denied by browser policy', 'NotAllowedError'));
+          if (mode === 'late' && count === 1) {
+            window.oldVideo = this;
+            nativePlay.call(this).catch(() => {});
+            return new Promise((resolve, reject) => { window.finishOldPlay = resolve; window.rejectOldPlay = reject; });
+          }
+          return nativePlay.call(this);
+        };
+      }, mode);
+      const requests = [];
+      await context.route(/\/img\/hero\.mp4(?:\?.*)?$/, async route => {
+        requests.push(route);
+        if (requests.length > 1 || ['success', 'denied'].includes(mode)) {
+          await route.fulfill({ path: resolve(root, 'tools/fixtures/hero.mp4'), contentType: 'video/mp4' });
+        } else if (mode === '404') {
+          await route.fulfill({ status: 404, body: 'Missing video' });
+        } else if (mode === 'decode') {
+          await route.fulfill({ contentType: 'video/mp4', body: 'This is not a decodable movie.' });
+        }
+      });
+      await page.goto(origin, { waitUntil: 'domcontentloaded' });
+      const toggle = page.locator('.motion-toggle');
+      async function state(value) {
+        await page.waitForFunction(value => document.querySelector('.hero').dataset.playback === value, value);
+      }
+      async function requestCount(value) {
+        await page.waitForTimeout(100);
+        assert.equal(requests.length, value, 'Expected exactly one request per explicit load attempt');
+      }
+      async function poster() {
+        await page.waitForFunction(() => { const p = document.querySelector('.hero > img'); return p.complete && p.naturalWidth === 1600; });
+        assert(await page.locator('.hero > img').isVisible());
+        assert(await page.locator('#hero-video').isHidden());
+      }
+      async function play() {
+        await state('playing');
+        await page.waitForFunction(() => {
+          const video = document.querySelector('#hero-video');
+          return !video.paused && video.videoWidth === 160 && video.currentTime > 0;
+        });
+        assert(await page.locator('#hero-video').isVisible());
+        assert.equal(await toggle.textContent(), 'Pause background video');
+      }
+      async function activate() { if (touch) await toggle.tap(); else await toggle.press('Enter'); }
+      async function hidden(value) {
+        await page.evaluate(value => { window.testHidden = value; document.dispatchEvent(new Event('visibilitychange')); }, value);
+      }
+      async function finish() {
+        assert.deepEqual(errors.filter(error => /Failed to load resource|ERR_ABORTED/.test(error) === false), []);
+        await context.close();
+      }
+      return { context, page, toggle, requests, state, requestCount, poster, play, activate, hidden, finish };
+    }
+
+    for (const mode of ['404', 'decode', 'hold']) {
+      const t = await prepare(mode);
+      if (mode === 'hold') {
+        await t.state('loading'); await t.requestCount(1); await t.poster();
+        await t.page.clock.fastForward(14000);
+        await t.page.locator('#hero-video').evaluate(v => v.dispatchEvent(new Event('stalled')));
+        await t.page.clock.fastForward(1001); // stalled must not reset the deadline.
+      }
+      await t.state('error'); await t.poster(); await t.requestCount(1);
+      assert.equal(await t.toggle.textContent(), 'Retry background video');
+      const box = await t.toggle.boundingBox();
+      assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
+      await t.page.clock.fastForward(60000);
+      await t.hidden(true); await t.hidden(false);
+      await t.page.locator('.shots').scrollIntoViewIfNeeded();
+      await t.page.evaluate(() => window.scrollTo(0, 0));
+      await t.page.emulateMedia({ reducedMotion: 'reduce' });
+      await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+      await t.state('error'); await t.requestCount(1);
+      await t.page.evaluate(() => { window.staleVideo = document.querySelector('#hero-video'); });
+      if (mode === 'hold') await t.page.screenshot({ path: resolve(output, `${name}-hero-timeout.png`) });
+      await t.activate(); await t.play(); await t.requestCount(2);
+      assert(new URL(t.requests[1].request().url()).searchParams.has('hero-retry'));
+      assert(await t.toggle.evaluate(el => document.activeElement === el));
+      await t.page.evaluate(() => {
+        for (const event of ['error', 'playing', 'waiting', 'stalled', 'pause']) window.staleVideo.dispatchEvent(new Event(event));
+      });
+      await t.state('playing'); await t.requestCount(2);
+      await t.finish();
+      passed(`${name}: hero ${mode}, visible poster, bounded wait, explicit retry, stale media events`);
+    }
+
+    {
+      const t = await prepare('denied');
+      await t.state('blocked'); await t.poster();
+      assert.equal(await t.toggle.textContent(), 'Play background video');
+      assert.match(await t.page.locator('.hero-status').textContent(), /Select Play/);
+      await t.hidden(true); await t.hidden(false);
+      await t.page.clock.fastForward(60000); await t.state('blocked');
+      const before = t.requests.length;
+      await t.activate(); await t.play(); await t.requestCount(before + 1);
+      assert(!new URL(t.requests.at(-1).request().url()).searchParams.has('hero-retry'));
+      await t.activate(); await t.state('paused'); await t.poster();
+      await t.hidden(true); await t.hidden(false);
+      await t.page.locator('.shots').scrollIntoViewIfNeeded();
+      await t.page.evaluate(() => window.scrollTo(0, 0));
+      await t.page.clock.fastForward(16000); await t.state('paused');
+      await t.requestCount(before + 1);
+      await t.activate(); await t.play();
+      await t.hidden(true); await t.state('poster'); await t.poster();
+      await t.hidden(false); await t.play();
+      await t.finish();
+      passed(`${name}: autoplay denial differs from file failure; user pause survives scroll and visibility`);
+    }
+
+    for (const cancel of ['pause', 'motion', 'visibility']) {
+      const t = await prepare('late');
+      await t.state('loading'); await t.requestCount(1);
+      if (cancel === 'pause') await t.activate();
+      if (cancel === 'motion') {
+        await t.toggle.focus();
+        await t.page.emulateMedia({ reducedMotion: 'reduce' });
+        await t.page.waitForFunction(() => document.activeElement.className === 'title');
+        assert(await t.toggle.isHidden());
+      }
+      if (cancel === 'visibility') await t.hidden(true);
+      await t.poster();
+      await t.page.evaluate(cancel => {
+        if (cancel !== 'visibility') window.finishOldPlay();
+        for (const event of ['play', 'playing', 'error', 'waiting']) window.oldVideo.dispatchEvent(new Event(event));
+      }, cancel);
+      await t.page.clock.fastForward(16000); await t.requestCount(1);
+      assert(await t.page.locator('#hero-video').evaluate(v => v.paused && !v.querySelector('source').hasAttribute('src')));
+      if (cancel === 'pause') await t.activate();
+      if (cancel === 'motion') await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+      if (cancel === 'visibility') await t.hidden(false);
+      await t.play(); await t.requestCount(2);
+      await t.requests[0].fulfill({ path: resolve(root, 'tools/fixtures/hero.mp4'), contentType: 'video/mp4' });
+      await t.page.evaluate(() => {
+        window.rejectOldPlay(new DOMException('Late rejection', 'NotSupportedError'));
+        window.oldVideo.dispatchEvent(new Event('error'));
+      });
+      await t.state('playing'); await t.requestCount(2);
+      await t.finish();
+      passed(`${name}: ${cancel} cancels pending play; late resolution, media events and response are inert`);
+    }
+
+    {
+      const t = await prepare('success', { reducedMotion: 'reduce' });
+      await t.poster(); await t.requestCount(0);
+      assert(await t.toggle.isHidden());
+      await t.page.locator('.shots').scrollIntoViewIfNeeded();
+      await t.page.evaluate(() => window.scrollTo(0, 0));
+      await t.page.clock.fastForward(60000); await t.requestCount(0);
+      await t.finish();
+      passed(`${name}: reduced motion never requests an MP4`);
+    }
+  }
+}

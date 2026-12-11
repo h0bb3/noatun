@@ -35,7 +35,10 @@
   h1 { margin: 0; font-weight: 400; font-size: clamp(2.4rem, 9vw, 5.5rem); letter-spacing: .32em; margin-right: -.32em; }
   .sub { margin: .6em 0 0; font-size: clamp(.95rem, 2.8vw, 1.5rem); letter-spacing: .34em; margin-right: -.34em; text-transform: uppercase; }
   .tag { margin: 1.6em 0 0; font-size: clamp(.95rem, 2.2vw, 1.15rem); color: var(--foam); }
-  .motion-toggle { position: absolute; z-index: 1; bottom: 24px; right: 24px;
+  .hero-controls { position: absolute; z-index: 1; bottom: 24px; left: 24px; right: 24px;
+                   display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+  .hero-status { margin: 0; padding: 8px 14px; background: rgba(4,22,29,.85); border-radius: 6px; font-size: .85rem; }
+  .motion-toggle {
                    min-height: 44px; padding: 8px 14px; color: var(--foam);
                    background: rgba(4,22,29,.85); border: 1px solid var(--mist); border-radius: 6px; font-size: .85rem; }
   main { max-width: 1040px; margin: 0 auto; padding: 24px 16px 56px; }
@@ -112,12 +115,15 @@
   <video id="hero-video" width="1280" height="720" autoplay muted loop playsinline preload="none" poster="img/hero.jpg?v=588aaa405df5" aria-hidden="true">
     <source data-src="img/hero.mp4?v=bf2d7b694c69" type="video/mp4">
   </video>
-  <div class="title">
+  <div class="title" tabindex="-1">
     <h1>NOATUN</h1>
     <p class="sub">Sunken Gardens</p>
     <p class="tag">A diving garden in VR, native on Meta Quest 3</p>
   </div>
-  <button class="motion-toggle" type="button" aria-controls="hero-video" hidden>Pause background video</button>
+  <div class="hero-controls">
+    <p class="hero-status" id="hero-status" role="status" hidden></p>
+    <button class="motion-toggle" type="button" aria-controls="hero-video" aria-describedby="hero-status" hidden>Pause background video</button>
+  </div>
 </header>
 
 <main>
@@ -238,51 +244,8 @@
     </div>
   </div>
 </dialog>
+<script src="hero-playback.js"></script>
 <script>
-  const hero = document.querySelector('.hero');
-  const video = document.querySelector('#hero-video');
-  const source = video.querySelector('source');
-  const toggle = document.querySelector('.motion-toggle');
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let userPaused = false;
-  let inView = true;
-
-  function updateLabel() {
-    toggle.textContent = video.paused ? 'Play background video' : 'Pause background video';
-  }
-  function updatePlayback() {
-    toggle.hidden = reducedMotion.matches;
-    if (reducedMotion.matches) {
-      video.pause();
-      if (source.hasAttribute('src')) {
-        source.removeAttribute('src');
-        video.load(); // Return to the poster, including after a preference change.
-      }
-    } else if (inView && !document.hidden && !userPaused) {
-      if (!source.hasAttribute('src')) {
-        source.src = source.dataset.src;
-        video.load();
-      }
-      video.play().catch(updateLabel);
-    } else {
-      video.pause();
-    }
-    updateLabel();
-  }
-  toggle.addEventListener('click', () => {
-    userPaused = !video.paused;
-    updatePlayback();
-  });
-  video.addEventListener('play', updateLabel);
-  video.addEventListener('pause', updateLabel);
-  reducedMotion.addEventListener('change', updatePlayback);
-  document.addEventListener('visibilitychange', updatePlayback);
-  new IntersectionObserver(([entry]) => {
-    inView = entry.isIntersecting;
-    updatePlayback();
-  }).observe(hero);
-  updatePlayback();
-
   // Keep the link usable without JavaScript; load the embedded player on request.
   const filmLink = document.querySelector('.film-preview');
   const filmButton = document.createElement('button');
