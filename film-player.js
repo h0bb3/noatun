@@ -1,9 +1,9 @@
+// Turns the external film link into an inline player. Nothing is requested
+// from YouTube before Play; recovery controls stay hidden until needed.
 (() => {
   const film = document.querySelector('.film');
   const link = film.querySelector('.film-preview');
-  const controls = document.querySelector('.film-controls');
   const status = document.querySelector('.film-status');
-  const stop = document.querySelector('.film-stop');
   const reload = document.querySelector('.film-reload');
   const play = document.createElement('button');
   play.type = 'button';
@@ -12,15 +12,16 @@
   link.replaceWith(play);
   let current = null;
 
-  function removePlayer() {
-    const old = current;
-    current = null;
-    if (!old) return;
-    clearTimeout(old.timer);
-    old.frame.remove(); // Destroy the browsing context, including audio and timers.
+  function say(text, shown = false) {
+    status.textContent = text;
+    status.classList.toggle('is-shown', shown);
+    reload.hidden = !shown;
   }
   function showPlayer() {
-    removePlayer();
+    if (current) {
+      clearTimeout(current.timer);
+      current.frame.remove(); // Destroy the old browsing context, including audio and timers.
+    }
     const frame = document.createElement('iframe');
     const attempt = { frame, timer: null };
     current = attempt;
@@ -31,33 +32,24 @@
       if (current !== attempt) return;
       clearTimeout(attempt.timer);
       film.setAttribute('aria-busy', 'false');
-      // Cross-origin load also fires for blocked/error pages. It proves no playback.
-      status.textContent = 'If the film does not play, reload the player or watch on YouTube.';
+      // Cross-origin load also fires for blocked/error pages: it proves no playback,
+      // so claim nothing. The YouTube link below the film stays available.
+      say('');
     });
     play.hidden = true;
-    controls.hidden = false;
     film.setAttribute('aria-busy', 'true');
-    status.textContent = 'Loading YouTube player…';
+    say('Loading YouTube player…');
     attempt.timer = setTimeout(() => {
       if (current !== attempt) return;
       film.setAttribute('aria-busy', 'false');
-      status.textContent = 'Still waiting for the film? Reload the player or watch on YouTube.';
+      say('The player is taking a while to load.', true);
     }, 12000);
     frame.src = 'https://www.youtube-nocookie.com/embed/LKpfEWuEbvA?autoplay=1';
     film.append(frame);
+    frame.focus();
   }
   play.addEventListener('click', () => {
-    if (current) return;
-    showPlayer();
-    stop.focus();
-  });
-  stop.addEventListener('click', () => {
-    removePlayer();
-    play.hidden = false;
-    film.setAttribute('aria-busy', 'false');
-    controls.hidden = true;
-    status.textContent = '';
-    play.focus();
+    if (!current) showPlayer();
   });
   reload.addEventListener('click', () => {
     if (current) showPlayer(); // One new iframe, only in response to this action.

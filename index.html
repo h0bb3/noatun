@@ -52,68 +52,97 @@
   main { overflow-wrap: anywhere; max-width: 1040px; margin: 0 auto; padding: 24px 16px 56px; }
   .lead { max-width: 62ch; margin: 0 auto 40px; text-align: center; color: var(--mist); text-wrap: balance; }
   .lead strong { color: var(--foam); font-weight: 400; }
-  .film { aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: var(--water); }
+  .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
+                     overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .film { position: relative; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #020d12; }
   .film iframe { display: block; width: 100%; height: 100%; border: 0; }
-  .film-preview { position: relative; display: grid; place-items: center; width: 100%; height: 100%;
-                  padding: 16px; border: 0; color: var(--foam); background: var(--water); text-decoration: none; }
-  .film-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .65; }
-  .film-preview span { position: relative; padding: 10px 18px; border: 1px solid var(--foam);
-                       border-radius: 6px; background: rgba(4,22,29,.85); text-align: center; }
-  .film-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .film-controls button { min-width: 44px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--mist);
-                          border-radius: 6px; background: var(--water); color: var(--foam); }
-  .film-status { flex-basis: 100%; margin: 0; color: var(--mist); font-size: .9rem; }
-  .filmlink { margin: 8px 0 40px; font-size: .9rem; color: var(--mist); text-align: center; }
+  .film-preview { position: relative; display: grid; place-items: center; align-content: center; gap: 14px;
+                  width: 100%; height: 100%; padding: 16px; border: 0; color: var(--foam);
+                  background: var(--water); text-decoration: none; }
+  .film-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .72; }
+  .film-preview::after { content: ""; position: absolute; inset: 0;
+                         background: radial-gradient(ellipse at center, rgba(4,22,29,0) 30%, rgba(4,22,29,.6)); }
+  .film-play { position: relative; z-index: 1; display: grid; place-items: center; width: 72px; height: 72px;
+               padding-left: 4px; border: 1px solid rgba(233,247,246,.75); border-radius: 50%;
+               background: rgba(4,22,29,.35); box-shadow: 0 6px 30px rgba(0,0,0,.25); }
+  .film-label { position: relative; z-index: 1; font-size: .78rem; letter-spacing: .3em; margin-right: -.3em;
+                text-transform: uppercase; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+  .film-preview:hover img, .film-preview:focus-visible img { opacity: .9; }
+  .film-preview:hover .film-play, .film-preview:focus-visible .film-play { color: var(--glow); border-color: var(--glow); background: rgba(4,22,29,.55); }
+  .film-preview:focus-visible { outline-offset: -4px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .film-preview img, .film-play { transition: opacity .4s ease, color .2s ease, border-color .2s ease, background-color .2s ease; }
+  }
+  .film-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: 12px;
+               margin: 6px 0 40px; font-size: .85rem; color: var(--mist); }
+  .film-status { margin: 0 auto 0 0; }
+  .film-status:not(.is-shown) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .film-reload { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--glow);
+                 text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
+  .filmlink { display: flex; align-items: center; min-height: 44px; margin: 0; letter-spacing: .02em; }
+  .filmlink a { color: var(--mist); text-decoration-color: rgba(159,198,200,.4); }
+  .filmlink a:hover { color: var(--glow); text-decoration-color: currentColor; }
+  .filmlink span::before { content: "·"; margin: 0 .6em; opacity: .6; }
+  .filmlink span { opacity: .75; }
   .shots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin: 0; padding: 0; list-style: none; }
   .shots img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
   .shots span { display: block; margin-top: 6px; font-size: .85rem; letter-spacing: .08em; color: var(--mist); }
   .shots a { display: block; text-decoration: none; cursor: zoom-in; }
-  .shots a:hover img { outline: 2px solid var(--glow); outline-offset: 3px; }
+  .shots a:hover img { outline: 1px solid rgba(127,227,212,.7); outline-offset: 3px; }
+  .shots a:hover span { color: var(--foam); }
   .gallery-hint { margin: 0 0 12px; color: var(--mist); font-size: .9rem; }
-  .gallery { width: calc(100% - 32px); max-width: 1440px;
-             height: calc(100vh - 32px); height: calc(100dvh - 32px); max-height: 1000px;
-             padding: 0; margin: auto; border: 1px solid var(--mist); border-radius: 8px;
-             background: var(--deep); color: var(--foam); overflow: hidden; }
-  .gallery::backdrop { background: rgba(2, 12, 17, .92); }
-  .gallery-shell { position: relative; height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-  .gallery-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
-  .gallery .gallery-title { margin: 0; font-size: 1rem; letter-spacing: .04em; text-transform: none; color: var(--mist); }
-  .gallery button { min-width: 44px; min-height: 44px; padding: 8px 14px;
-                    border: 1px solid var(--mist); border-radius: 6px;
-                    background: var(--water); color: var(--foam); font-size: .9rem; }
-  .gallery button:hover { border-color: var(--glow); }
-  .gallery button:disabled { opacity: .5; cursor: default; }
-  .gallery-close { flex-shrink: 0; }
-  .gallery-stage { position: relative; min-height: 0; display: grid; place-items: center;
-                   overflow: auto; overscroll-behavior: contain; outline-offset: -3px; }
-  .gallery-stage img { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
-  .gallery-stage.is-zoomed { display: block; }
-  .gallery-stage.is-zoomed img { width: var(--zoom-width); height: auto; max-width: none; max-height: none; }
-  .gallery-status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; }
-  .gallery-bottom { min-height: 0; overflow: auto; padding: 12px 16px 16px; }
-  .gallery-caption { margin: 0 0 10px; text-align: center; line-height: 1.4; }
-  .gallery-link { margin: 0 0 10px; }
-  .gallery-link label { display: block; font-size: .85rem; }
-  .gallery-link input { box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px; border: 1px solid var(--mist); border-radius: 6px; background: var(--water); color: var(--foam); font: inherit; }
-  .gallery-count { color: var(--mist); white-space: nowrap; }
-  .gallery-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-  .gallery-actions button { flex: 0 1 116px; }
-  @media (max-width: 600px) {
-    .gallery { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
-    .gallery-toolbar { padding: 8px 12px; }
-    .gallery-bottom { min-height: 0; overflow: auto; padding: 10px 12px 12px; }
-    .gallery-actions button { flex: 1 1 92px; padding: 8px; }
+  /* Enlarged viewer: full-bleed and calm; no transitions or animation (t139). */
+  .gallery { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0;
+             border: 0; background: #02090d; color: var(--foam); overflow: hidden; }
+  .gallery::backdrop { background: rgba(2,10,14,.8); }
+  .gallery-shell { position: relative; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr);
+                   grid-template-rows: auto minmax(0, 1fr) auto; }
+  .gallery-toolbar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px 20px; }
+  .gallery-count { margin: 0 auto 0 0; font-size: .78rem; letter-spacing: .24em; color: var(--mist);
+                   font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gallery button { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0;
+                    border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--mist); }
+  .gallery button:hover { color: var(--foam); background: rgba(233,247,246,.08); }
+  .gallery button:focus-visible { outline-offset: 2px; }
+  .gallery-toolbar button { width: 44px; height: 44px; }
+  .gallery-copied, .gallery-copy.is-copied svg:first-child { display: none; }
+  .gallery-copy.is-copied .gallery-copied { display: block; color: var(--glow); }
+  .gallery-stage { grid-row: 2; grid-column: 1; position: relative; min-height: 0; display: grid; place-items: center;
+                   overflow: auto; overscroll-behavior: contain; outline-offset: -3px;
+                   container-type: size; touch-action: pinch-zoom; }
+  .gallery-stage img { display: block; width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
+  @supports (width: 1cqw) { .gallery-stage img { width: min(100cqw, 100cqh * 16 / 9); height: auto; } }
+  .gallery-stage.is-zoomed { display: block; place-items: normal; touch-action: auto; }
+  .gallery-stage.is-zoomed img { width: var(--zoom-width); height: auto; max-width: none; max-height: none; cursor: zoom-out; }
+  .gallery-stage.is-dragging img { cursor: grabbing; }
+  .gallery-notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center;
+                    gap: 14px; padding: 16px; text-align: center; pointer-events: none; }
+  .gallery-status { margin: 0; max-width: 36ch; color: var(--mist); font-size: .95rem; }
+  .gallery .gallery-retry { pointer-events: auto; padding: 0 22px; border-color: rgba(233,247,246,.35);
+                            border-radius: 999px; color: var(--foam); font-size: .9rem; letter-spacing: .04em; }
+  .gallery .gallery-retry:hover { border-color: var(--glow); }
+  .gallery .gallery-nav { grid-row: 2; grid-column: 1; align-self: center; z-index: 1; width: 48px; height: 48px;
+                          border-color: rgba(233,247,246,.14); background: rgba(4,22,29,.5); color: var(--foam); }
+  .gallery .gallery-nav:hover { border-color: rgba(127,227,212,.7); background: rgba(4,22,29,.75); color: var(--glow); }
+  .gallery-prev { justify-self: start; margin-left: 8px; }
+  .gallery-next { justify-self: end; margin-right: 8px; }
+  .gallery-bottom { min-height: 0; overflow: auto; padding: 10px 20px 18px; text-align: center; }
+  .gallery-caption { margin: 0; color: var(--mist); font-size: .9rem; letter-spacing: .06em; line-height: 1.5; }
+  .gallery-link { max-width: 520px; margin: 10px auto 0; text-align: left; }
+  .gallery-link label { display: block; margin-bottom: 4px; font-size: .8rem; color: var(--mist); }
+  .gallery-link input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid rgba(233,247,246,.25);
+                        border-radius: 6px; background: rgba(11,51,64,.6); color: var(--foam); font: inherit; font-size: .85rem; }
+  @media (min-width: 720px) {
+    .gallery-toolbar { padding: 14px 16px 6px 28px; }
+    .gallery-stage { padding: 0 88px; }
+    .gallery-stage.is-zoomed { padding: 0; }
+    .gallery-prev { margin-left: 24px; }
+    .gallery-next { margin-right: 24px; }
+    .gallery-bottom { padding: 14px 28px 24px; }
   }
-  @media (min-width: 601px) and (max-height: 500px) {
-    .gallery-shell { grid-template-columns: minmax(0, 1fr) 190px; grid-template-rows: auto minmax(0, 1fr); }
-    .gallery-stage { grid-column: 1; grid-row: 1 / 3; }
-    .gallery-toolbar { grid-column: 2; grid-row: 1; flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; }
-    .gallery .gallery-title { font-size: .85rem; letter-spacing: 0; text-align: center; }
-    .gallery-bottom { grid-column: 2; grid-row: 2; display: flex; flex-direction: column; justify-content: space-between; padding: 8px 10px 10px; }
-    .gallery-caption { font-size: .85rem; }
-    .gallery-actions { display: grid; grid-template-columns: 1fr; gap: 6px; }
-    .gallery-link { position: absolute; left: 10px; right: 200px; bottom: 10px; z-index: 1;
-                    margin: 0; padding: 10px; background: var(--deep); border: 1px solid var(--mist); border-radius: 6px; }
+  @media (max-height: 500px) {
+    .gallery-toolbar { padding-top: 2px; padding-bottom: 0; }
+    .gallery-bottom { padding-top: 4px; padding-bottom: 8px; }
   }
   h2 { margin: 56px 0 12px; font-weight: 400; font-size: 1rem; letter-spacing: .3em; text-transform: uppercase; color: var(--glow); }
   section p { max-width: 68ch; margin: 0 0 12px; color: var(--mist); }
@@ -157,15 +186,15 @@
   <div class="film" id="film-player">
     <a class="film-preview" href="https://youtu.be/LKpfEWuEbvA">
       <img src="img/hero.jpg?v=588aaa405df5" width="1600" height="900" loading="lazy" alt="">
-      <span>Play the film on YouTube</span>
+      <span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>
+      <span class="film-label">Play the film</span>
     </a>
   </div>
-  <div class="film-controls" hidden>
-    <button class="film-stop" type="button" aria-controls="film-player">Stop film</button>
-    <button class="film-reload" type="button" aria-controls="film-player">Reload player</button>
+  <div class="film-meta">
     <p class="film-status" role="status"></p>
+    <button class="film-reload" type="button" aria-controls="film-player" hidden>Reload player</button>
+    <p class="filmlink"><a href="https://youtu.be/LKpfEWuEbvA">Watch on YouTube</a> <span>4K, 85 seconds</span></p>
   </div>
-  <p class="filmlink"><a href="https://youtu.be/LKpfEWuEbvA">Watch the film on YouTube</a> (4K, 85 seconds)</p>
   </section>
 
   <section aria-labelledby="pictures">
@@ -249,28 +278,28 @@
 <dialog class="gallery" id="gallery" aria-labelledby="gallery-title" aria-describedby="gallery-caption" hidden>
   <div class="gallery-shell">
     <header class="gallery-toolbar">
-      <h2 class="gallery-title" id="gallery-title">Noatun in pictures</h2>
-      <button class="gallery-close" type="button" autofocus>Close <span aria-hidden="true">×</span></button>
+      <h2 class="gallery-title visually-hidden" id="gallery-title">Noatun in pictures</h2>
+      <p class="gallery-count" aria-hidden="true"></p>
+      <button class="gallery-copy" type="button" aria-label="Copy image link"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-copied"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="gallery-close" type="button" aria-label="Close" autofocus><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </header>
-    <div class="gallery-stage" id="gallery-stage" tabindex="0" role="region" aria-label="Enlarged image. When zoomed, scroll to pan.">
+    <button class="gallery-nav gallery-prev" type="button" aria-label="Previous image"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="gallery-stage" id="gallery-stage" tabindex="0" role="region" aria-roledescription="image viewer" aria-label="Enlarged image. Select the image or press Enter to zoom; when zoomed, scroll or use arrow keys to pan.">
       <img width="1280" height="720" alt="" decoding="async" hidden>
-      <p class="gallery-status" role="status" hidden></p>
+      <div class="gallery-notice">
+        <p class="gallery-status" role="status" hidden></p>
+        <button class="gallery-retry" type="button" hidden>Try again</button>
+      </div>
     </div>
+    <button class="gallery-nav gallery-next" type="button" aria-label="Next image"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="gallery-bottom">
       <p class="gallery-caption" id="gallery-caption" aria-live="polite" aria-atomic="true">
-        <span class="gallery-count"></span> <span class="gallery-description"></span>
+        <span class="gallery-position visually-hidden"></span><span class="gallery-description"></span>
       </p>
       <div class="gallery-link" hidden>
-        <label for="gallery-link-value">Copy this link:</label>
+        <label for="gallery-link-value">Copy this link</label>
         <input id="gallery-link-value" type="text" readonly>
       </div>
-      <nav class="gallery-actions" aria-label="Image controls">
-        <button class="gallery-prev" type="button" aria-label="Previous image"><span aria-hidden="true">←</span> Previous</button>
-        <button class="gallery-zoom" type="button" aria-controls="gallery-stage" aria-pressed="false">Zoom in</button>
-        <button class="gallery-retry" type="button" hidden>Try again</button>
-        <button class="gallery-copy" type="button">Copy image link</button>
-        <button class="gallery-next" type="button" aria-label="Next image">Next <span aria-hidden="true">→</span></button>
-      </nav>
     </div>
   </div>
 </dialog>

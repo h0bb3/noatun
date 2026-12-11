@@ -7,9 +7,9 @@
   let picture = stage.querySelector('img');
   const status = gallery.querySelector('.gallery-status');
   const count = gallery.querySelector('.gallery-count');
+  const position = gallery.querySelector('.gallery-position');
   const caption = gallery.querySelector('.gallery-description');
   const close = gallery.querySelector('.gallery-close');
-  const zoom = gallery.querySelector('.gallery-zoom');
   const retry = gallery.querySelector('.gallery-retry');
   const copy = gallery.querySelector('.gallery-copy');
   const manualLink = gallery.querySelector('.gallery-link');
@@ -26,6 +26,8 @@
   let closing = false;
   let copyAttempt = 0;
   let lastHash = location.hash;
+  let gesture = null;
+  let suppressClick = false;
   gallery.hidden = false;
 
   function imageURL(index) {
@@ -49,17 +51,21 @@
     if (document.activeElement === linkValue) copy.focus({preventScroll: true});
     manualLink.hidden = true;
     linkValue.value = '';
-    copy.textContent = 'Copy image link';
+    copied(false);
+  }
+  function copied(done) {
+    copy.classList.toggle('is-copied', done);
+    copy.setAttribute('aria-label', done ? 'Link copied' : 'Copy image link');
   }
   copy.addEventListener('click', async () => {
     const attempt = ++copyAttempt;
     const url = imageURL(current).href;
-    copy.textContent = 'Copy image link';
+    copied(false);
     try {
       await navigator.clipboard.writeText(url);
       if (attempt !== copyAttempt || !gallery.open) return;
       manualLink.hidden = true;
-      copy.textContent = 'Link copied';
+      copied(true);
     } catch {
       if (attempt !== copyAttempt || !gallery.open) return;
       manualLink.hidden = false;
@@ -74,8 +80,32 @@
     stage.classList.remove('is-zoomed');
     stage.style.removeProperty('--zoom-width');
     stage.scrollTo(0, 0);
-    zoom.setAttribute('aria-pressed', 'false');
-    zoom.textContent = 'Zoom in';
+    stage.setAttribute('aria-label', 'Enlarged image. Select it or press Enter to zoom in.');
+  }
+  function zoomReady() {
+    return gallery.open && !pendingLoad && !picture.hidden && picture.naturalWidth > 0;
+  }
+  // Zoom keeps the selected point under the pointer (or the centre for keyboard use).
+  function zoomIn(point) {
+    if (!zoomReady()) return;
+    const rect = picture.getBoundingClientRect();
+    const ratio = picture.naturalWidth / picture.naturalHeight;
+    const fitWidth = Math.min(rect.width, rect.height * ratio);
+    const fx = point ? Math.min(1, Math.max(0, (point.clientX - rect.left) / rect.width)) : .5;
+    const fy = point ? Math.min(1, Math.max(0, (point.clientY - rect.top) / rect.height)) : .5;
+    const width = Math.max(picture.naturalWidth, fitWidth * 2);
+    stage.style.setProperty('--zoom-width', `${width}px`);
+    stage.classList.add('is-zoomed');
+    const view = stage.getBoundingClientRect();
+    const anchorX = point ? point.clientX - view.left : stage.clientWidth / 2;
+    const anchorY = point ? point.clientY - view.top : stage.clientHeight / 2;
+    stage.scrollTo(fx * width - anchorX, fy * width / ratio - anchorY);
+    stage.setAttribute('aria-label', 'Zoomed image. Scroll or use arrow keys to pan; select it or press Enter to fit.');
+    stage.focus({preventScroll: true});
+  }
+  function toggleZoom(point) {
+    if (stage.classList.contains('is-zoomed')) fitImage();
+    else zoomIn(point);
   }
   function cancelLoad() {
     if (!pendingLoad) return;
@@ -91,20 +121,20 @@
     const link = links[current];
     const thumbnail = link.querySelector('img');
     fitImage();
-    // Do not leave keyboard focus on a control we are about to hide or disable.
-    if (document.activeElement === retry || document.activeElement === zoom) stage.focus({preventScroll: true});
+    // Do not leave keyboard focus on a control we are about to hide.
+    if (document.activeElement === retry) stage.focus({preventScroll: true});
     retry.hidden = true;
-    zoom.hidden = false;
-    zoom.disabled = true;
     status.textContent = 'Loading image…';
     status.hidden = false;
     stage.setAttribute('aria-busy', 'true');
-    count.textContent = `${current + 1} / ${links.length} ·`;
+    count.textContent = `${current + 1} / ${links.length}`;
+    position.textContent = `Image ${current + 1} of ${links.length}: `;
     caption.textContent = link.querySelector('span').textContent;
     // A fresh element binds load/error events to this attempt, even after Close/Next.
     const image = new Image(1280, 720);
     image.decoding = 'async';
     image.hidden = true;
+    image.draggable = false;
     image.alt = thumbnail.alt;
     picture.replaceWith(image);
     picture = image;
@@ -119,13 +149,11 @@
       if (error) {
         image.removeAttribute('src');
         status.textContent = error;
-        zoom.hidden = true;
         retry.hidden = false;
       } else {
         image.hidden = false;
         status.textContent = '';
         status.hidden = true;
-        zoom.disabled = false;
       }
     }
     image.onload = () => finish();
@@ -217,19 +245,36 @@
   gallery.addEventListener('cancel', event => { event.preventDefault(); requestClose(); });
   gallery.querySelector('.gallery-prev').addEventListener('click', () => navigate(current - 1));
   gallery.querySelector('.gallery-next').addEventListener('click', () => navigate(current + 1));
-  zoom.addEventListener('click', () => {
-    if (stage.classList.contains('is-zoomed')) {
-      fitImage();
-    } else {
-      const fitWidth = Math.min(stage.clientWidth, stage.clientHeight * picture.naturalWidth / picture.naturalHeight);
-      stage.style.setProperty('--zoom-width', `${Math.max(picture.naturalWidth, fitWidth * 2)}px`);
-      stage.classList.add('is-zoomed');
-      stage.scrollTo((stage.scrollWidth - stage.clientWidth) / 2, (stage.scrollHeight - stage.clientHeight) / 2);
-      zoom.setAttribute('aria-pressed', 'true');
-      zoom.textContent = 'Fit image';
-      stage.focus({preventScroll: true});
+  // Pointer gestures on the picture: tap/click zooms, a horizontal swipe browses
+  // when fitted, and a mouse drag pans a zoomed picture (touch pans natively).
+  stage.addEventListener('pointerdown', event => {
+    suppressClick = false;
+    if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
+    gesture = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY,
+      left: stage.scrollLeft, top: stage.scrollTop, moved: false };
+  });
+  stage.addEventListener('pointermove', event => {
+    if (gesture?.id !== event.pointerId) return;
+    const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
+    if (Math.hypot(dx, dy) > 8) gesture.moved = true;
+    if (gesture.moved && gesture.type === 'mouse' && stage.classList.contains('is-zoomed')) {
+      stage.classList.add('is-dragging');
+      stage.scrollTo(gesture.left - dx, gesture.top - dy);
     }
   });
+  stage.addEventListener('pointerup', event => {
+    if (gesture?.id !== event.pointerId) return;
+    const done = gesture;
+    gesture = null;
+    stage.classList.remove('is-dragging');
+    if (!done.moved) return;
+    suppressClick = true; // A drag or swipe is not a click on the picture or the background.
+    const dx = event.clientX - done.x, dy = event.clientY - done.y;
+    if (done.type !== 'mouse' && !stage.classList.contains('is-zoomed') &&
+        Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) navigate(current + (dx < 0 ? 1 : -1));
+  });
+  stage.addEventListener('pointercancel', () => { gesture = null; stage.classList.remove('is-dragging'); });
+  stage.addEventListener('dragstart', event => event.preventDefault());
   gallery.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Tab') {
@@ -244,6 +289,11 @@
       return;
     }
     if (event.target === linkValue) return;
+    if (event.target === stage && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      toggleZoom();
+      return;
+    }
     // Leave arrow keys to native scrolling when inspecting a zoomed image.
     if (stage.classList.contains('is-zoomed') && document.activeElement === stage) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -251,10 +301,14 @@
       navigate(current + (event.key === 'ArrowRight' ? 1 : -1));
     }
   });
+  // The viewer fills the window: a click on the picture zooms; a click on the
+  // empty area around it fits a zoomed picture, or else closes like a backdrop.
   gallery.addEventListener('click', event => {
-    const rect = gallery.getBoundingClientRect();
-    if (event.target === gallery && (event.clientX < rect.left || event.clientX > rect.right ||
-        event.clientY < rect.top || event.clientY > rect.bottom)) requestClose();
+    if (suppressClick) { suppressClick = false; return; }
+    if (event.target === picture) { toggleZoom(event); return; }
+    if (event.target.closest('button, input, label, .gallery-caption, .gallery-count')) return;
+    if (stage.classList.contains('is-zoomed')) fitImage();
+    else requestClose();
   });
   // Fragment traversal applies native scroll/focus after popstate, before hashchange.
   // Finish there, so closing never schedules a scroll that could override the user.

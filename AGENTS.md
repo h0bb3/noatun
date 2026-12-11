@@ -227,7 +227,7 @@ make an automated link check pass.
 - The gallery has no animation, including on reduced-motion systems. Its
   script is separate from the unchanged hero/YouTube script. Do not reset
   the user's hero pause when opening or closing a picture.
-- Escape, Close and desktop backdrop clicks share cleanup: restore the
+- Escape, Close and clicks on the empty area around the picture share cleanup: restore the
   original thumbnail's focus and page scroll, even after browsing other
   images. Native dialog makes the background inert; Tab wraps between the
   gallery controls. Left/right arrows browse except on the focused, zoomed
@@ -236,8 +236,8 @@ make an automated link check pass.
 - Fit shows the full picture. Zoom uses at least the 1280px image width or
   twice its fitted width and allows scrolling; it resets on image changes.
   Zoom moves focus to the image region so keyboard arrows can pan at once.
-  On short, wide viewports controls move to a side column so the picture
-  has enough height. Keep Close/navigation reachable at small viewport sizes.
+  Keep Close/navigation reachable at small viewport sizes (see t234 for the
+  current full-window layout and zoom gestures).
 - `tools/check_gallery.mjs` exercises Chromium at 390 × 844, 844 × 390 and
   1440 × 1000, with touch emulation, focus, zoom/pan, fallback, hero pause
   and reduced motion. It writes ignored screenshots/results under
@@ -264,7 +264,8 @@ make an automated link check pass.
 ## Gallery load recovery (t185)
 
 - Each selected image gets 15 seconds to load. Failure or timeout offers
-  **Try again** in place of Zoom; Previous, Next and Close remain available.
+  **Try again** under the message in the image area; Previous, Next and Close
+  remain available.
   There are no automatic retries. Keep this English label with the English UI.
 - Every attempt uses a new image element and its own completion handlers and
   deadline. Navigation and Close cancel the pending attempt; settled or old
@@ -272,8 +273,7 @@ make an automated link check pass.
   A retry gets a unique `gallery-retry` query on the selected delivery URL so
   it cannot reuse a cached error or join the old stalled request. Ordinary
   selections retain their original cacheable URLs; no neighbours are fetched.
-- Hiding Retry or disabling the focused Zoom control moves focus to the image
-  region. Hidden controls are excluded from Tab wrapping. Normal opener focus,
+- Hiding a focused Retry moves focus to the image region. Hidden controls are excluded from Tab wrapping. Normal opener focus,
   page scroll restoration, image links without JS and hero pause are preserved.
 - `npm test` also runs `tools/check_gallery_recovery.mjs`: controlled real
   requests and Playwright's browser clock exercise timeout, 404/retry, slow
@@ -298,7 +298,8 @@ make an automated link check pass.
 - Unknown or unrelated fragments are left untouched and close an open viewer;
   ordinary anchor navigation keeps its native scroll behavior. Returning to
   the thumbnail's predecessor restores its exact focus and scroll position.
-- **Copy image link** uses Clipboard API when available. Denial or missing API
+- **Copy image link** (an icon button with that aria-label; it switches to
+  a check mark and **Link copied**) uses Clipboard API when available. Denial or missing API
   reveals a selected, readonly field for manual copy. Arrow keys in that field
   edit the selection rather than switching images. Late clipboard results are
   ignored after a new selection or close, just like late image responses.
@@ -332,25 +333,28 @@ make an automated link check pass.
   controlled play promises, media events, visibility and browser time.
   Browser assertions have a 10-second limit (navigation: 20 seconds).
 
-## Embedded film lifecycle (t229)
+## Embedded film lifecycle (t229, revised by t234)
 
-- `film-player.js` enhances the existing external preview link. Play creates
-  one YouTube-nocookie iframe and focuses **Stop film**. Stop destroys that
-  browsing context, restores the same preview element and focuses Play.
-  **Reload player** replaces the iframe only on a user action, keeping its
-  own focus. The external film link and film ID remain unchanged.
+- `film-player.js` enhances the existing external preview link into a Play
+  button. Play creates one YouTube-nocookie iframe and moves focus into it.
+  There is no Stop control: the YouTube player has its own pause, and t234
+  removed the always-visible Stop/Reload buttons and help text.
 - There are no YouTube/ytimg/googlevideo requests before Play. The preview
   retains the exact hero poster URL. No-JS visitors keep the ordinary link;
   reduced-motion users can still explicitly play this separate film.
-- A 12-second status deadline offers Reload/the external link, without
-  retrying. iframe.load is not evidence that a cross-origin video can play;
-  even after load the text offers those alternatives. Removed frames' load
-  events and timers cannot change the active or restored preview state.
+- Loading text is for assistive technology only (visually hidden status).
+  Only if the iframe has not fired load after 12 seconds does a visible
+  quiet line and a text-styled **Reload player** appear; Reload replaces the
+  iframe only on that user action, never on a timer. iframe.load is not
+  evidence that a cross-origin video can play (blocked pages also fire it),
+  so after load nothing is claimed and nothing extra is shown: the discreet
+  **Watch on YouTube** link under the film is the permanent fallback.
+  Removed frames' load events and timers cannot change the active player.
 - `npm test` includes `tools/check_film_player.mjs`. Controlled cross-origin
   iframe documents, blocked requests and held loads verify keyboard/touch,
-  focus, no-JS, reduced motion, exact request/frame counts and destroyed
-  iframe activity at desktop/phone/landscape sizes. These checks do not
-  depend on the availability of the real YouTube player.
+  focus, no-JS, reduced motion, exact request/frame counts, hidden recovery
+  until the deadline and inert replaced frames at desktop/phone/landscape.
+  These checks do not depend on the availability of the real YouTube player.
 
 ## Section navigation (t227)
 
@@ -360,7 +364,7 @@ make an automated link check pass.
   without JavaScript. Their visible headings and main use tabindex=-1;
   scroll margins leave room for the navigation, including 200% text zoom.
 - `#film` now identifies the visible Film heading. The player container is
-  `#film-player`, referenced by Stop/Reload's aria-controls. The YouTube ID
+  `#film-player`, referenced by Reload's aria-controls. The YouTube ID
   is unchanged. Keep section IDs stable.
 - Do not give gallery `#image-<id>` fragments matching DOM anchor IDs. They
   remain exclusively managed by gallery-history.js. Native history between
@@ -415,3 +419,35 @@ make an automated link check pass.
 - Site checks is separate from the existing root-of-main Pages publication.
   It neither deploys nor cancels a Pages build. Check the suites before a
   main push, then verify both CI and the Pages build for the delivered commit.
+
+## Design pass for film and gallery controls (t234)
+
+- The owner found the visible fallback controls (boxy Stop/Reload, Previous/
+  Zoom/Copy/Next text buttons, "1 / 12 ·") unprofessional for a cinematic
+  site. Rule: robustness controls stay in the code and tests but appear
+  only when needed (load timeout/error, clipboard denial, keyboard focus).
+  Do not reintroduce always-visible fallback buttons.
+- Film: a round play glyph with a small letter-spaced label over the poster;
+  under the film one quiet right-aligned line, **Watch on YouTube · 4K,
+  85 seconds**. Slow-load recovery: see t229.
+- Gallery viewer: an opaque full-window dialog (#02090d). Top row: counter
+  (`1 / 12`, aria-hidden; screen readers get "Image 1 of 12:" in the live
+  caption), a link icon (copy) and × (Close). Round 48px chevron buttons sit
+  over the image edges (prev before the image region and next after it in
+  DOM/Tab order). The caption is small, centred at the bottom.
+- Zoom has no button. Click/tap on the picture toggles zoom at that point;
+  Enter/Space on the focused image region zooms at the centre; arrows pan
+  while the zoomed region is focused. Mouse drag pans a zoomed picture
+  without fitting; a horizontal touch swipe (>50px, mostly horizontal)
+  on a fitted picture browses. The fitted image is sized with container
+  query units to its 16:9 box, so a click beside it is an "empty area"
+  click: it fits a zoomed picture, otherwise closes like a backdrop.
+  Zoomed mode resets `place-items` (centring in block mode clips the left
+  overflow so it cannot be scrolled).
+- Fitted stage uses `touch-action: pinch-zoom` so swipes reach JS; zoomed
+  mode restores `auto` for native touch panning. No transitions inside the
+  dialog (t139 asserts none); the film preview's hover fade only runs with
+  `prefers-reduced-motion: no-preference`.
+- Before/after screenshots (390 px and desktop) were shown to the owner in
+  circus; `.local/gallery-qa/` regenerates current ones with `npm test`.
+

@@ -117,7 +117,9 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-close');
     // Native modal focus containment, including backward wrapping.
     await page.keyboard.press('Shift+Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-next');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-copy');
+    await page.keyboard.press('Shift+Tab');
+    assert(await page.evaluate(() => document.activeElement.classList.contains('gallery-next')));
     for (let i = 0; i < 10; i++) {
       await page.keyboard.press('Tab');
       assert(await page.evaluate(() => document.querySelector('#gallery').contains(document.activeElement)));
@@ -134,10 +136,18 @@ try {
       assert(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= viewport.height + 1);
     }
     await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
-    const zoomButton = page.getByRole('button', { name: 'Zoom in', exact: true });
-    if (touch) await zoomButton.tap(); else await zoomButton.press('Enter');
-    assert.equal(await page.locator('.gallery-zoom').getAttribute('aria-pressed'), 'true');
+    // No zoom/copy text buttons: icons only, and zoom is on the picture itself.
+    assert.equal(await page.locator('#gallery button:visible').count(), 4);
+    assert.equal(await page.locator('#gallery button:visible').evaluateAll(buttons => buttons.filter(b => b.textContent.trim()).length), 0);
     const stage = page.locator('.gallery-stage');
+    const picture = page.locator('.gallery-stage img');
+    // The fitted picture is the clickable target; its box keeps the 16:9 delivery ratio.
+    const fitted = await picture.boundingBox();
+    assert(Math.abs(fitted.width / fitted.height - 16 / 9) < .02 && fitted.width <= viewport.width);
+    if (touch) await picture.tap();
+    else { await stage.focus(); await page.keyboard.press('Enter'); }
+    assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+    assert.match(await stage.getAttribute('aria-label'), /Zoomed/);
     assert(await stage.evaluate(el => document.activeElement === el));
     const zoomed = await stage.evaluate(el => ({ width: el.scrollWidth, viewport: el.clientWidth, left: el.scrollLeft }));
     assert(zoomed.width > zoomed.viewport && zoomed.left > 0);
@@ -158,8 +168,39 @@ try {
     }
     assert.equal(await page.evaluate(() => window.scrollY), initialScroll);
     await page.screenshot({ path: resolve(output, `${name}-zoom.png`) });
-    await page.getByRole('button', { name: 'Fit image', exact: true }).click();
+    if (touch) await picture.tap(); else await page.keyboard.press('Enter');
     assert.equal(await stage.evaluate(el => el.scrollLeft), 0);
+    assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+    if (touch) {
+      // A horizontal swipe on the fitted picture browses; a tap would have zoomed.
+      const cdp = await context.newCDPSession(page);
+      const box = await picture.boundingBox();
+      async function swipe(from, to) {
+        const y = box.y + box.height / 2;
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y, id: 0 }] });
+        for (let i = 1; i <= 6; i++) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from + (to - from) * i / 6, y: y + i, id: 0 }] });
+          await pause(16);
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      }
+      await swipe(box.x + box.width * .8, box.x + box.width * .2); await count(page, 2);
+      await swipe(box.x + box.width * .2, box.x + box.width * .8); await count(page, 1);
+      assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+    } else {
+      // Mouse: click zooms at the pointer, drag pans without fitting, click fits again.
+      const box = await picture.boundingBox();
+      await page.mouse.click(box.x + box.width * .7, box.y + box.height * .4);
+      assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+      const before = await stage.evaluate(el => [el.scrollLeft, el.scrollTop]);
+      await page.mouse.move(700, 500); await page.mouse.down();
+      await page.mouse.move(640, 460, { steps: 5 }); await page.mouse.up();
+      const after = await stage.evaluate(el => [el.scrollLeft, el.scrollTop]);
+      assert(after[0] > before[0] && after[1] > before[1], 'Mouse drag pans the zoomed picture');
+      assert(await stage.evaluate(el => el.classList.contains('is-zoomed')), 'A drag is not a click');
+      await page.mouse.click(700, 500);
+      assert(await stage.evaluate(el => !el.classList.contains('is-zoomed') && el.scrollLeft === 0));
+    }
     await page.keyboard.press('Escape'); await closed(page, 0);
     assert.equal(await page.evaluate(() => window.scrollY), initialScroll);
     await page.locator('.shots a').nth(2).click(); await count(page, 3);

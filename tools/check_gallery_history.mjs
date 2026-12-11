@@ -124,7 +124,8 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await activate(page.locator('.gallery-next')); await selected(page, 'longship');
       await page.evaluate(() => window.rejectCopy(new Error('Late denial')));
       assert(await input.isHidden());
-      assert.equal(await page.locator('.gallery-copy').textContent(), 'Copy image link');
+      assert.equal(await page.locator('.gallery-copy').getAttribute('aria-label'), 'Copy image link');
+      assert(await page.locator('.gallery-copy').evaluate(el => !el.classList.contains('is-copied')));
       assert.deepEqual(errors, []);
       await context.close();
       passed(`${name}: clipboard success, rejection/missing API manual fallback, selection, stale copy rejection`);

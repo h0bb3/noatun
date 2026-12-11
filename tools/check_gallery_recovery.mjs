@@ -28,6 +28,11 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       const retry = page.getByRole('button', { name: 'Try again', exact: true });
       const stage = page.locator('.gallery-stage');
       async function activate(locator) { if (touch) await locator.tap(); else await locator.press('Enter'); }
+      // Zoom lives on the picture: tap it, or press Enter on the focused image region.
+      async function zoom() {
+        if (touch) await page.locator('.gallery-stage img').tap(); else await stage.press('Enter');
+        assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+      }
       async function requested(total) {
         const deadline = Date.now() + 5000;
         while (requests.length < total && Date.now() < deadline) await new Promise(done => setTimeout(done, 10));
@@ -41,7 +46,8 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       async function metadata(index) {
         assert.equal(await page.locator('.gallery-stage img').getAttribute('alt'), shots[index].alt);
         assert.equal(await page.locator('.gallery-description').textContent(), shots[index].caption);
-        assert.equal(await page.locator('.gallery-count').textContent(), `${index + 1} / 12 ·`);
+        assert.equal(await page.locator('.gallery-count').textContent(), `${index + 1} / 12`);
+        assert.equal(await page.locator('.gallery-position').textContent(), `Image ${index + 1} of 12: `);
       }
       async function visible(index, zoomed = false) {
         await loaded(page);
@@ -53,8 +59,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         assert(await page.locator('.gallery-status').isHidden());
         assert.equal(await page.locator('.gallery-status').textContent(), '');
         assert(await retry.isHidden());
-        assert(await page.locator('.gallery-zoom').isEnabled());
-        assert.equal(await page.locator('.gallery-zoom').getAttribute('aria-pressed'), String(zoomed));
+        assert.equal(await stage.evaluate(el => el.classList.contains('is-zoomed')), zoomed);
         // Check decoded pixels, not just src/alt: a stale visible bitmap must fail too.
         const base64 = (await readFile(resolve(root, shots[index].path.slice(1)))).toString('base64');
         assert(await img.evaluate(async (image, base64) => {
@@ -78,7 +83,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         assert(await page.locator('.gallery-stage img').isHidden());
         assert.equal(await page.locator('.gallery-stage img').getAttribute('src'), null);
         assert.equal(await stage.getAttribute('aria-busy'), 'false');
-        assert(await page.locator('.gallery-zoom').isDisabled());
+        assert.equal(await stage.evaluate(el => el.classList.contains('is-zoomed')), false);
         assert(await retry.isVisible());
         for (const button of await page.locator('#gallery button:visible').all()) {
           const box = await button.boundingBox();
@@ -103,7 +108,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         assert.deepEqual(errors.filter(error => !expected404 || !/Failed to load resource:.*404/.test(error)), []);
         await context.close();
       }
-      return { context, page, requests, retry, stage, activate, requested, respond, visible, failed, open, finish };
+      return { context, page, requests, retry, stage, activate, zoom, requested, respond, visible, failed, open, finish };
     }
 
     {
@@ -121,7 +126,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       assert(await t.stage.evaluate(el => document.activeElement === el));
       assert(new URL(t.requests[1].request().url()).searchParams.has('gallery-retry'));
       await t.respond(1); await t.visible(0);
-      await t.activate(t.page.getByRole('button', { name: 'Zoom in', exact: true }));
+      await t.zoom();
       await t.respond(0); // Old timed-out reply arrives after retry success and zoom.
       await t.page.clock.fastForward(16000);
       await t.visible(0, true);
@@ -135,9 +140,11 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       const scroll = await t.open(); await t.requested(1);
       await t.respond(0, 404); await t.failed(0, /could not load/);
       // Keyboard can reach retry, and the modal still wraps in both directions.
-      await t.page.locator('.gallery-close').focus();
+      await t.page.locator('.gallery-copy').focus();
       await t.page.keyboard.press('Shift+Tab');
       assert(await t.page.locator('.gallery-next').evaluate(el => document.activeElement === el));
+      await t.page.keyboard.press('Tab');
+      assert(await t.page.locator('.gallery-copy').evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Tab');
       assert(await t.page.locator('.gallery-close').evaluate(el => document.activeElement === el));
       for (let i = 0; i < 3; i++) await t.page.keyboard.press('Tab');
@@ -156,18 +163,18 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       await t.activate(t.page.locator('.gallery-next')); await t.requested(2);
       await t.activate(t.page.locator('.gallery-next')); await t.requested(3);
       await t.respond(2); await t.visible(2);
-      await t.activate(t.page.getByRole('button', { name: 'Zoom in', exact: true }));
+      await t.zoom();
       await t.respond(1, 404); await t.respond(0);
       await t.page.clock.fastForward(16000); await t.visible(2, true);
       await t.activate(t.page.locator('.gallery-next')); await t.requested(4);
-      assert.equal(await t.page.locator('.gallery-zoom').getAttribute('aria-pressed'), 'false');
+      assert.equal(await t.stage.evaluate(el => el.classList.contains('is-zoomed')), false);
       await t.page.keyboard.press('Escape'); await closed(t.page, 0);
       assert.equal(await t.page.evaluate(() => window.scrollY), scroll);
       assert.equal(await t.page.locator('.gallery-stage img').getAttribute('src'), null);
       assert.equal(await t.stage.getAttribute('aria-busy'), 'false');
       const reopenedScroll = await t.open(1); await t.requested(5);
       await t.respond(4); await t.visible(1);
-      await t.activate(t.page.getByRole('button', { name: 'Zoom in', exact: true }));
+      await t.zoom();
       await t.respond(3); // Response from the previous opening must not touch this one.
       await t.page.clock.fastForward(16000); await t.visible(1, true);
       assert.deepEqual(t.requests.map(route => new URL(route.request().url()).pathname), [
