@@ -1,0 +1,410 @@
+"""Synthetic FFmpeg integration and failure injection; never touches the real site's assets."""
+
+import copy
+import json
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import render_hero as hero
+
+ROOT = Path(__file__).resolve().parents[1]
+COMMIT = "a" * 40
+
+
+class HeroTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            raise RuntimeError("Install FFmpeg with libx264 and ffprobe before running these tests")
+        cls.media_temp = tempfile.TemporaryDirectory()
+        cls.media = Path(cls.media_temp.name)
+        for name, size, fps, frames in [
+            ("valid", "2560x1440", 30, 270), ("size", "64x64", 30, 270),
+            ("fps", "2560x1440", 24, 216), ("length", "2560x1440", 30, 30),
+        ]:
+            hero.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color=c=teal:s={size}:r={fps}",
+                      "-frames:v", frames, "-c:v", "libx264", "-threads", "2", "-preset", "ultrafast",
+                      "-pix_fmt", "yuv420p", "-movflags", "+faststart", cls.media / f"{name}.mp4"])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.media_temp.cleanup()
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.site = Path(self.temporary.name)
+        (self.site / "img").mkdir()
+        (self.site / "tools").mkdir()
+        shutil.copy2(ROOT / "tools" / "hero-shot.json", self.site / "tools" / "hero-shot.json")
+        self.work = self.site / ".local" / "hero"
+        self.work.mkdir(parents=True)
+        self.paths = [self.site / "img" / "hero.mp4", self.site / "img" / "hero.jpg", self.site / "index.html"]
+        self.paths[0].write_bytes(b"old video")
+        self.paths[1].write_bytes(b"old poster")
+        self.paths[2].write_bytes(b'<source data-src="img/hero.mp4?v=aaaa"><img src="img/hero.jpg?v=bbbb">'
+                                 b'<img src="img/hero.jpg?v=bbbb"><meta content="https://example.test/img/hero.jpg?v=bbbb">')
+        self.before = [path.read_bytes() for path in self.paths]
+        self.recipe = hero.recipe_for(self.site)
+        (self.work / "hero-shot.json").write_bytes(hero.json_bytes(self.recipe["shot"]))
+        (self.work / "render.log").write_text("[reel] camera within 0.4 m of rock in 0 of 270 frames\n")
+        shutil.copy2(self.media / "valid.mp4", self.work / "master_wide.mp4")
+        self.record = {
+            "version": 2, "recipe": copy.deepcopy(self.recipe), "renderer_commit": COMMIT, "renderer_clean": True,
+            "command": ["/private/native/target/release/abyssal-native", "--reel=/saved/hero-shot.json", "--out=/saved/master",
+                        *hero.RENDER_OPTIONS],
+            "camera_clearance": dict(hero.CLEARANCE), "master_sha256": hero.digest(self.work / "master_wide.mp4"),
+            "render_log_sha256": hero.digest(self.work / "render.log"),
+        }
+        self.write_record()
+
+    def write_record(self):
+        (self.work / "provenance.json").write_bytes(hero.json_bytes(self.record))
+
+    def unchanged(self):
+        self.assertEqual([path.read_bytes() for path in self.paths], self.before)
+
+    def encode(self):
+        hero.encode_master(self.site, self.work, self.recipe)
+
+    def fake_encode(self, command, **kwargs):
+        # Bypass expensive encoding only in I/O tests. Separate tests use real FFmpeg.
+        Path(command[-1]).write_bytes(b"new " + Path(command[-1]).name.encode())
+        return subprocess.CompletedProcess(command, 0)
+
+    def products(self):
+        staged = self.work / "staged"
+        staged.mkdir()
+        products = []
+        for index, destination in enumerate(self.paths):
+            source = staged / str(index)
+            source.write_bytes(b"replacement " + str(index).encode())
+            products.append((source, destination))
+        return products
+
+    def test_real_cli_encode_and_output_hashes(self):
+        script = self.site / "tools" / "render_hero.py"
+        shutil.copy2(ROOT / "tools" / "render_hero.py", script)
+        result = hero.run([sys.executable, script, "/unused-renderer", "--encode-only"], capture_output=True, text=True)
+        self.assertIn(COMMIT, result.stdout)
+        html = self.paths[2].read_text()
+        for path, count in zip(self.paths[:2], (1, 3)):
+            self.assertEqual(html.count(f"img/{path.name}?v={hero.digest(path)[:12]}"), count)
+        self.assertEqual(json.loads((self.work / "provenance.json").read_text()), self.record)
+        self.assertFalse(list(self.work.glob("publish-*")))
+        self.assertFalse(list(self.work.glob("encode-*")))
+        # Independent inspection of the delivery format after the full CLI pipeline.
+        info = json.loads(hero.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", self.paths[0]],
+                                  capture_output=True, text=True).stdout)["streams"]
+        self.assertEqual(len(info), 1)
+        self.assertEqual((info[0]["width"], info[0]["height"], info[0]["profile"], info[0]["pix_fmt"], info[0]["nb_frames"]),
+                         (1280, 720, "High", "yuv420p", "270"))
+
+    def test_missing_and_legacy_provenance_rejects_before_encoding(self):
+        for record in (None, {}, {"version": 1}, {"shot": self.recipe["shot"], "renderer_commit": COMMIT}):
+            with self.subTest(record=record), mock.patch.object(hero, "run") as command:
+                path = self.work / "provenance.json"
+                if record is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(hero.json_bytes(record))
+                with self.assertRaisesRegex(hero.HeroError, "without --encode-only"):
+                    self.encode()
+                command.assert_not_called()
+                self.unchanged()
+
+    def test_old_recipe_and_saved_camera_are_rejected(self):
+        original = copy.deepcopy(self.record)
+        for kind in ("shot", "options", "snapshot"):
+            with self.subTest(kind=kind):
+                self.record = copy.deepcopy(original)
+                (self.work / "hero-shot.json").write_bytes(hero.json_bytes(self.recipe["shot"]))
+                if kind == "shot":
+                    self.record["recipe"]["shot"]["fov"] = 1.1
+                elif kind == "options":
+                    self.record["recipe"]["render_options"][-1] = "--q:dynamic_detail=true"
+                else:
+                    (self.work / "hero-shot.json").write_text("{}")
+                self.write_record()
+                with self.assertRaises(hero.HeroError):
+                    self.encode()
+                self.unchanged()
+
+    def test_changed_master_or_log_hash_is_rejected(self):
+        for filename in ("master_wide.mp4", "render.log"):
+            with self.subTest(filename=filename):
+                path = self.work / filename
+                original = path.read_bytes()
+                path.write_bytes(original + b"modified")
+                with self.assertRaisesRegex(hero.HeroError, "does not match"):
+                    self.encode()
+                self.unchanged()
+                path.write_bytes(original)
+
+    def test_camera_approval_cannot_be_missing_failed_or_duplicated(self):
+        for log in ("", "camera within 0.4 m of rock in 1 of 270 frames",
+                    "camera within 0.4 m of rock in 0 of 269 frames",
+                    "camera within 0.4 m of rock in 0 of 270 frames\n" * 2):
+            with self.subTest(log=log):
+                (self.work / "render.log").write_text(log)
+                self.record["render_log_sha256"] = hero.digest(self.work / "render.log")
+                self.write_record()
+                with self.assertRaisesRegex(hero.HeroError, "Camera clearance"):
+                    self.encode()
+                self.unchanged()
+
+    def test_incomplete_or_inconsistent_provenance_is_rejected(self):
+        original = copy.deepcopy(self.record)
+        for key, value in (("renderer_commit", "unknown"), ("renderer_clean", False),
+                           ("command", ["wrong renderer"]), ("camera_clearance", None)):
+            with self.subTest(key=key):
+                self.record = copy.deepcopy(original)
+                self.record[key] = value
+                self.write_record()
+                with self.assertRaises(hero.HeroError):
+                    self.encode()
+                self.unchanged()
+
+    def test_real_wrong_size_fps_and_length_are_rejected(self):
+        for name, message in (("size", "dimensions"), ("fps", "30 fps"), ("length", "270 decoded frames")):
+            with self.subTest(name=name):
+                shutil.copy2(self.media / f"{name}.mp4", self.work / "master_wide.mp4")
+                self.record["master_sha256"] = hero.digest(self.work / "master_wide.mp4")
+                self.write_record()
+                with self.assertRaisesRegex(hero.HeroError, message):
+                    self.encode()
+                self.unchanged()
+
+    def test_duration_rate_and_declared_count_metadata_are_checked(self):
+        probe = json.loads(hero.run(["ffprobe", "-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json",
+                                    self.work / "master_wide.mp4"], capture_output=True, text=True).stdout)
+        for key, value, message in (("duration", "8.9", "9 seconds"), ("duration", "NaN", "9 seconds"),
+                                    ("avg_frame_rate", "30000/1001", "30 fps"), ("nb_frames", "269", "declared frame")):
+            with self.subTest(key=key, value=value):
+                data = copy.deepcopy(probe)
+                data["streams"][0][key] = value
+                with mock.patch.object(hero, "run", return_value=subprocess.CompletedProcess([], 0, json.dumps(data))):
+                    with self.assertRaisesRegex(hero.HeroError, message):
+                        self.encode()
+                self.unchanged()
+
+    def test_decode_failure_after_valid_probe_leaves_site_intact(self):
+        original_run = hero.run
+        def fail_decode(command, **kwargs):
+            if command[0] == "ffmpeg":
+                self.assertIn("-xerror", command)
+                raise subprocess.CalledProcessError(1, command, stderr="corrupt decoded frame")
+            return original_run(command, **kwargs)
+        with mock.patch.object(hero, "run", side_effect=fail_decode):
+            with self.assertRaisesRegex(hero.HeroError, "corrupt decoded frame"):
+                self.encode()
+        self.unchanged()
+
+    def test_damaged_master_fails_real_probe(self):
+        (self.work / "master_wide.mp4").write_bytes(b"not a movie")
+        self.record["master_sha256"] = hero.digest(self.work / "master_wide.mp4")
+        self.write_record()
+        with self.assertRaisesRegex(hero.HeroError, "Invalid master"):
+            self.encode()
+        self.unchanged()
+
+    def test_wrong_html_reference_counts_leave_site_intact(self):
+        for text in (b'<img src="img/hero.jpg">', self.before[2] + b'<video src="img/hero.mp4">',
+                     self.before[2] + b'<img src="img/hero.jpg">'):
+            with self.subTest(text=text):
+                self.paths[2].write_bytes(text)
+                self.before[2] = text
+                with mock.patch.object(hero, "verify_media"), mock.patch.object(hero, "run", side_effect=self.fake_encode):
+                    with self.assertRaisesRegex(hero.HeroError, "references"):
+                        self.encode()
+                self.unchanged()
+
+    def test_failed_encode_and_delivery_verification_leave_site_intact(self):
+        for failure in ("encode", "video", "poster"):
+            with self.subTest(failure=failure):
+                def verify(path, kind):
+                    if kind == failure:
+                        raise hero.HeroError("bad delivery " + kind)
+                def encode(command, **kwargs):
+                    if failure == "encode":
+                        raise subprocess.CalledProcessError(1, command)
+                    return self.fake_encode(command, **kwargs)
+                with mock.patch.object(hero, "verify_media", side_effect=verify), mock.patch.object(hero, "run", side_effect=encode):
+                    with self.assertRaises((hero.HeroError, subprocess.CalledProcessError)):
+                        self.encode()
+                self.unchanged()
+
+    def test_staged_html_write_failure_leaves_site_intact(self):
+        write = Path.write_bytes
+        def fail_write(path, data):
+            if path.name == "index.html" and path.parent.name.startswith("encode-"):
+                raise OSError("injected HTML disk error")
+            return write(path, data)
+        with mock.patch.object(hero, "verify_media"), mock.patch.object(hero, "run", side_effect=self.fake_encode), \
+             mock.patch.object(Path, "write_bytes", fail_write):
+            with self.assertRaisesRegex(OSError, "HTML disk error"):
+                self.encode()
+        self.unchanged()
+
+    def test_all_backup_and_staging_copy_failures_leave_site_intact(self):
+        products = self.products()
+        original_copy = hero.shutil.copy2
+        for failed_call in range(1, 7):
+            calls = 0
+            def fail_copy(*args, **kwargs):
+                nonlocal calls
+                calls += 1
+                if calls == failed_call:
+                    raise OSError("injected copy error")
+                return original_copy(*args, **kwargs)
+            with self.subTest(failed_call=failed_call), mock.patch.object(hero.shutil, "copy2", side_effect=fail_copy):
+                with self.assertRaisesRegex(hero.HeroError, "previous site files are intact"):
+                    hero.install_products(self.site, self.work, products, self.before[2])
+            self.unchanged()
+
+    def test_each_install_rename_failure_rolls_back_all_files(self):
+        products = self.products()
+        original_replace = hero.os.replace
+        for failed_call in (1, 2, 3):
+            calls = 0
+            def fail_replace(source, destination):
+                nonlocal calls
+                calls += 1
+                if calls == failed_call:
+                    raise OSError("injected rename error")
+                return original_replace(source, destination)
+            with self.subTest(failed_call=failed_call), mock.patch.object(hero.os, "replace", side_effect=fail_replace):
+                with self.assertRaisesRegex(hero.HeroError, "previous site files are intact"):
+                    hero.install_products(self.site, self.work, products, self.before[2])
+            self.unchanged()
+            self.assertFalse(list(self.work.glob("publish-*")))
+
+    def test_fsync_failure_precedes_any_install(self):
+        with mock.patch.object(hero.os, "fsync", side_effect=OSError("injected sync error")):
+            with self.assertRaisesRegex(hero.HeroError, "previous site files are intact"):
+                hero.install_products(self.site, self.work, self.products(), self.before[2])
+        self.unchanged()
+
+    def test_rollback_failure_retains_all_original_backups(self):
+        original_replace = hero.os.replace
+        calls = 0
+        def fail_after_first(source, destination):
+            nonlocal calls
+            calls += 1
+            if calls > 1:
+                raise OSError("filesystem unavailable")
+            return original_replace(source, destination)
+        with mock.patch.object(hero.os, "replace", side_effect=fail_after_first):
+            with self.assertRaisesRegex(hero.HeroError, "rollback also failed"):
+                hero.install_products(self.site, self.work, self.products(), self.before[2])
+        backups = list(self.work.glob("publish-*"))
+        self.assertEqual(len(backups), 1)
+        for index, contents in enumerate(self.before):
+            self.assertEqual((backups[0] / f"old-{index}").read_bytes(), contents)
+
+    def test_concurrent_html_edit_is_not_overwritten(self):
+        edited = self.before[2] + b"<!-- another edit -->"
+        self.paths[2].write_bytes(edited)
+        with self.assertRaisesRegex(hero.HeroError, "index.html changed"):
+            hero.install_products(self.site, self.work, self.products(), self.before[2])
+        self.assertEqual(self.paths[2].read_bytes(), edited)
+        self.assertEqual([p.read_bytes() for p in self.paths[:2]], self.before[:2])
+
+    def test_master_or_recipe_changed_during_encode_never_gets_installed(self):
+        for changed in ("master", "recipe"):
+            with self.subTest(changed=changed):
+                master = self.work / "master_wide.mp4"
+                shutil.copy2(self.media / "valid.mp4", master)
+                (self.site / "tools" / "hero-shot.json").write_bytes(hero.json_bytes(self.recipe["shot"]))
+                def encode(command, **kwargs):
+                    result = self.fake_encode(command, **kwargs)
+                    if Path(command[-1]).name == "hero.jpg":
+                        if changed == "master":
+                            master.write_bytes(b"replaced during encode")
+                        else:
+                            shot = dict(self.recipe["shot"], fov=1.1)
+                            (self.site / "tools" / "hero-shot.json").write_bytes(hero.json_bytes(shot))
+                    return result
+                with mock.patch.object(hero, "verify_media"), mock.patch.object(hero, "run", side_effect=encode):
+                    with self.assertRaises(hero.HeroError):
+                        self.encode()
+                self.unchanged()
+
+    def test_delivery_codec_audio_and_poster_contract(self):
+        video = {"codec_type": "video", "codec_name": "h264", "profile": "High", "pix_fmt": "yuv420p",
+                 "width": 1280, "height": 720, "avg_frame_rate": "30/1", "r_frame_rate": "30/1",
+                 "nb_read_frames": "270", "nb_frames": "270", "duration": "9.0"}
+        poster = {"codec_type": "video", "codec_name": "mjpeg", "width": 1600, "height": 900, "nb_read_frames": "1"}
+        for kind, key, value in (("video", "profile", "Baseline"), ("video", "pix_fmt", "yuv444p"),
+                                 ("video", "audio", True), ("poster", "width", 1280),
+                                 ("poster", "codec_name", "png"), ("poster", "nb_read_frames", "2")):
+            with self.subTest(kind=kind, key=key):
+                stream = dict(video if kind == "video" else poster)
+                stream[key] = value
+                data = {"streams": [stream], "format": {"duration": "9.0"}}
+                if key == "audio":
+                    data["streams"].append({"codec_type": "audio"})
+                with mock.patch.object(hero, "run", return_value=subprocess.CompletedProcess([], 0, json.dumps(data))):
+                    with self.assertRaises(hero.HeroError):
+                        hero.verify_media(self.work / "master_wide.mp4", kind)
+
+    def test_renderer_revision_changed_during_render_is_not_certified(self):
+        def render(command, **kwargs):
+            if command[0] != "cargo":
+                shutil.copy2(self.media / "valid.mp4", self.work / "master_wide.mp4")
+                kwargs["stdout"].write("camera within 0.4 m of rock in 0 of 270 frames\n")
+        with mock.patch.object(hero, "renderer_revision", side_effect=[COMMIT, "b" * 40]), \
+             mock.patch.object(hero, "run", side_effect=render):
+            with self.assertRaisesRegex(hero.HeroError, "changed during rendering"):
+                hero.render_master(self.site, Path("/private/native"), self.work, self.recipe)
+        self.assertFalse((self.work / "provenance.json").exists())
+        self.unchanged()
+
+    def test_faststart_requires_valid_boxes_and_moov_before_mdat(self):
+        path = self.work / "boxes.mp4"
+        box = lambda name, data=b"": struct.pack(">I4s", 8 + len(data), name) + data
+        for content in (box(b"mdat") + box(b"moov"), box(b"mdat", b"moov"), b"truncated",
+                        struct.pack(">I4s", 100, b"moov"), struct.pack(">I4s", 1, b"moov")):
+            with self.subTest(content=content):
+                path.write_bytes(content)
+                with self.assertRaises(hero.HeroError):
+                    hero.check_faststart(path)
+        path.write_bytes(struct.pack(">I4sQ", 1, b"moov", 16) + box(b"mdat"))
+        hero.check_faststart(path)
+
+    def test_render_records_verified_snapshot_after_success(self):
+        def render(command, **kwargs):
+            if command[0] != "cargo":
+                self.assertFalse((self.work / "provenance.json").exists())
+                self.assertFalse((self.work / "master_wide.mp4").exists())
+                shutil.copy2(self.media / "valid.mp4", self.work / "master_wide.mp4")
+                kwargs["stdout"].write("camera within 0.4 m of rock in 0 of 270 frames\n")
+            return subprocess.CompletedProcess(command, 0)
+        with mock.patch.object(hero, "renderer_revision", return_value=COMMIT), \
+             mock.patch.object(hero, "run", side_effect=render), mock.patch.object(hero, "verify_media") as verify:
+            hero.render_master(self.site, Path("/private/native"), self.work, self.recipe)
+            verify.assert_called_once_with(self.work / "master_wide.mp4", "master")
+        record = hero.verify_provenance(self.work, self.recipe)
+        self.assertEqual(record["renderer_commit"], COMMIT)
+        self.unchanged()
+
+    def test_failed_render_cannot_leave_old_approval_reusable(self):
+        def render(command, **kwargs):
+            if command[0] != "cargo":
+                raise subprocess.CalledProcessError(1, command)
+        with mock.patch.object(hero, "renderer_revision", return_value=COMMIT), mock.patch.object(hero, "run", side_effect=render):
+            with self.assertRaises(subprocess.CalledProcessError):
+                hero.render_master(self.site, Path("/private/native"), self.work, self.recipe)
+        with self.assertRaisesRegex(hero.HeroError, "without --encode-only"):
+            self.encode()
+        self.unchanged()
+
+
+if __name__ == "__main__":
+    unittest.main()

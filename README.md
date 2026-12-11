@@ -45,3 +45,13 @@ See [the gallery verification record](docs/t139-gallery.md) for the exact
 test conditions and resource measurements.
 The same command includes [gallery load-recovery checks](docs/t185-gallery-recovery.md).
 It also includes [direct-link, history and clipboard checks](docs/t206-gallery-history.md).
+
+Hero regeneration and safe reuse of a local render are documented in
+[AGENTS.md](AGENTS.md) and [the validation record](docs/t207-hero-validation.md).
+Tooling checks require Python 3, FFmpeg with libx264 and ffprobe:
+
+```sh
+python3 -m unittest discover -s tools -p 'test_*.py' -v
+```
+
+They use temporary synthetic movies, without a GPU or a private renderer checkout.

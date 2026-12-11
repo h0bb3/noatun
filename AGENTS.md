@@ -99,8 +99,10 @@ including the Open Graph image, so returning visitors get the new assets.
 Masters, render log and source commit/command are saved under ignored
 `.local/hero/`. The renderer also produces an unused portrait master.
 After rendering, the script requires all 270 camera positions to clear
-solid rock, decodes the web video to check it, then replaces both assets.
-Use `--encode-only` to repeat encoding from the existing local master.
+solid rock and verifies the master before saving its provenance. Use
+`--encode-only` to repeat encoding from a verified local master; see the
+validation contract below. Old masters without that metadata require a
+fresh render and cannot be silently adopted.
 
 Before committing, check `ffprobe img/hero.mp4`, inspect the first, middle
 and last frames plus the poster, and compare with the previous film.
@@ -109,6 +111,37 @@ Merge the completed feature branch into main and push main to trigger
 Pages publication; no separate build is needed. Verify the Pages build
 and compare the live film and poster with the committed files before
 reporting completion. The owner reviews the published result afterwards.
+
+## Hero validation and replacement (t207)
+
+- `.local/hero/provenance.json` version 2 binds the master and render log
+  by SHA-256 to a saved `hero-shot.json`, full camera/render recipe, clean
+  renderer commit, exact render options and successful 0/270 rock-clearance
+  report. A fresh render invalidates the old certificate before replacing
+  inputs; it certifies only after success, with unchanged source revision
+  and recipe. Build/render from a clean private checkout.
+- `--encode-only` checks that evidence against the current recipe. It does
+  not relabel an old render with the supplied checkout's current commit;
+  that positional checkout argument is unused for encoding. Missing,
+  legacy or inconsistent evidence gives a command to render again without
+  `--encode-only`, before touching site assets. Keep the master, log,
+  saved shot and provenance together when moving a local render cache.
+- FFprobe counts decoded frames and verifies a 2560 × 1440 master, 30 fps,
+  270 frames and 9 seconds (half-frame duration tolerance). FFmpeg then
+  fully decodes it with fatal errors. Delivery checks additionally enforce
+  silent H.264 High/yuv420p at 1280 × 720, MP4 moov before mdat, and a single
+  1600 × 900 JPEG. No GPU is needed for these checks or re-encoding.
+- Film, poster and versioned HTML (one film/three poster references) are all
+  staged and checked before any destination changes. Original files are
+  backed up under `.local/hero/publish-*`; caught installation errors restore
+  earlier replacements. If rollback itself fails, backups remain and the
+  error gives their location. Three renames are **not one atomic update**:
+  SIGKILL/power loss can leave a mixed set and requires inspection/recovery.
+  See `docs/t207-hero-validation.md` for the backup mapping and limits.
+- Run `python3 -m unittest discover -s tools -p 'test_*.py' -v` with FFmpeg
+  and ffprobe installed, plus the required `npm test`. Python tests use
+  temporary synthetic movies and stubbed rendering; they never run a GPU
+  render or change the real site's assets/private renderer.
 
 ## Gallery stills, 2026-12-11
 
