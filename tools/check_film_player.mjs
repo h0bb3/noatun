@@ -84,6 +84,9 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       await t.activate(t.play); await t.count(1);
       await t.page.waitForFunction(() => document.querySelector('.film').getAttribute('aria-busy') === 'false');
       await t.framed();
+      // No related videos from other channels, inline on iOS, no annotations.
+      const src = new URL(await t.page.locator('.film iframe').getAttribute('src'));
+      for (const [key, value] of [['autoplay', '1'], ['rel', '0'], ['playsinline', '1'], ['iv_load_policy', '3']]) assert.equal(src.searchParams.get(key), value);
       assert.equal(await t.status.textContent(), '');
       await t.quiet();
       await t.page.clock.runFor(300);

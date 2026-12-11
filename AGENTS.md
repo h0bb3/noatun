@@ -448,6 +448,13 @@ make an automated link check pass.
   mode restores `auto` for native touch panning. No transitions inside the
   dialog (t139 asserts none); the film preview's hover fade only runs with
   `prefers-reduced-motion: no-preference`.
+- Design review t240 fixes: the embed URL carries `rel=0&playsinline=1&
+  iv_load_policy=3` (the end screen otherwise suggested another channel's
+  videos); `[tabindex="-1"]:focus` has no outline, so /#film or the skip
+  link does not draw a full-width ring around a heading/main, while
+  tabbable controls keep their `:focus-visible` ring; the zoomed stage hides
+  its scrollbars (`scrollbar-width: none` and `::-webkit-scrollbar`). Tests
+  assert all three.
 - Before/after screenshots (390 px and desktop) were shown to the owner in
   circus; `.local/gallery-qa/` regenerates current ones with `npm test`.
 

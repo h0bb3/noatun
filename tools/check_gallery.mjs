@@ -148,6 +148,8 @@ try {
     else { await stage.focus(); await page.keyboard.press('Enter'); }
     assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
     assert.match(await stage.getAttribute('aria-label'), /Zoomed/);
+    // Panning without browser scrollbars over the picture.
+    assert(await stage.evaluate(el => getComputedStyle(el).scrollbarWidth === 'none' && el.offsetWidth === el.clientWidth && el.offsetHeight === el.clientHeight));
     assert(await stage.evaluate(el => document.activeElement === el));
     const zoomed = await stage.evaluate(el => ({ width: el.scrollWidth, viewport: el.clientWidth, left: el.scrollLeft }));
     assert(zoomed.width > zoomed.viewport && zoomed.left > 0);

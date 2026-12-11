@@ -19,6 +19,8 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
       async function target(id) {
         await page.waitForFunction(id => document.activeElement.id === id, id);
         assert.equal(new URL(page.url()).hash, `#${id}`);
+        // Fragment/skip targets take focus without a full-width focus ring.
+        assert.equal(await page.locator(`#${id}`).evaluate(el => getComputedStyle(el).outlineStyle), 'none');
         const heading = await page.locator(`#${id}`).boundingBox();
         const nav = await page.locator('.site-nav').boundingBox();
         assert(heading.y >= nav.y + nav.height - 1, `${id} must be below the navigation`);
@@ -61,6 +63,8 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
       await t.page.keyboard.press('Enter'); await t.target('content');
       await t.page.keyboard.press('Tab');
       assert(await t.page.locator('.film-preview').evaluate(el => document.activeElement === el));
+      // Keyboard focus on controls stays visible.
+      assert(await t.page.locator('.film-preview').evaluate(el => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle === 'solid'));
       for (const id of anchors) {
         await t.page.locator(`.site-nav a[href="#${id}"]`).press('Enter');
         await t.target(id); await t.layout();

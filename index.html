@@ -26,6 +26,8 @@
   a { color: var(--glow); text-underline-offset: 3px; }
   button { font: inherit; cursor: pointer; }
   :focus-visible { outline: 3px solid var(--glow); outline-offset: 5px; }
+  /* Script/fragment focus targets (headings, main, hero title) need no ring; controls keep theirs. */
+  [tabindex="-1"]:focus { outline: none; }
   .skip-link { position: fixed; top: 8px; left: 8px; z-index: 5; padding: 10px 16px;
                background: var(--deep); border: 1px solid var(--glow); transform: translateY(-200%); }
   .skip-link:focus { transform: none; }
@@ -112,7 +114,8 @@
                    container-type: size; touch-action: pinch-zoom; }
   .gallery-stage img { display: block; width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
   @supports (width: 1cqw) { .gallery-stage img { width: min(100cqw, 100cqh * 16 / 9); height: auto; } }
-  .gallery-stage.is-zoomed { display: block; place-items: normal; touch-action: auto; }
+  .gallery-stage.is-zoomed { display: block; place-items: normal; touch-action: auto; scrollbar-width: none; }
+  .gallery-stage.is-zoomed::-webkit-scrollbar { display: none; }
   .gallery-stage.is-zoomed img { width: var(--zoom-width); height: auto; max-width: none; max-height: none; cursor: zoom-out; }
   .gallery-stage.is-dragging img { cursor: grabbing; }
   .gallery-notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center;

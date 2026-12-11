@@ -44,7 +44,7 @@
       film.setAttribute('aria-busy', 'false');
       say('The player is taking a while to load.', true);
     }, 12000);
-    frame.src = 'https://www.youtube-nocookie.com/embed/LKpfEWuEbvA?autoplay=1';
+    frame.src = 'https://www.youtube-nocookie.com/embed/LKpfEWuEbvA?autoplay=1&rel=0&playsinline=1&iv_load_policy=3';
     film.append(frame);
     frame.focus();
   }
