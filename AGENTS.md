@@ -558,3 +558,22 @@ make an automated link check pass.
   behind .webp, wrong proportion, wrong descriptor, wrong later candidate,
   undersized viewer image) re-encode copies with libwebp in temp dirs; they
   never touch `img/`. See `docs/t261-image-validation.md`.
+
+## Wildlife copy and Status (t284)
+
+- About and Status describe only what is on noatun-impl's main and
+  installed on the Quest. Status separates "Tried in the headset" (the
+  user has commented on it in the headset) from "In the build but not yet
+  tried in the headset" (installed and measured, but no word from the
+  user). Passing automatic Quest checks (frame time, logs) does not make
+  a feature "tried". No release dates, platforms or download promises.
+- As of 2026-12-12 (impl main aad9d83): tried = the big animals' bending,
+  close passes and threats (t127) and the reef sharks (t127/t248). Not yet
+  tried = spatial orca/shark sound (t106), small fish making way (t105),
+  reef-fish boids (t268, only when the dive's animal is tropical), orca
+  and hammerhead schools as boids behind a leader with the orca calf at
+  its mother (t271; the great white and reef sharks swim alone), and reef
+  sharks fleeing the diver (t267). Move a line to "tried" only when the
+  user has said so; check with the noatun ringmaster or the impl agent.
+- Everything lively is off in the `original` preset; the copy describes
+  the default experience and does not mention presets.
