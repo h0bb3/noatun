@@ -577,3 +577,44 @@ make an automated link check pass.
   user has said so; check with the noatun ringmaster or the impl agent.
 - Everything lively is off in the `original` preset; the copy describes
   the default experience and does not mention presets.
+
+## Accessibility and load budget (t283)
+
+- `npm test` also runs `tools/check_accessibility.mjs` and
+  `tools/check_load_budget.mjs` (called from check_gallery.mjs). Both always
+  run and write their JSON (`.local/gallery-qa/a11y.json`,
+  `.local/gallery-qa/load-budget.json`) before either fails the run; CI's
+  existing always-uploaded artifact carries them. No continue-on-error.
+- axe-core is an exact devDependency (4.14.1) injected from node_modules, no
+  CDN. It runs with the page at rest, with the enlarged gallery open and with
+  the film player running (YouTube answered by a local fixture, `iframes:
+  false`: the player's own document is not ours), at 390 and 1440 px.
+  serious/critical fail unless `tools/a11y-baseline.json` lists rule +
+  target with a reason. The baseline is for findings whose fix would change
+  how the page looks (proposals for a Claude design pass); invisible fixes
+  (labels, roles, landmarks) are made instead. A baseline entry that no
+  longer occurs fails too, so the list stays current. At t283 the page had
+  no axe violations of any impact, so the baseline is empty.
+- Load budget: 390x844, DPR 2, CDP Slow 4G (150 ms RTT, 1.6 Mbit/s down,
+  750 kbit/s up) and 4x CPU slowdown, cache disabled, no input. It counts
+  every request (analytics is stubbed but counted) until the network has
+  been quiet for 2 s or 30 s have passed, and records LCP time and element.
+- Measured at t283 (same locally and on the CI runner): 11 requests,
+  4,319,281 bytes, of which 482,705 without the film; LCP 4.17-4.20 s on the
+  hero poster (`img` /img/hero.jpg, inserted by hero-playback.js). Limits in
+  `tools/load-budget.json`: 14 requests, 4,900,000 bytes, 560,000 bytes
+  without the film, LCP 6,500 ms, LCP element the hero poster.
+- **The background film (img/hero.mp4, 3.8 MB) is downloaded in full on a
+  phone before any interaction** whenever motion is allowed: it is 89 % of
+  the bytes. The budget records this (`videoCompleteBeforeInteraction:
+  true`) rather than hiding it; reduced motion already fetches no MP4. Not
+  changing it was deliberate (it changes what the visitor sees); options
+  for a design pass: a smaller mobile encode, no autoplay under Save-Data
+  or narrow screens, or start the film only after the poster is LCP and
+  the page is idle. Lower the limits in the same commit as such a change.
+- The local test server ignores Range requests, so the film arrives as one
+  200 response; GitHub Pages serves ranges. The totals are comparable from
+  run to run, not a copy of a real phone's waterfall.
+- Negative control (t283): a throwaway branch with the alt removed from one
+  gallery image and longship.webp replaced by a 766 kB noise image made
+  Site checks red on both checks (image-alt critical; bytes over budget).

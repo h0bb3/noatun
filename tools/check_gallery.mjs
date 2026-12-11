@@ -313,8 +313,14 @@ try {
       Object.keys(measurements[1].bodies).filter(p => p !== '/gallery-history.js'));
     passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
-  await checkLoadBudget({ setup, origin, root, output, passed });
-  await checkAccessibility({ setup, origin, root, output, passed, loaded });
+  // Sequential (the budget is timed), but both always run and write their JSON,
+  // so one red result never hides the other.
+  const failed = [];
+  for (const check of [
+    () => checkLoadBudget({ setup, origin, root, output, passed }),
+    () => checkAccessibility({ setup, origin, root, output, passed, loaded }),
+  ]) await check().catch(error => { console.error(error); failed.push(error); });
+  if (failed.length) throw failed.length === 1 ? failed[0] : new AggregateError(failed, failed.map(error => error.message).join('; '));
   await checkNavigation({ setup, origin, output, passed, loaded, closed });
   await checkFilmPlayer({ setup, origin, output, passed });
   await checkHeroPlayback({ setup, origin, root, output, passed });
