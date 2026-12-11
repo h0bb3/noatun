@@ -562,8 +562,8 @@ make an automated link check pass.
 ## Wildlife copy and Status (t284)
 
 - About and Status describe only what is on noatun-impl's main and
-  installed on the Quest. Status separates "Tried in the headset" (the
-  user has commented on it in the headset) from "In the build but not yet
+  installed on the Quest. Status lists "Tried in the headset" (the
+  user has commented on it in the headset) apart from "Implemented, not yet
   tried in the headset" (installed and measured, but no word from the
   user). Passing automatic Quest checks (frame time, logs) does not make
   a feature "tried". No release dates, platforms or download promises.
@@ -618,3 +618,8 @@ make an automated link check pass.
 - Negative control (t283): a throwaway branch with the alt removed from one
   gallery image and longship.webp replaced by a 766 kB noise image made
   Site checks red on both checks (image-alt critical; bytes over budget).
+- Status layout (t284 review): the two groups are `h3.status-head` lines
+  (small muted capitals) over `ul.status-list`, one item per line with
+  `text-wrap: pretty`. Visible copy uses curly apostrophes (&rsquo;).
+- test_check_site.py finds index.html line numbers from the markup instead
+  of hard-coding them, so adding CSS or copy above the gallery is safe.

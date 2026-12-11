@@ -149,6 +149,9 @@
   }
   h2 { margin: 56px 0 12px; font-weight: 400; font-size: 1rem; letter-spacing: .3em; text-transform: uppercase; color: var(--glow); }
   section p { max-width: 68ch; margin: 0 0 12px; color: var(--mist); }
+  .status-head { margin: 20px 0 6px; font-weight: 400; font-size: .8rem; letter-spacing: .16em; text-transform: uppercase; color: var(--mist); opacity: .75; text-wrap: balance; }
+  .status-list { max-width: 68ch; margin: 0 0 12px; padding-left: 1.2em; color: var(--mist); }
+  .status-list li { margin: 0 0 4px; text-wrap: pretty; }
   footer { border-top: 1px solid var(--water); margin-top: 56px; padding-top: 20px; font-size: .9rem; color: var(--mist); }
   footer p { margin: 0 0 8px; max-width: 80ch; }
 </style>
@@ -259,20 +262,26 @@
       connects it to the headset. The picture comes from a renderer of its
       own on <a href="https://wgpu.rs">wgpu</a> and Vulkan: the fog, the
       caustics, the light shafts, the plants and the animals are hand-written
-      WGSL shaders, carried over from the original's WebGPU ones.</p>
+      WGSL shaders, carried over from the original&rsquo;s WebGPU ones.</p>
   </section>
 
   <section aria-labelledby="status">
     <h2 id="status" tabindex="-1">Status</h2>
     <p>In development. There is no download yet; progress is written up in
       <a href="https://h0bb3.github.io/log/2026/11/22/noatun-sunken-gardens.html">the log</a>.</p>
-    <p>Tried in the headset: the big animals&rsquo; turns and close passes,
-      and the reef sharks among the rock. In the build but not yet tried in
-      the headset: the sound of the orcas and sharks; small fish making way
-      for the diver, and reef fish whose school splits around the diver and
-      closes again; orcas and hammerheads swimming as one group behind a
-      leader, with the orca calf at its mother&rsquo;s side; and reef sharks
-      that dart away from a diver who comes too close.</p>
+    <h3 class="status-head">Tried in the headset</h3>
+    <ul class="status-list">
+      <li>The big animals&rsquo; turns and close passes</li>
+      <li>The reef sharks among the rock</li>
+    </ul>
+    <h3 class="status-head">Implemented, not yet tried in the headset</h3>
+    <ul class="status-list">
+      <li>The sound of the orcas and sharks</li>
+      <li>Small fish making way for the diver</li>
+      <li>Reef fish whose school splits around the diver and closes again</li>
+      <li>Orcas and hammerheads swimming as one group behind a leader, with the orca calf at its mother&rsquo;s side</li>
+      <li>Reef sharks that dart away from a diver who comes too close</li>
+    </ul>
   </section>
 
   <footer>
@@ -280,13 +289,13 @@
       by Maksymilian Dendura / Noniv (MIT licence), whose look, light and
       water this keeps.</p>
     <p>The manta, the shark, the great white, the hammerheads, the turtle, the whale, the orcas, the reef fish,
-      the submarine and one of the statues were generated with <a href="https://studio.tripo3d.ai/?utm_source=creator_invite&amp;utm_medium=linkcopy&amp;utm_campaign=referral_landing_page&amp;invite_code=WGGNL1&amp;uid=10421584" rel="sponsored noopener">Tripo</a>
+      the submarine and one of the statues were generated with <a href="https://studio.tripo3d.ai/?utm_source=creator_invite&amp;utm_medium=linkcopy&amp;utm_campaign=referral_landing_page&amp;invite_code=WGGNL1&amp;uid=10421584" rel="sponsored noopener">Tripo</a>, an AI 3D generator
       (an invite link: signing up through it supports this project).</p>
     <p>The statues from antiquity are 3D scans of plaster casts in the Royal
       Cast Collection of <a href="https://www.smk.dk/">SMK</a>, the National
       Gallery of Denmark, which publishes them in the public domain: Laocoon
       and his sons, the Poseidon of Artemision, the Venus de Milo, the
-      Discobolus, Michelangelo's Moses and David, the Apollo Belvedere, the
+      Discobolus, Michelangelo&rsquo;s Moses and David, the Apollo Belvedere, the
       Belvedere Torso, the horse of Selene, the horse of Marcus Aurelius,
       a wounded warrior from Aphaia and a reclining lion.</p>
     <p>Made by <a href="https://github.com/h0bb3">h0bb3</a>.</p>

@@ -96,6 +96,11 @@ class SiteChecks(unittest.TestCase):
                         staged], check=True)
         staged.replace(self.root / target)
 
+    def line(self, text):
+        # Line numbers follow index.html, so edits above the gallery don't break the fixtures.
+        lines = (self.root / 'index.html').read_text().splitlines()
+        return 'index.html:%d' % next(i for i, line in enumerate(lines, 1) if text in line)
+
     def image_errors(self, file):
         result = json.loads((self.root / '.local/site-checks.json').read_text())
         return [entry for entry in result['images'] if entry['file'] == file and entry['errors']]
@@ -105,7 +110,7 @@ class SiteChecks(unittest.TestCase):
         image.write_bytes(image.read_bytes()[:len(image.read_bytes()) // 2])
         self.cli('img/orca-640.webp: full decode failed')
         entries = self.image_errors('img/orca-640.webp')
-        self.assertEqual({(e['html'], e['attribute']) for e in entries}, {('index.html:210', 'srcset[0]')})
+        self.assertEqual({(e['html'], e['attribute']) for e in entries}, {(self.line('data-gallery-id="orca"'), 'srcset[0]')})
 
     def test_wrong_encoding_behind_extension(self):
         self.encode('img/manta-640.webp', 'fixture.jpg', '640:360')
@@ -125,7 +130,7 @@ class SiteChecks(unittest.TestCase):
 
     def test_wrong_later_srcset_candidate(self):
         self.replace('img/reef-640.webp 640w, img/reef.webp 1280w', 'img/reef-640.webp 640w, img/reef-640.webp 1280w')
-        self.cli('index.html:214 <img> srcset[1]: img/reef-640.webp: descriptor 1280w but natural width is 640px')
+        self.cli(self.line('img/reef-640.webp 640w') + ' <img> srcset[1]: img/reef-640.webp: descriptor 1280w but natural width is 640px')
 
     def test_viewer_image_must_be_declared_delivery_size(self):
         self.replace('href="img/night.webp"', 'href="img/night-640.webp"')
@@ -144,7 +149,7 @@ class SiteChecks(unittest.TestCase):
         result = json.loads((self.root / '.local/site-checks.json').read_text())
         self.assertTrue(result['ok'])
         # Every gallery thumbnail, both srcset candidates and the viewer target, all decoded.
-        gallery = [e for e in result['images'] if e['html'] != 'index.html:191']
+        gallery = [e for e in result['images'] if e['html'] != self.line('<img src="img/hero.jpg')]
         self.assertEqual(len(gallery), 12 * 4)
         self.assertTrue(all(e['type'] == 'webp' and (e['width'], e['height']) in ((640, 360), (1280, 720)) for e in gallery))
 
