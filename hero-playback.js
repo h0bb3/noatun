@@ -20,7 +20,13 @@
   let resumeTime = 0;
   let retry = 0;
   let sourceURL = template.querySelector('source').dataset.src;
-  const allowed = () => inView && !document.hidden && !motion.matches && !userPaused;
+  let initialTarget;
+  try { initialTarget = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { /* Invalid fragments remain ordinary URLs. */ }
+  // Native fragment scrolling can follow the observer's first intersection.
+  // Hold autoplay until that initial jump, without fetching a movie en route.
+  let awaitingAnchor = !!initialTarget && !hero.contains(initialTarget) &&
+    hero.getBoundingClientRect().bottom > 0 && initialTarget.getBoundingClientRect().top >= innerHeight;
+  const allowed = () => !awaitingAnchor && inView && !document.hidden && !motion.matches && !userPaused;
 
   function render() {
     hero.dataset.playback = state;
@@ -114,7 +120,25 @@
     }
     render();
   }
+  function releaseAnchor() {
+    awaitingAnchor = false;
+    window.removeEventListener('scroll', anchorSettled);
+    window.removeEventListener('hashchange', anchorSettled);
+  }
+  function anchorSettled() {
+    if (!awaitingAnchor) return;
+    releaseAnchor();
+    const rect = hero.getBoundingClientRect();
+    inView = rect.bottom > 0 && rect.top < innerHeight;
+    sync();
+  }
+  if (awaitingAnchor) {
+    window.addEventListener('scroll', anchorSettled, { passive: true });
+    window.addEventListener('hashchange', anchorSettled);
+  }
   toggle.addEventListener('click', () => {
+    // An explicit Play overrides the initial navigation hold.
+    releaseAnchor();
     if (state === 'loading' || state === 'playing') {
       userPaused = true;
       stop();
@@ -133,6 +157,10 @@
   });
   motion.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
-  new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); }).observe(hero);
+  new IntersectionObserver(([entry]) => {
+    const rect = hero.getBoundingClientRect();
+    inView = entry.isIntersecting && rect.bottom > 0 && rect.top < innerHeight;
+    sync();
+  }).observe(hero);
   sync();
 })();

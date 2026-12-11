@@ -22,16 +22,24 @@
   * { box-sizing: border-box; }
   html { background: var(--deep); }
   body { margin: 0; background: var(--deep); color: var(--foam);
-         font: 17px/1.6 "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif; }
+         font: 1.0625rem/1.6 "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif; }
   a { color: var(--glow); text-underline-offset: 3px; }
   button { font: inherit; cursor: pointer; }
   :focus-visible { outline: 3px solid var(--glow); outline-offset: 5px; }
+  .skip-link { position: fixed; top: 8px; left: 8px; z-index: 5; padding: 10px 16px;
+               background: var(--deep); border: 1px solid var(--glow); transform: translateY(-200%); }
+  .skip-link:focus { transform: none; }
+  .site-nav { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap;
+              justify-content: center; gap: 4px; padding: 8px; background: var(--deep); border-bottom: 1px solid var(--water); }
+  .site-nav a { display: inline-flex; align-items: center; justify-content: center;
+                min-height: 44px; padding: 8px 12px; font-size: .9rem; }
+  #content, #film, #pictures, #about, #status { scroll-margin-top: 6rem; }
   [hidden] { display: none !important; }
   .hero { position: relative; height: 100svh; min-height: 420px; overflow: hidden; display: grid; place-items: center; text-align: center; }
   .hero video, .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   .hero::after { content: ""; position: absolute; inset: 0;
                  background: linear-gradient(to bottom, rgba(4,22,29,.15), rgba(4,22,29,.05) 55%, var(--deep)); }
-  .title { position: relative; z-index: 1; padding: 0 16px; text-shadow: 0 3px 18px rgba(0,0,0,.35); }
+  .title { position: relative; z-index: 1; max-width: 100%; overflow-wrap: anywhere; padding: 0 16px; text-shadow: 0 3px 18px rgba(0,0,0,.35); }
   h1 { margin: 0; font-weight: 400; font-size: clamp(2.4rem, 9vw, 5.5rem); letter-spacing: .32em; margin-right: -.32em; }
   .sub { margin: .6em 0 0; font-size: clamp(.95rem, 2.8vw, 1.5rem); letter-spacing: .34em; margin-right: -.34em; text-transform: uppercase; }
   .tag { margin: 1.6em 0 0; font-size: clamp(.95rem, 2.2vw, 1.15rem); color: var(--foam); }
@@ -115,6 +123,13 @@
   <script data-goatcounter="https://h0bb3.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#content">Skip to content</a>
+<nav class="site-nav" aria-label="On this page">
+  <a href="#film">Film</a>
+  <a href="#pictures">Pictures</a>
+  <a href="#about">About</a>
+  <a href="#status">Status</a>
+</nav>
 <header class="hero">
   <video id="hero-video" width="1280" height="720" autoplay muted loop playsinline preload="none" poster="img/hero.jpg?v=588aaa405df5" aria-hidden="true">
     <source data-src="img/hero.mp4?v=bf2d7b694c69" type="video/mp4">
@@ -130,26 +145,31 @@
   </div>
 </header>
 
-<main>
+<main id="content" tabindex="-1">
   <p class="lead">
     <strong>Slip under the surface and swim.</strong> Kelp forests, coral, sunken
     ruins and the animals that live among them, with nothing to win and
     nowhere you have to be. You steer by looking where you want to go.
   </p>
 
-  <div class="film" id="film">
+  <section aria-labelledby="film">
+  <h2 id="film" tabindex="-1">Film</h2>
+  <div class="film" id="film-player">
     <a class="film-preview" href="https://youtu.be/LKpfEWuEbvA">
       <img src="img/hero.jpg?v=588aaa405df5" width="1600" height="900" loading="lazy" alt="">
       <span>Play the film on YouTube</span>
     </a>
   </div>
   <div class="film-controls" hidden>
-    <button class="film-stop" type="button" aria-controls="film">Stop film</button>
-    <button class="film-reload" type="button" aria-controls="film">Reload player</button>
+    <button class="film-stop" type="button" aria-controls="film-player">Stop film</button>
+    <button class="film-reload" type="button" aria-controls="film-player">Reload player</button>
     <p class="film-status" role="status"></p>
   </div>
   <p class="filmlink"><a href="https://youtu.be/LKpfEWuEbvA">Watch the film on YouTube</a> (4K, 85 seconds)</p>
+  </section>
 
+  <section aria-labelledby="pictures">
+  <h2 id="pictures" tabindex="-1">Pictures</h2>
   <p class="gallery-hint">Select a picture to explore it.</p>
   <ul class="shots" aria-label="Game images">
     <li><a data-gallery-id="great-white" href="img/great-white.webp" aria-label="View larger: A great white beyond the drop-off"><img src="img/great-white.webp" srcset="img/great-white-640.webp 640w, img/great-white.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A great white shark swimming through blue open water" loading="lazy" decoding="async"><span>A great white beyond the drop-off</span></a></li>
@@ -165,9 +185,10 @@
     <li><a data-gallery-id="submarine" href="img/submarine.webp" aria-label="View larger: The submarine"><img src="img/submarine.webp" srcset="img/submarine-640.webp 640w, img/submarine.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken submarine on the seabed, its tower and deck gun before a kelp forest" loading="lazy" decoding="async"><span>The submarine</span></a></li>
     <li><a data-gallery-id="night" href="img/night.webp" aria-label="View larger: Night dive"><img src="img/night.webp" srcset="img/night-640.webp 640w, img/night.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The seabed at night, lit by drifting points of green light" loading="lazy" decoding="async"><span>Night dive</span></a></li>
   </ul>
+  </section>
 
-  <section>
-    <h2>What it is</h2>
+  <section aria-labelledby="about">
+    <h2 id="about" tabindex="-1">What it is</h2>
     <p>Every dive is a world grown from a seed: its own seabed, rock, gardens
       and landmarks, by day, at dusk or at night. Ripples run across sandy
       clearings, and moving patterns of light &mdash; caustics &mdash; play
@@ -202,8 +223,8 @@
       WGSL shaders, carried over from the original's WebGPU ones.</p>
   </section>
 
-  <section>
-    <h2>Status</h2>
+  <section aria-labelledby="status">
+    <h2 id="status" tabindex="-1">Status</h2>
     <p>In development. There is no download yet; progress is written up in
       <a href="https://h0bb3.github.io/log/2026/11/22/noatun-sunken-gardens.html">the log</a>.</p>
   </section>
@@ -253,8 +274,8 @@
     </div>
   </div>
 </dialog>
-<script src="hero-playback.js"></script>
-<script src="film-player.js"></script>
-<script src="gallery-history.js"></script>
+<script src="hero-playback.js" defer></script>
+<script src="film-player.js" defer></script>
+<script src="gallery-history.js" defer></script>
 </body>
 </html>

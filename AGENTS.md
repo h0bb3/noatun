@@ -351,3 +351,30 @@ make an automated link check pass.
   focus, no-JS, reduced motion, exact request/frame counts and destroyed
   iframe activity at desktop/phone/landscape sizes. These checks do not
   depend on the availability of the real YouTube player.
+
+## Section navigation (t227)
+
+- The first keyboard link is **Skip to content**, targeting `main#content`.
+  The sticky, wrapping **On this page** navigation links to `#film`,
+  `#pictures`, `#about` and `#status`. These are native HTML links and work
+  without JavaScript. Their visible headings and main use tabindex=-1;
+  scroll margins leave room for the navigation, including 200% text zoom.
+- `#film` now identifies the visible Film heading. The player container is
+  `#film-player`, referenced by Stop/Reload's aria-controls. The YouTube ID
+  is unchanged. Keep section IDs stable.
+- Do not give gallery `#image-<id>` fragments matching DOM anchor IDs. They
+  remain exclusively managed by gallery-history.js. Native history between
+  sections restores saved scroll/focus; gallery Back/Close still restores
+  the original thumbnail and its exact scroll position. There is no new
+  scroll/focus script or smooth-scroll animation.
+- Keep the three page scripts deferred. Native fragment scrolling can still
+  follow the hero observer's first intersection: hero startup therefore holds
+  autoplay for an initial target below the viewport until the first scroll or
+  hash change (or explicit Play). That scroll uses current geometry, avoiding
+  a transient top-of-page MP4 request. Normal pause/resume is unchanged.
+- `npm test` includes `tools/check_navigation.mjs` at 320, 390, 844 and
+  1440 px, with JS on/off, direct URLs, skip/keyboard focus, 200% root text
+  size and section/gallery history. Fresh deep links with reduced motion
+  off are also checked for zero hero/YouTube requests. Text zoom uses a
+  direct style property: Playwright addStyleTag waits indefinitely in a
+  JavaScript-disabled document in this browser, even though DOM eval works.

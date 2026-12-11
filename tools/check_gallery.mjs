@@ -11,6 +11,7 @@ import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
 import { checkGalleryHistory } from './check_gallery_history.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
 import { checkFilmPlayer } from './check_film_player.mjs';
+import { checkNavigation } from './check_navigation.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, '.local/gallery-qa');
@@ -267,6 +268,7 @@ try {
       Object.keys(measurements[1].bodies).filter(p => p !== '/gallery-history.js'));
     passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
+  await checkNavigation({ setup, origin, output, passed, loaded, closed });
   await checkFilmPlayer({ setup, origin, output, passed });
   await checkHeroPlayback({ setup, origin, root, output, passed });
   await checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed });
