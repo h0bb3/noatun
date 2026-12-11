@@ -103,3 +103,24 @@ utelämnas. Utan `CHROMIUM` väljer Playwright sin egen installerade Chromium.
 Utelämna `BASELINE_HTML` för att bara köra funktionstester och kontrollera
 hämtningar i nuvarande version. Testservern binder en ledig port på
 127.0.0.1 och avslutas tillsammans med browsern.
+
+## Publicerad version
+
+Webbändringen i `95e3d6920a7d970e5574f4df1f9f1ab45c5e44bc` mergades till
+`main` och pushades till `h0bb3/noatun`. Pages-bygget för samma commit
+lyckades. Den vanliga adressen <https://h0bb3.github.io/noatun/> levererade
+exakt samma HTML som testades, utan cachebrytande query. Även alla 27
+refererade bild-, video- och ikonfiler jämfördes byte för byte med repot
+och svarade HTTP 200: **28 verifierade filer inklusive index**.
+
+Indexets SHA-256 är
+`de6a8f9ee0e6453da58e0c5a10e9ded89af3a7c6ac2f0e5df19f2b844d9f1373`.
+Ett separat browserprov direkt mot livesidan klarade öppning med touch,
+nästa bild, bildtext, zoom, Escape, fokusretur och reduced-motion-poster
+utan konsolfel. Även bildnavigering med JavaScript avstängt passerade live.
+
+Kvitton finns lokalt i `.local/t139-pages-build.json`,
+`.local/t139-live-files.json` och `.local/t139-live-browser.json`;
+en skärmbild från livesidan heter `.local/gallery-qa/live-phone-gallery.png`.
+Den fulla lokala körningen avslutade både browser och testserver och
+returnerade 0 efter 13,454 s (`.local/t139-test-run.json`).

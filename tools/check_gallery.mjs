@@ -235,7 +235,7 @@ try {
       await context.close();
     }
     if (baseline) assert.deepEqual(Object.keys(measurements[0].bodies), Object.keys(measurements[1].bodies));
-    passed(`network DPR ${dpr}, motion ${motion}: same pre-gallery resources`);
+    passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
   console.log(JSON.stringify(results, null, 2));
 } finally {
