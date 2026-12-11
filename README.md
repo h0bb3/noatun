@@ -8,14 +8,30 @@ A diving garden in VR, native on Meta Quest 3. Based on
 The twelve game images open in an accessible gallery with captions,
 keyboard navigation and zoom/pan. Image links also work without JavaScript.
 
-Browser checks use Node, Playwright and Chromium:
+Browser checks require Node.js 20+ and npm. From a fresh clone, install the
+locked development dependency and use an existing Chromium executable:
 
 ```sh
-node tools/check_gallery.mjs
+npm ci
+CHROMIUM=/usr/bin/chromium npm test
 ```
 
+Replace `/usr/bin/chromium` with your browser's absolute path. Neither
+`npm ci` nor `npm test` downloads a browser. If you want Playwright's own
+Chromium instead, explicitly install it once, then run without `CHROMIUM`:
+
+```sh
+npm exec -- playwright-core install chromium
+npm test
+```
+
+The system must also provide Chromium's OS libraries. A missing browser
+produces an actionable error and a nonzero exit; failed checks close the
+browser and local server too. `npm test` runs `node tools/check_gallery.mjs`.
 Use `PLAYWRIGHT_MODULE=/absolute/path/to/playwright-core/index.mjs` for an
-existing Playwright installation, and `CHROMIUM=/path/to/chromium` to use
-a system browser. Screenshots/results go to `.local/gallery-qa/`.
+existing Playwright installation if required by your environment; leave it
+unset to use the locked dependency. Screenshots/results go to
+`.local/gallery-qa/`. The public site has no runtime dependencies or build
+step: GitHub Pages still serves the root of `main` directly.
 See [the gallery verification record](docs/t139-gallery.md) for the exact
 test conditions and resource measurements.

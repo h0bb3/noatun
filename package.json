@@ -1,0 +1,13 @@
+{
+  "name": "noatun-site",
+  "private": true,
+  "scripts": {
+    "test": "node tools/check_gallery.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

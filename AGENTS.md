@@ -210,3 +210,20 @@ make an automated link check pass.
   and reduced motion. It writes ignored screenshots/results under
   `.local/gallery-qa/`. The public page has no added runtime dependency.
   See `docs/t139-gallery.md` for reproduction and before/after resource costs.
+
+## Reproducible browser checks (t186)
+
+- Use Node.js 20+ and npm. From a clean clone run `npm ci`, then
+  `CHROMIUM=/usr/bin/chromium npm test` (substitute the installed browser's
+  absolute path). `npm test` runs `tools/check_gallery.mjs`; its only
+  development dependency is the exact `playwright-core` in the lockfile.
+- Dependency installation and checks must never silently download a browser.
+  To opt into Playwright's Chromium, run
+  `npm exec -- playwright-core install chromium`, then `npm test` without
+  `CHROMIUM`. Chromium still needs its platform's system libraries.
+  `PLAYWRIGHT_MODULE` remains an override for established external installs.
+- Browser startup happens before the local server starts listening. Missing
+  browsers and failed assertions exit nonzero; cleanup closes browser and
+  server before writing results, so report errors cannot leave a server alive.
+  `.local/` and `node_modules/` stay ignored. This is tooling only: no runtime
+  dependencies, site build or change to root-of-main Pages publication.

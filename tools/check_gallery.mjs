@@ -1,13 +1,13 @@
-// Browser regression checks. Install Playwright separately; the site has no runtime dependencies.
+// Browser regression checks: npm ci, then CHROMIUM=/path/to/chromium npm test.
+// playwright-core never downloads a browser during dependency installation.
 // PLAYWRIGHT_MODULE may name an existing installation's index.mjs.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFile, mkdir, writeFile, stat } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import { access, mkdir, writeFile, stat } from 'node:fs/promises';
+import { constants, createReadStream } from 'node:fs';
 import { resolve, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, '.local/gallery-qa');
 await mkdir(output, { recursive: true });
@@ -28,10 +28,8 @@ const server = createServer(async (req, res) => {
     createReadStream(file).pipe(res);
   } catch { res.writeHead(404).end(); }
 });
-await new Promise(ready => server.listen(0, '127.0.0.1', ready));
-const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, headless: true });
-const results = { browser: browser.version(), checks: [], network: [] };
+let browser, origin;
+const results = { checks: [], network: [] };
 const pause = ms => new Promise(done => setTimeout(done, ms));
 
 async function setup(options = {}) {
@@ -69,6 +67,30 @@ async function scrollGallery(page) {
 function passed(name) { results.checks.push(name); console.log(`PASS ${name}`); }
 
 try {
+  let chromium;
+  try {
+    ({ chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core'));
+  } catch (cause) {
+    throw new Error('Cannot load Playwright. Run npm ci in the repository root, or check PLAYWRIGHT_MODULE.', { cause });
+  }
+  const executablePath = process.env.CHROMIUM || chromium.executablePath();
+  try {
+    await access(executablePath, constants.X_OK);
+  } catch (cause) {
+    throw new Error(`Chromium is missing or not executable: ${executablePath}\n` +
+      'Set CHROMIUM=/absolute/path/to/chromium to an installed browser, or explicitly download one with:\n' +
+      '  npm exec -- playwright-core install chromium\nNo browser is downloaded by npm ci or npm test.', { cause });
+  }
+  // Start the server only after the browser is ready; all later failures share cleanup.
+  browser = await chromium.launch({ executablePath, headless: true });
+  results.browser = browser.version();
+  await new Promise((ready, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', ready);
+  });
+  origin = `http://127.0.0.1:${server.address().port}`;
+  console.log(`Gallery test server: ${origin}`);
+
   for (const [name, viewport, touch] of [
     ['desktop', { width: 1440, height: 1000 }, false],
     ['phone', { width: 390, height: 844 }, true],
@@ -238,10 +260,18 @@ try {
     passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
   console.log(JSON.stringify(results, null, 2));
+} catch (error) {
+  results.error = error.stack;
+  throw error;
 } finally {
+  // Even a browser-close or report-write failure must not leave the server alive.
+  try {
+    await browser?.close();
+  } finally {
+    server.closeAllConnections();
+    if (server.listening) await new Promise(done => server.close(done));
+  }
+  console.log('Closed browser and local server');
   await writeFile(resolve(output, 'results.json'), JSON.stringify(results, null, 2) + '\n');
-  await browser.close();
-  server.closeAllConnections();
-  await new Promise(done => server.close(done));
 }
 console.log('PASS browser and local server cleanup');

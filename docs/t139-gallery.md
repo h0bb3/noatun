@@ -87,22 +87,48 @@ Vid DPR 2 får rutnätets `srcset` välja 1280px-varianter precis som tidigare.
 
 ## Kör om proven
 
-Kräver en befintlig Playwright-installation och Chromium; de ingår inte i
-sidans leverans. Från repots rot, på homarchy:
+Kräver Node.js 20+, npm och Chromium med dess systembibliotek. Från en ren
+klon installeras exakt den Playwright-version som låsfilen anger. Varken
+installationen eller provet laddar ner någon browser:
+
+```sh
+npm ci
+CHROMIUM=/usr/bin/chromium npm test
+```
+
+Byt sökvägen till din installerade Chromium. Alternativt laddar du uttryckligen
+ner Playwrights Chromium med `npm exec -- playwright-core install chromium`
+och kör sedan `npm test` utan `CHROMIUM`. Se README för miljöval och felhantering.
+
+Den valfria jämförelsen med HTML före galleriändringen körs från repots rot:
 
 ```sh
 mkdir -p .local
 git show ad842ab:index.html > .local/index-before.html
-PLAYWRIGHT_MODULE=/home/h0bb3/.local/share/mise/installs/playwright/1.65.2/node_modules/.mise/playwright-core@1.65.2/node_modules/playwright-core/index.mjs \
 CHROMIUM=/usr/bin/chromium BASELINE_HTML=.local/index-before.html \
-node tools/check_gallery.mjs
+npm test
 ```
 
-Med en vanlig lokalt installerad `playwright` kan `PLAYWRIGHT_MODULE`
-utelämnas. Utan `CHROMIUM` väljer Playwright sin egen installerade Chromium.
+`PLAYWRIGHT_MODULE` kan fortfarande ange en befintlig installations `index.mjs`.
+Utan `CHROMIUM` väljer Playwright sin egen redan installerade Chromium.
 Utelämna `BASELINE_HTML` för att bara köra funktionstester och kontrollera
 hämtningar i nuvarande version. Testservern binder en ledig port på
-127.0.0.1 och avslutas tillsammans med browsern.
+127.0.0.1 och avslutas tillsammans med browsern, även efter ett misslyckat prov.
+
+### Ren klon (t186), 2026-12-11
+
+En separat `git clone --no-local` började utan `node_modules` och med en tom
+`PLAYWRIGHT_BROWSERS_PATH`. Dokumenterade `npm ci` och
+`CHROMIUM=/usr/bin/chromium npm test` passerade alla 12 scenarier med Node
+26.14.0, Playwright Core 1.65.2 och Chromium 158.0.8127.107. Mobil- och
+desktopbilderna granskades. Ingen browser laddades ner.
+
+Saknad browser (både tom cache och ogiltig `CHROMIUM`), misslyckad browserstart
+och en avsiktligt bruten assertion gav tydligt fel och exit 1. Testserverns
+loggade port accepterade inga anslutningar efter körningarna. Den externa
+`PLAYWRIGHT_MODULE`-sökvägen kontrollerades också. Den avsiktliga teständringen
+återställdes och klonen var ren efter proven. Lokala körkvitton ligger under
+`.local/t186/` i arbetskopian.
 
 ## Publicerad version
 
