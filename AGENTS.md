@@ -17,6 +17,14 @@ Pages bygger automatiskt från roten av `main` (legacy Pages build) när
 main pushas. Ingen separat bygg- eller uppladdningsåtgärd behövs. Agenten
 kontrollerar att Pages-bygget för den nya committen lyckas och att
 livesidan levererar de avsedda filerna innan arbetet rapporteras klart.
+Sista steget är det läsande kvittot från t263, efter push av main:
+
+```sh
+python3 tools/check_published.py --commit origin/main
+```
+
+Det väntar (högst 15 minuter som standard) tills livesidan levererar exakt
+den committens filer och skriver kvittot under `.local/published/`.
 
 Användarens ja krävs fortfarande för att skicka till andra människor i
 användarens namn (mejl, YouTube, sociala medier), köp och pengar, radering
@@ -458,3 +466,33 @@ make an automated link check pass.
 - Before/after screenshots (390 px and desktop) were shown to the owner in
   circus; `.local/gallery-qa/` regenerates current ones with `npm test`.
 
+## Published-file receipt (t263)
+
+- `tools/check_published.py --commit <rev>` is the documented last
+  publication step, run by hand after pushing main. It is opt-in and
+  network-dependent, so it is **not** part of Site checks/offline CI. Its
+  tests (`tools/test_check_published.py`) use a local HTTP fixture only.
+- The manifest is read from the git commit (`git show <sha>:<path>`), not
+  the working tree; `--source DIR` reads a directory instead (tests). It
+  covers index.html and every local file index.html references through
+  href/src/poster/data-src/srcset/og:image (scripts, icon, delivery WebPs,
+  hero poster and film), each with SHA-256 and size. The unreferenced
+  JPEG originals are never requested; external links (YouTube, GitHub, the
+  log on the same host, analytics) are never followed. Absolute URLs under
+  https://h0bb3.github.io/noatun/ (og:image) map to `--base-url`.
+- Each file is fetched at the URL the page requests (including `?v=`),
+  with `Accept-Encoding: identity` and a bounded read of expected size + 1
+  byte. Statuses: match, mismatch (old/other bytes), wrong-type (MIME not in
+  the extension's allowed list, e.g. an HTML 200 page instead of an image),
+  http-error (404 etc.), network-error. Redirects outside the base fail.
+- Polling: rounds every `--interval` (20 s) until all files match or
+  `--timeout` (900 s: Pages build plus GitHub's `max-age=600` CDN cache)
+  passes. Matched files are not re-fetched. Exit 0 = all match, 1 =
+  deadline with deviations, 2 = usage error (bad revision, referenced file
+  absent from the commit) before any request. JSON and Markdown receipts
+  (`.local/published/published-<sha12>-<time>.{json,md}`) hold the commit,
+  URL, start/finish time, rounds, per-file expectation/observation and
+  deviations. The tool only sends GET requests; it never deploys or writes.
+- No cache-busting query is added: the receipt reflects what visitors are
+  served, and the deadline absorbs the CDN cache. See
+  `docs/t263-published-check.md`.

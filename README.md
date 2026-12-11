@@ -87,3 +87,9 @@ CI keeps logs, JSON reports and browser screenshots for seven days, including
 on failure. Open the run's `site-checks-<run-id>` artifact. Tests leave tracked
 files unchanged. See [CI and reference checks](docs/t230-site-checks.md).
 GitHub Pages continues to publish the root of main independently of these checks.
+
+After pushing main, `python3 tools/check_published.py --commit origin/main`
+reads the live site over HTTPS until it serves exactly that commit's page
+files (SHA-256 and Content-Type) and writes a JSON/Markdown receipt under
+`.local/published/`. It is a manual, read-only last step, not part of CI.
+See [the published-file receipt](docs/t263-published-check.md).
