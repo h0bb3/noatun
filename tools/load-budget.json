@@ -1,0 +1,11 @@
+{
+  "measured": "t283, 2026-12-12, main b19e6d1+: 11 requests, 4,319,281 bytes (482,705 without the film), LCP 4.18-4.19 s on the hero poster img, film complete before interaction",
+  "windowMs": 30000,
+  "maxRequests": 14,
+  "maxBytes": 4900000,
+  "maxBytesWithoutVideo": 560000,
+  "maxLcpMs": 6500,
+  "lcpElement": "img",
+  "lcpUrl": "/img/hero.jpg",
+  "videoCompleteBeforeInteraction": true
+}
