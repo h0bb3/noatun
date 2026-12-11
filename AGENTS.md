@@ -496,3 +496,26 @@ make an automated link check pass.
 - No cache-busting query is added: the receipt reflects what visitors are
   served, and the deadline absorbs the CDN cache. See
   `docs/t263-published-check.md`.
+
+## Gallery image validation (t261)
+
+- `check_site.py` decodes every local `<img>` src, **every** srcset candidate
+  and each gallery link's viewer target (`a[data-gallery-id]` href). It uses
+  the same reference() URL/fragment/basepath rules, so nothing new is fetched.
+- Decoder: the FFmpeg/ffprobe already installed for t207/t230 (Ubuntu's
+  `ffmpeg` package locally and in CI); no new dependency. ffprobe gives the
+  content-detected codec and natural size; `ffmpeg -xerror -err_detect
+  explode` fully decodes, and **any** decoder stderr counts as failure
+  (a truncated JPEG otherwise exits 0 with only "overread"). A magic-byte
+  check per extension (.webp RIFF/WEBP, .jpg FFD8FF, .png) is independent.
+- Rules: a `Nw` descriptor must equal the natural pixel width; every
+  candidate and the viewer image must keep the img's declared width/height
+  proportion (1 px rounding); the viewer image must be exactly the declared
+  delivery size (1280 × 720). CSS display (`object-fit`, `aspect-ratio`)
+  is ignored on purpose; only natural sizes are compared.
+- `.local/site-checks.json` has an `images` list: HTML line, element,
+  attribute (`src`, `srcset[i]`, `href (viewer image)`), URL, file, type,
+  width, height, descriptor and errors. Test fixtures (truncation, JPEG
+  behind .webp, wrong proportion, wrong descriptor, wrong later candidate,
+  undersized viewer image) re-encode copies with libwebp in temp dirs; they
+  never touch `img/`. See `docs/t261-image-validation.md`.

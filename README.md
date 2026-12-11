@@ -61,7 +61,7 @@ The same test command includes [hero recovery checks](docs/t228-hero-recovery.md
 
 Hero regeneration and safe reuse of a local render are documented in
 [AGENTS.md](AGENTS.md) and [the validation record](docs/t207-hero-validation.md).
-Tooling checks require Python 3, FFmpeg with libx264 and ffprobe:
+Tooling checks require Python 3, FFmpeg with libx264 and libwebp, and ffprobe:
 
 ```sh
 python3 -m unittest discover -s tools -p 'test_*.py' -v
@@ -79,7 +79,9 @@ python3 tools/check_site.py
 
 This offline check includes every srcset alternative, local file/anchor
 links, stable gallery IDs, and the hero's poster/preview/OG URLs, dimensions,
-content hashes and decoded media. External URLs are reported without network
+content hashes and decoded media. Every gallery thumbnail, srcset candidate
+and viewer image is fully decoded and its real type, width and proportion
+checked ([image validation](docs/t261-image-validation.md)). External URLs are reported without network
 requests. A failure exits nonzero with file/attribute details and a JSON report
 at `.local/site-checks.json`. The Python suite includes negative CLI fixtures.
 

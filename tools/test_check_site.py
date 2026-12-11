@@ -86,10 +86,71 @@ class SiteChecks(unittest.TestCase):
         self.assertIn('https://offline.invalid/unavailable', result['external_urls_not_requested'])
         self.assertEqual(verify.call_args_list, [mock.call(self.root / 'img/hero.mp4', 'video'), mock.call(self.root / 'img/hero.jpg', 'poster')])
 
+    # t261: decoded gallery images, srcset widths and proportions.
+    def encode(self, source, target, size):
+        """Write a real image with FFmpeg (libwebp or mjpeg by target suffix); never edits the checkout."""
+        webp = Path(target).suffix == '.webp'
+        staged = self.root / ('staged' + Path(target).suffix)
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', self.root / source, '-vf', f'scale={size}',
+                        '-frames:v', '1', '-c:v', 'libwebp' if webp else 'mjpeg', '-f', 'webp' if webp else 'image2',
+                        staged], check=True)
+        staged.replace(self.root / target)
+
+    def image_errors(self, file):
+        result = json.loads((self.root / '.local/site-checks.json').read_text())
+        return [entry for entry in result['images'] if entry['file'] == file and entry['errors']]
+
+    def test_truncated_gallery_image(self):
+        image = self.root / 'img/orca-640.webp'
+        image.write_bytes(image.read_bytes()[:len(image.read_bytes()) // 2])
+        self.cli('img/orca-640.webp: full decode failed')
+        entries = self.image_errors('img/orca-640.webp')
+        self.assertEqual({(e['html'], e['attribute']) for e in entries}, {('index.html:210', 'srcset[0]')})
+
+    def test_wrong_encoding_behind_extension(self):
+        self.encode('img/manta-640.webp', 'fixture.jpg', '640:360')
+        shutil.copyfile(self.root / 'fixture.jpg', self.root / 'img/manta-640.webp')
+        self.cli('img/manta-640.webp: encoded as mjpeg, expected webp for .webp')
+        self.assertIn('file signature does not match .webp', run_errors(self.root))
+
+    def test_wrong_viewer_and_thumbnail_proportion(self):
+        self.encode('img/whale.webp', 'img/whale.webp', '1280:800')
+        self.cli('img/whale.webp: natural 1280 x 800 does not keep declared 1280 x 720 proportion')
+        attributes = {e['attribute'] for e in self.image_errors('img/whale.webp')}
+        self.assertEqual(attributes, {'src', 'srcset[1]', 'href (viewer image)'})
+
+    def test_descriptor_mismatch_with_correct_proportion(self):
+        self.encode('img/shark-640.webp', 'img/shark-640.webp', '600:338')
+        self.cli('srcset[0]: img/shark-640.webp: descriptor 640w but natural width is 600px')
+
+    def test_wrong_later_srcset_candidate(self):
+        self.replace('img/reef-640.webp 640w, img/reef.webp 1280w', 'img/reef-640.webp 640w, img/reef-640.webp 1280w')
+        self.cli('index.html:214 <img> srcset[1]: img/reef-640.webp: descriptor 1280w but natural width is 640px')
+
+    def test_viewer_image_must_be_declared_delivery_size(self):
+        self.replace('href="img/night.webp"', 'href="img/night-640.webp"')
+        self.cli('href (viewer image): img/night-640.webp: viewer image is 640 x 360, expected declared 1280 x 720')
+
+    def test_object_fit_cropping_is_not_a_size_error(self):
+        # Display-box CSS changes must not affect natural-size checks.
+        self.replace('aspect-ratio: 16 / 9; object-fit: cover;', 'aspect-ratio: 1 / 1; object-fit: cover;')
+        with mock.patch.object(check_site.hero, 'verify_media'):
+            result = check_site.check_site(self.root)
+        self.assertTrue(result['ok'], result['errors'])
+
     def test_real_delivery_media_and_successful_cli(self):
         run = subprocess.run([sys.executable, ROOT / 'tools/check_site.py', '--root', self.root], capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertTrue(json.loads((self.root / '.local/site-checks.json').read_text())['ok'])
+        result = json.loads((self.root / '.local/site-checks.json').read_text())
+        self.assertTrue(result['ok'])
+        # Every gallery thumbnail, both srcset candidates and the viewer target, all decoded.
+        gallery = [e for e in result['images'] if e['html'] != 'index.html:191']
+        self.assertEqual(len(gallery), 12 * 4)
+        self.assertTrue(all(e['type'] == 'webp' and (e['width'], e['height']) in ((640, 360), (1280, 720)) for e in gallery))
+
+
+def run_errors(root):
+    return '\n'.join(json.loads((root / '.local/site-checks.json').read_text())['errors'])
 
 
 if __name__ == '__main__':
