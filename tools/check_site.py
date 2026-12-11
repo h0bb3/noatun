@@ -27,7 +27,7 @@ class Page(HTMLParser):
         self.close()
 
     def handle_starttag(self, tag, attrs):
-        node = {'tag': tag, 'attrs': dict(attrs), 'line': self.getpos()[0], 'parents': tuple(self.stack)}
+        node = {'tag': tag, 'attrs': {key: value or '' for key, value in attrs}, 'line': self.getpos()[0], 'parents': tuple(self.stack)}
         self.elements.append(node)
         if tag not in VOID:
             self.stack.append(node)

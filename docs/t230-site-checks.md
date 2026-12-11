@@ -4,7 +4,12 @@ Site checks runs on push, pull request and manual dispatch with read-only
 repository permission. It uses Ubuntu 24.04, Node 24, the locked Playwright
 Core dependency and an explicit Chromium + OS dependency install. FFmpeg and
 ffprobe are installed before validation. The three GitHub Actions are pinned
-to full commits; the site and its root-of-main Pages publication are unchanged.
+to full commits. Root-of-main Pages publication is unchanged.
+
+The first Ubuntu run caught 320px overflow at 200% text size. Main text now
+wraps long technical link labels, including with wider fallback fonts. A
+monospace-link regression check reproduces the failure independently of the
+local font set; overflow reports include element bounds and text.
 
 The workflow runs the existing npm test and Python suite, plus check_site.py.
 Checks run sequentially; a failed browser suite still allows the Python and

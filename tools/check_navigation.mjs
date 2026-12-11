@@ -26,7 +26,14 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
         assert(heading.y < viewport.height - (id === 'content' ? 20 : heading.height));
       }
       async function layout() {
-        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'No horizontal page overflow');
+        const overflow = await page.evaluate(() => ({
+          width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
+          elements: [...document.querySelectorAll('body *')].map(el => {
+            const box = el.getBoundingClientRect();
+            return { tag: el.tagName, class: el.className, text: el.textContent.slice(0, 60), left: box.left, right: box.right };
+          }).filter(el => el.right > innerWidth + 1 || el.left < -1).slice(0, 15),
+        }));
+        assert(overflow.scrollWidth <= overflow.width, `No horizontal page overflow: ${JSON.stringify(overflow)}`);
         for (const link of await page.locator('.site-nav a').all()) {
           const box = await link.boundingBox();
           assert(box.x >= 0 && box.x + box.width <= viewport.width && box.y >= 0 && box.y + box.height <= viewport.height);
@@ -67,6 +74,9 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
         await t.page.locator(`.site-nav a[href="#${id}"]`).press('Enter');
         await t.target(id); await t.layout();
       }
+      // Wide fallback fonts must not let an unbroken technical link label overflow.
+      await t.page.locator('a[href="https://github.com/awtterpip/bevy_oxr"]').evaluate(el => { el.style.fontFamily = 'monospace'; });
+      await t.layout();
       await t.page.screenshot({ path: resolve(output, `${name}-navigation-200-${javascript ? 'js' : 'nojs'}.png`) });
       await t.finish();
       passed(`${name}: ${javascript ? 'JS' : 'no-JS'} skip focus, keyboard section links, direct URLs, 200% text and no overflow/media`);

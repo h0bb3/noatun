@@ -408,6 +408,10 @@ make an automated link check pass.
   because reports live under .local. The browser runner already records the
   failing state, screenshot and stack before closing the browser/server.
   Validation must leave git status clean; reports/caches remain ignored.
+- Ubuntu CI exposed a long technical link overflowing at 320px/200% with
+  wider system fonts. Main content allows overflow-wrap:anywhere. Navigation
+  checks also try a wide monospace link label and report overflowing element
+  bounds/text, so local font differences cannot hide this regression.
 - Site checks is separate from the existing root-of-main Pages publication.
   It neither deploys nor cancels a Pages build. Check the suites before a
   main push, then verify both CI and the Pages build for the delivered commit.
