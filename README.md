@@ -68,3 +68,22 @@ python3 -m unittest discover -s tools -p 'test_*.py' -v
 ```
 
 They use temporary synthetic movies, without a GPU or a private renderer checkout.
+
+The [Site checks workflow](https://github.com/h0bb3/noatun/actions/workflows/site-checks.yml)
+runs on pushes and pull requests. It explicitly installs Chromium, FFmpeg and
+ffprobe, runs the browser/Python checks, and checks the page's own references:
+
+```sh
+python3 tools/check_site.py
+```
+
+This offline check includes every srcset alternative, local file/anchor
+links, stable gallery IDs, and the hero's poster/preview/OG URLs, dimensions,
+content hashes and decoded media. External URLs are reported without network
+requests. A failure exits nonzero with file/attribute details and a JSON report
+at `.local/site-checks.json`. The Python suite includes negative CLI fixtures.
+
+CI keeps logs, JSON reports and browser screenshots for seven days, including
+on failure. Open the run's `site-checks-<run-id>` artifact. Tests leave tracked
+files unchanged. See [CI and reference checks](docs/t230-site-checks.md).
+GitHub Pages continues to publish the root of main independently of these checks.

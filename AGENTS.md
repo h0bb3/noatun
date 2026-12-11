@@ -378,3 +378,36 @@ make an automated link check pass.
   off are also checked for zero hero/YouTube requests. Text zoom uses a
   direct style property: Playwright addStyleTag waits indefinitely in a
   JavaScript-disabled document in this browser, even though DOM eval works.
+
+## Site checks in CI (t230)
+
+- `.github/workflows/site-checks.yml` runs on push, pull_request and manual
+  dispatch, on Ubuntu 24.04 with Node 24 and Python 3 from the runner. It
+  runs npm ci, explicitly installs the lockfile's Playwright Chromium with
+  OS libraries, installs FFmpeg/ffprobe, then runs npm test, Python tests
+  and `python3 tools/check_site.py`. No private checkout or GPU is involved.
+  Actions are pinned to commits. Local npm ci/test still download no browser.
+- `check_site.py` checks index.html's href/src/poster/data-src and **every**
+  srcset alternative, including local absolute URLs under the Pages prefix.
+  Ordinary fragments must name DOM IDs; image- fragments use the stable
+  gallery IDs from t206 and must not also be DOM IDs. Reordering gallery
+  images is allowed; intentional additions/removals require updating the
+  validator's stable-ID set. Relative paths may not leave the Pages root.
+- Hero/preview/OG URLs must agree, keep current content hashes and declare
+  the expected dimensions. The checker reuses render_hero.versioned_html
+  and verify_media for the existing reference/decoded-delivery contracts;
+  it does not duplicate FFmpeg logic, encode media or need render provenance.
+  External URLs are listed, never fetched; third-party downtime cannot fail CI.
+- The CLI exits nonzero and writes `.local/site-checks.json` on failure.
+  Negative CLI fixtures in test_check_site.py cover missing alternate srcset
+  files, broken links/anchors, duplicate/changed gallery IDs, wrong poster
+  references and dimensions. They copy public assets to temporary directories
+  (do not assume /tmp and the checkout support cross-directory hard links).
+- CI preserves `.local/ci/`, `.local/gallery-qa/` and the site report in a
+  seven-day artifact even after failure. Hidden-file inclusion is deliberate
+  because reports live under .local. The browser runner already records the
+  failing state, screenshot and stack before closing the browser/server.
+  Validation must leave git status clean; reports/caches remain ignored.
+- Site checks is separate from the existing root-of-main Pages publication.
+  It neither deploys nor cancels a Pages build. Check the suites before a
+  main push, then verify both CI and the Pages build for the delivered commit.

@@ -1,0 +1,72 @@
+name: Site checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install locked dependency
+        run: npm ci
+      - name: Explicitly install Chromium and its system libraries
+        run: npm exec -- playwright-core install --with-deps chromium
+      - name: Install FFmpeg and ffprobe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Browser checks
+        run: |
+          mkdir -p .local/ci
+          npm test 2>&1 | tee .local/ci/browser.log
+      - name: Python and negative fixture checks
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p .local/ci
+          python3 -m unittest discover -s tools -p 'test_*.py' -v 2>&1 | tee .local/ci/python.log
+      - name: Local references and delivery media
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p .local/ci
+          python3 tools/check_site.py 2>&1 | tee .local/ci/site.log
+      - name: Check that validation leaves the checkout clean
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          status = subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all'], text=True)
+          if status:
+              raise SystemExit('Validation modified the checkout:\n' + status)
+          print('PASS clean checkout (reports are ignored)')
+          PY
+      - name: Keep reports and screenshots even on failure
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-checks-${{ github.run_id }}
+          include-hidden-files: true
+          retention-days: 7
+          path: |
+            .local/ci/
+            .local/gallery-qa/
+            .local/site-checks.json
