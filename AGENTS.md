@@ -668,3 +668,24 @@ make an automated link check pass.
   844 px landscape get hero-540) and that Save-Data and 2G fetch nothing
   until Play. Before/after screenshots at 390 and 1440 px (film paused at
   3.0 s) were shown in circus and reviewed per Minnet m45.
+
+## Quiet buffering (t290)
+
+- Before t290 every `waiting`/`stalled` event set state `loading` at once:
+  the film was hidden behind the poster (a jump back to frame 0), the
+  status line said **Loading background video…** and the button
+  **Cancel background video**. On Slow 4G at 1440 px that happened 18
+  times in 20 s. Rule now: a short wait stays quiet.
+- A rebuffer during playback keeps state `playing`: the last film frame
+  stays on screen and the button keeps **Pause background video** (same
+  action as Cancel). The first load still has state `loading` behind the
+  poster, but its button reads Pause too.
+- Only 3 s of continuous waiting (`attempt.slow`) shows the loading line
+  and switches the button to Cancel (state `loading`); `playing` cancels
+  the timer. The 15-second deadline from the first waiting event is
+  unchanged and never extended (t228), so a stuck film still ends in the
+  error/Retry state.
+- `check_hero_playback.mjs` checks the quiet first 3 s of the initial load
+  and repeated short rebuffers at all three viewports. The probe in the
+  task's report (Slow 4G, 20 s) went from 18 to 0 status-line showings at
+  1440 px and from 1 to 0 at 390 px.

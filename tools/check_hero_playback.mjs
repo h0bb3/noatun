@@ -86,7 +86,14 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       const t = await prepare(mode);
       if (mode === 'hold') {
         await t.state('loading'); await t.requestCount(1); await t.poster();
-        await t.page.clock.fastForward(14000);
+        // t290: the first 3 s of waiting are quiet; then the loading line and Cancel appear.
+        assert(await t.page.locator('.hero-status').isHidden());
+        assert.equal(await t.toggle.textContent(), 'Pause background video');
+        await t.page.clock.fastForward(3000);
+        assert.equal(await t.page.locator('.hero-status').textContent(), 'Loading background video…');
+        assert(await t.page.locator('.hero-status').isVisible());
+        assert.equal(await t.toggle.textContent(), 'Cancel background video');
+        await t.page.clock.fastForward(11000);
         await t.page.locator('#hero-video').evaluate(v => v.dispatchEvent(new Event('stalled')));
         await t.page.clock.fastForward(1001); // stalled must not reset the deadline.
       }
@@ -182,6 +189,31 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.activate(); await t.play(); await t.requestCount(1);
       await t.finish();
       passed(`${name}: Pause while the poster loads prevents the film request; Play then starts it`);
+    }
+
+    {
+      // t290: a rebuffer during playback keeps the film frame and the Pause button;
+      // only 3 s of continuous waiting shows the loading line, and 15 s still fails.
+      const t = await prepare('success', {}, { saveData: true, effectiveType: '4g' });
+      await t.poster(); await t.activate(); await t.play();
+      const quiet = async () => {
+        assert.equal(await t.page.locator('.hero').getAttribute('data-playback'), 'playing');
+        assert(await t.page.locator('.hero-status').isHidden());
+        assert(await t.page.locator('#hero-video').isVisible());
+        assert.equal(await t.toggle.textContent(), 'Pause background video');
+      };
+      const media = event => t.page.locator('#hero-video').evaluate((v, event) => v.dispatchEvent(new Event(event)), event);
+      for (let i = 0; i < 5; i++) { await media('waiting'); await t.page.clock.fastForward(800); await quiet(); await media('playing'); await quiet(); }
+      await media('waiting'); await t.page.clock.fastForward(2900); await quiet();
+      await t.page.clock.fastForward(200);
+      await t.state('loading');
+      assert(await t.page.locator('.hero-status').isVisible());
+      assert.equal(await t.toggle.textContent(), 'Cancel background video');
+      await media('playing'); await t.state('playing'); await quiet();
+      await media('waiting'); await t.page.clock.fastForward(15001);
+      await t.state('error'); await t.poster(); await t.requestCount(1);
+      await t.finish();
+      passed(`${name}: short rebuffers stay quiet on the film frame; 3 s shows loading, 15 s still fails`);
     }
 
     for (const connection of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {
