@@ -14,10 +14,13 @@ import { checkFilmPlayer } from './check_film_player.mjs';
 import { checkNavigation } from './check_navigation.mjs';
 import { checkAccessibility } from './check_accessibility.mjs';
 import { checkLoadBudget } from './check_load_budget.mjs';
+import { checkReadability } from './check_readability.mjs';
 import { checkLoadBudgetFailures } from './check_load_budget_failures.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const output = resolve(root, '.local/gallery-qa');
+const live = process.argv[2] === '--readability-live';
+const readabilityOnly = live || process.argv[2] === '--readability';
+const output = resolve(root, '.local/gallery-qa', live ? 'live' : '');
 await mkdir(output, { recursive: true });
 const baseline = process.env.BASELINE_HTML;
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
@@ -95,18 +98,52 @@ try {
   // Start the server only after the browser is ready; all later failures share cleanup.
   browser = await chromium.launch({ executablePath, headless: true });
   results.browser = browser.version();
-  await new Promise((ready, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', ready);
-  });
-  origin = `http://127.0.0.1:${server.address().port}`;
-  console.log(`Gallery test server: ${origin}`);
+  if (live) {
+    origin = 'https://h0bb3.github.io/noatun/';
+  } else {
+    await new Promise((ready, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', ready);
+    });
+    origin = `http://127.0.0.1:${server.address().port}`;
+    console.log(`Gallery test server: ${origin}`);
+  }
+  if (readabilityOnly) await readability();
+  else await checkAll();
+} catch (error) {
+  results.error = error.stack;
+  for (const context of browser?.contexts() || []) for (const page of context.pages()) {
+    console.error(await page.evaluate(() => ({ hero: document.querySelector('.hero')?.dataset.playback,
+      source: document.querySelector('#hero-video source')?.getAttribute('src'),
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      focus: document.activeElement?.className })).catch(() => null));
+    await page.screenshot({ path: resolve(output, 'failure.png') }).catch(() => {});
+  }
+  throw error;
+} finally {
+  // Even a browser-close or report-write failure must not leave the server alive.
+  try {
+    await browser?.close();
+  } finally {
+    server.closeAllConnections();
+    if (server.listening) await new Promise(done => server.close(done));
+  }
+  console.log('Closed browser and local server');
+  await writeFile(resolve(output, 'results.json'), JSON.stringify(results, null, 2) + '\n');
+}
+console.log('PASS browser and local server cleanup');
 
-  // Run both reports before any playback assertions can fail on a missing film.
+function readability() {
+  return checkReadability({ setup, origin, root, output, passed, loaded, scrollGallery });
+}
+
+async function checkAll() {
+  // Run all reports before any playback assertions can fail on a missing film.
   // Sequential (the budget is timed), with independent results even on failure.
   const failed = [];
   for (const check of [
     () => checkLoadBudget({ setup, origin, root, output, passed }),
+    readability,
     () => checkAccessibility({ setup, origin, root, output, passed, loaded }),
   ]) await check().catch(error => { console.error(error); failed.push(error); });
   if (failed.length) throw failed.length === 1 ? failed[0] : new AggregateError(failed, failed.map(error => error.message).join('; '));
@@ -337,25 +374,4 @@ try {
   await checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed });
   await checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed });
   console.log(JSON.stringify(results, null, 2));
-} catch (error) {
-  results.error = error.stack;
-  for (const context of browser?.contexts() || []) for (const page of context.pages()) {
-    console.error(await page.evaluate(() => ({ hero: document.querySelector('.hero')?.dataset.playback,
-      source: document.querySelector('#hero-video source')?.getAttribute('src'),
-      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
-      focus: document.activeElement?.className })).catch(() => null));
-    await page.screenshot({ path: resolve(output, 'failure.png') }).catch(() => {});
-  }
-  throw error;
-} finally {
-  // Even a browser-close or report-write failure must not leave the server alive.
-  try {
-    await browser?.close();
-  } finally {
-    server.closeAllConnections();
-    if (server.listening) await new Promise(done => server.close(done));
-  }
-  console.log('Closed browser and local server');
-  await writeFile(resolve(output, 'results.json'), JSON.stringify(results, null, 2) + '\n');
 }
-console.log('PASS browser and local server cleanup');

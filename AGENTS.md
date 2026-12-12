@@ -863,3 +863,32 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   The local HTTP 200 has no usable seek range at `loadedmetadata`. Leave
   t311's full HTTP 200 mobile film requirement intact for ordinary visits.
   See `docs/t206-gallery-history.md` for the before/after request counts.
+
+## Phone readability (t338)
+
+- `npm test` runs `tools/check_readability.mjs` alongside axe and the load
+  budget. For just this check after `npm ci`, run
+  `CHROMIUM=/usr/bin/chromium node tools/check_gallery.mjs --readability`.
+  Use `--readability-live` instead to check Pages after deployment. Only
+  the explicit live run visits Pages. It still stubs analytics and holds
+  the YouTube request locally. Keep the published-file receipt last.
+- `.local/gallery-qa/readability.json` contains the measurements and
+  findings. The adjacent `readability-<width>-{page,gallery}.jpg` files
+  show the page and the open viewer in CSS pixels. Site checks retains
+  these with its other artifacts. Live results go in `.local/gallery-qa/live/`.
+- Test 320, 360, 390 and 430px at DPR 2 and 1440px at DPR 1. Measure the
+  actual lines after fonts load, including inline links. Use the longest
+  line in each prose block to test column width. Short copy and final
+  fragments need not fill a line. Test size and spacing on captions and
+  film labels too. Inspect visible targets individually, including the
+  image, the external film link and the normally hidden Retry and Reload
+  controls when shown. The strict 24px check includes inline links, so
+  its findings alone do not establish WCAG violations.
+- Keep `tools/readability-baseline.json` limited to the t316 design.
+  Remove resolved combinations of rule, width and target. New findings,
+  worse values and stale entries fail. Chromium's `system-ui` resolved to
+  Liberation Sans on homarchy and wraps differently with DejaVu Sans.
+  Entries with `font` apply only to the measured family. Never change
+  site typography in the check to make line breaks match. Visible fixes
+  belong to a separate design pass. The isolated HTML fixtures in the
+  check must keep failing on their intended rules.

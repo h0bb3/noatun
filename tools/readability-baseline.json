@@ -1,0 +1,126 @@
+{
+  "accepted": [
+    {
+      "rule": "font-size", "widths": [320, 360, 390, 430], "worst": 12.48,
+      "targets": [".film-label"],
+      "reason": "The uppercase Play the film label uses the chapter type scale."
+    },
+    {
+      "rule": "font-size", "widths": [320, 360, 390, 430], "worst": 13.6,
+      "targets": [".filmlink > a", ".filmlink > span"],
+      "reason": "The external link and duration share the small text below the film."
+    },
+    {
+      "rule": "font-size", "widths": [320, 360, 390, 430], "worst": 15.2,
+      "targets": [".gallery-hint"],
+      "reason": "The instruction above the thumbnails is set at .95rem."
+    },
+    {
+      "rule": "font-size", "widths": [320, 360, 390, 430], "worst": 14.4,
+      "targets": [".gallery-description"],
+      "reason": "The full-window viewer uses one shared .9rem caption."
+    },
+    {
+      "rule": "font-size", "widths": [320, 360, 390, 430], "worst": 14,
+      "targets": [
+        "#content > footer > p:nth-of-type(1)",
+        "#content > footer > p:nth-of-type(2)",
+        "#content > footer > p:nth-of-type(3)"
+      ],
+      "reason": "The three credit paragraphs use the smaller footer type."
+    },
+    {
+      "rule": "line-height", "widths": [320, 360, 390, 430, 1440], "worst": 1.2,
+      "targets": [
+        "[data-gallery-id=\"great-white\"] > span",
+        "[data-gallery-id=\"hammerheads\"] > span",
+        "[data-gallery-id=\"longship\"] > span",
+        "[data-gallery-id=\"orca\"] > span",
+        "[data-gallery-id=\"shark\"] > span",
+        "[data-gallery-id=\"whale\"] > span",
+        "[data-gallery-id=\"manta\"] > span",
+        "[data-gallery-id=\"reef\"] > span",
+        "[data-gallery-id=\"statue\"] > span",
+        "[data-gallery-id=\"tholos\"] > span",
+        "[data-gallery-id=\"submarine\"] > span",
+        "[data-gallery-id=\"night\"] > span"
+      ],
+      "reason": "These twelve thumbnail captions use the tighter serif line height."
+    },
+    {
+      "rule": "target-height", "widths": [320, 360, 390, 430, 1440], "worst": 22.422,
+      "targets": [".filmlink > a"],
+      "reason": "Only the text inside the 44px film metadata row opens YouTube."
+    },
+    {
+      "rule": "target-height", "widths": [320, 360, 390, 430, 1440], "worst": 19,
+      "targets": [
+        ".notes > div:nth-of-type(2) > p > a:nth-of-type(1)",
+        ".notes > div:nth-of-type(2) > p > a:nth-of-type(2)",
+        ".notes > div:nth-of-type(2) > p > a:nth-of-type(3)",
+        ".status > div:nth-of-type(1) > p:nth-of-type(2) > a"
+      ],
+      "reason": "Bevy, bevy_mod_openxr, wgpu and the log are inline text links."
+    },
+    {
+      "rule": "target-height", "widths": [320, 360, 390, 430, 1440], "worst": 16,
+      "targets": [
+        "#content > footer > p:nth-of-type(1) > a",
+        "#content > footer > p:nth-of-type(2) > a",
+        "#content > footer > p:nth-of-type(3) > a",
+        ".byline > span > a"
+      ],
+      "reason": "Abyssal Garden, Tripo, SMK and h0bb3 are inline footer links."
+    },
+    {
+      "rule": "long-line", "widths": [1440], "worst": 87,
+      "targets": [".story > div:nth-of-type(2) > p:nth-of-type(1)"],
+      "reason": "The opening About paragraph exceeds 85 characters at 70ch."
+    },
+    {
+      "rule": "long-line", "widths": [1440], "worst": 89,
+      "targets": [".story > div:nth-of-type(2) > p:nth-of-type(2)", ".story > div:nth-of-type(2) > p:nth-of-type(4)"],
+      "reason": "The animal and headset paragraphs exceed 85 characters at 70ch."
+    },
+    {
+      "rule": "long-line", "widths": [1440], "worst": 86,
+      "targets": [".story > div:nth-of-type(2) > p:nth-of-type(3)"],
+      "reason": "The sound paragraph exceeds 85 characters at 70ch."
+    },
+    {
+      "rule": "long-line", "widths": [1440], "worst": 100,
+      "targets": [".status-details > ul:nth-of-type(2) > li:nth-of-type(4)"],
+      "reason": "The orca and hammerhead entry spans the wide Status column."
+    },
+    {
+      "rule": "long-line", "widths": [1440], "worst": 98,
+      "targets": ["#content > footer > p:nth-of-type(2)"],
+      "reason": "The Tripo credit fills a half-page column at 14px."
+    },
+    {
+      "rule": "long-line", "widths": [1440], "worst": 97,
+      "targets": ["#content > footer > p:nth-of-type(3)"],
+      "reason": "The collection credit fills a half-page column at 14px."
+    },
+    {
+      "rule": "long-line", "widths": [1440], "worst": 91, "font": "Liberation Sans",
+      "targets": ["#content > footer > p:nth-of-type(1)"],
+      "reason": "The first credit fits 91 characters with this narrower system font."
+    },
+    {
+      "rule": "short-line", "widths": [1440], "worst": 44, "font": "DejaVu Sans",
+      "targets": [".feature > div:nth-of-type(1) > p:nth-of-type(2)", ".notes > div:nth-of-type(1) > p", ".notes > div:nth-of-type(2) > p"],
+      "reason": "The film introduction and two About notes wrap earlier in this wider font."
+    },
+    {
+      "rule": "short-line", "widths": [320], "worst": 26, "font": "DejaVu Sans",
+      "targets": [".status-details > ul:nth-of-type(2) > li:nth-of-type(1)"],
+      "reason": "The short Status item about sound wraps before the last word."
+    },
+    {
+      "rule": "short-line", "widths": [320], "worst": 29, "font": "DejaVu Sans",
+      "targets": [".status-details > ul:nth-of-type(2) > li:nth-of-type(2)", ".status-details > ul:nth-of-type(2) > li:nth-of-type(3)"],
+      "reason": "Both fish entries wrap before 30 characters in this wider font."
+    }
+  ]
+}
