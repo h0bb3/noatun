@@ -93,7 +93,8 @@ files unchanged. See [CI and reference checks](docs/t230-site-checks.md).
 GitHub Pages continues to publish the root of main independently of these checks.
 
 After pushing main, `python3 tools/check_published.py --commit origin/main`
-reads the live site over HTTPS until it serves exactly that commit's page
-files (SHA-256 and Content-Type) and writes a JSON/Markdown receipt under
-`.local/published/`. It is a manual, read-only last step, not part of CI.
+checks the live site over HTTPS. Every page file must match that commit
+by size, SHA-256 and Content-Type in one full round of GETs. The JSON
+and Markdown receipts under `.local/published/` identify the round and
+any deviations. This read-only step runs manually outside CI.
 See [the published-file receipt](docs/t263-published-check.md).

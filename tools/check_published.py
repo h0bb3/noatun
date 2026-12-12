@@ -4,12 +4,13 @@
 Builds a SHA-256 manifest of index.html and the local files it references
 (scripts, stylesheets, icon, delivery images, hero poster/film) from a git
 commit or a source directory, then polls the live site over HTTP(S) until
-every file matches or the deadline passes. It only issues GET requests below
-the base URL: no deploys, no writes, no external links, no unreferenced
-originals. Opt-in; not part of offline CI.
+every file matches in one full round or the deadline passes. It only issues
+GET requests below the base URL. External links and unreferenced originals
+are excluded. Run manually after deployment, outside offline CI.
 """
 
 import argparse
+from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -26,6 +27,8 @@ import check_site
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_BASE = check_site.BASE
 USER_AGENT = 'noatun-check-published/1 (read-only)'
+SCOPE = ('One client checks each URL in turn. Responses can change between '
+         'requests and vary across CDN caches.')
 TYPES = {
     '.html': ('text/html',),
     '.js': ('text/javascript', 'application/javascript', 'application/x-javascript'),
@@ -167,40 +170,63 @@ def fetch(opener, entry, timeout):
     media = seen['content_type'].split(';')[0].strip().lower()
     if entry['expected_types'] and media not in entry['expected_types']:
         seen.update(status='wrong-type', detail=f'{media or "no Content-Type"}, expected {" or ".join(entry["expected_types"])}')
+    elif seen['bytes'] != entry['bytes']:
+        seen.update(status='mismatch', detail=f'{len(body)}{"+" if len(body) > entry["bytes"] else ""} bytes, expected {entry["bytes"]}')
     elif seen['sha256'] != entry['sha256']:
-        seen.update(status='mismatch', detail=f'{len(body)}{"+" if len(body) > entry["bytes"] else ""} bytes, not the expected {entry["bytes"]}-byte file')
+        seen.update(status='mismatch', detail=f'SHA-256 differs at the expected size of {len(body)} bytes')
     else:
         seen['status'] = 'match'
     return seen
 
 
+def read_round(opener, entries, deadline, request_timeout):
+    """Keep a fresh set of observations, including any gaps at the deadline."""
+    results = {}
+    for entry in entries:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            seen = {'url': entry['url'], 'status': 'timeout', 'detail': 'deadline passed before GET'}
+        else:
+            seen = fetch(opener, entry, min(request_timeout, remaining))
+            if time.monotonic() >= deadline:
+                seen.update(status='timeout', detail='deadline passed during GET')
+        results[entry['path']] = seen
+    return results
+
+
 def verify(manifest, base_url, deadline_seconds, interval, request_timeout, log=print):
+    """Only a round covering the entire manifest can supply the receipt."""
     opener = build_opener(NoRedirectOutside(base_url))
     started = time.monotonic()
-    pending = {entry['path'] for entry in manifest}
-    results = {}
+    deadline = started + deadline_seconds
+    targets = manifest
     rounds = 0
     while True:
         rounds += 1
-        for entry in manifest:
-            if entry['path'] in pending:
-                remaining = deadline_seconds - (time.monotonic() - started)
-                seen = fetch(opener, entry, max(0.5, min(request_timeout, remaining)))
-                results[entry['path']] = seen
-                if seen['status'] == 'match':
-                    pending.discard(entry['path'])
-        elapsed = time.monotonic() - started
-        counts = {}
-        for path in pending:
-            counts[results[path]['status']] = counts.get(results[path]['status'], 0) + 1
-        summary = ', '.join(f'{n} {s}' for s, n in sorted(counts.items()))
-        if not pending:
-            log(f'round {rounds} ({elapsed:.0f}s): all {len(manifest)} files match')
-            return results, rounds, True
-        log(f'round {rounds} ({elapsed:.0f}s): {len(manifest) - len(pending)}/{len(manifest)} match; waiting on {summary}')
-        if elapsed + interval >= deadline_seconds:
-            return results, rounds, False
-        time.sleep(interval)
+        full = len(targets) == len(manifest)
+        observations = read_round(opener, targets, deadline, request_timeout)
+        if full:
+            results, result_round = observations, rounds
+        pending = [e for e in targets if observations[e['path']]['status'] != 'match']
+        label = f'round {rounds} ({"full" if full else "poll"}, {time.monotonic() - started:.0f}s)'
+        if pending:
+            counts = Counter(observations[e['path']]['status'] for e in pending)
+            summary = ', '.join(f'{n} {s}' for s, n in sorted(counts.items()))
+            log(f'{label}: {len(targets) - len(pending)}/{len(targets)} match, waiting on {summary}')
+            targets = pending
+            if time.monotonic() + interval >= deadline:
+                break
+            time.sleep(interval)
+        elif full:
+            log(f'{label}: all {len(manifest)} files match')
+            break
+        else:
+            # A poll only tells us when to try the entire manifest again.
+            log(f'{label}: pending files match, rechecking all {len(manifest)} files')
+            targets = manifest
+        if time.monotonic() >= deadline:
+            break
+    return results, rounds, result_round
 
 
 def write_receipt(report_dir, receipt):
@@ -213,7 +239,9 @@ def write_receipt(report_dir, receipt):
         f'- Expected commit: `{receipt["expected_commit"]}`',
         f'- Checked URL: {receipt["base_url"]}',
         f'- Started: {receipt["started"]}; finished: {receipt["finished"]}; rounds: {receipt["rounds"]}',
+        f'- Result from round {receipt["result_round"]} ({"complete" if receipt["result_round_complete"] else "incomplete"})',
         f'- Files: {len(receipt["files"])}; deviations: {len(receipt["deviations"])}', '',
+        receipt['scope'], '',
         '| File | Status | HTTP | Content-Type | SHA-256 (expected) |', '|---|---|---|---|---|',
     ]
     for item in receipt['files']:
@@ -256,18 +284,21 @@ def main(argv=None):
         print(f'ERROR {error}', file=sys.stderr)
         return 2
     print(f'Expecting {commit} at {base_url}: {len(manifest)} files, {sum(e["bytes"] for e in manifest)} bytes')
-    results, rounds, ok = verify(manifest, base_url, args.timeout, args.interval, args.request_timeout)
+    results, rounds, result_round = verify(manifest, base_url, args.timeout, args.interval, args.request_timeout)
     files = [{**{k: e[k] for k in ('path', 'url', 'sha256', 'bytes', 'expected_types', 'refs')},
               'observed': results[e['path']]} for e in manifest]
     deviations = [{'path': f['path'], 'url': f['url'], **{k: f['observed'].get(k) for k in ('status', 'http', 'content_type', 'detail') if f['observed'].get(k) is not None}}
                   for f in files if f['observed']['status'] != 'match']
+    ok = not deviations
     receipt = {'ok': ok, 'expected_commit': commit, 'base_url': base_url, 'started': started,
                'finished': now(), 'rounds': rounds, 'timeout_seconds': args.timeout,
+               'result_round': result_round, 'scope': SCOPE,
+               'result_round_complete': not any(d['status'] == 'timeout' for d in deviations),
                'files': files, 'deviations': deviations}
     json_path, md_path = write_receipt(args.report_dir or args.root / '.local/published', receipt)
     for item in deviations:
         print(f'FAIL {item["path"]}: {item["status"]} {item.get("detail", "")}'.rstrip(), file=sys.stderr)
-    print(f'{"PASS" if ok else "FAIL"} {len(files) - len(deviations)}/{len(files)} files match {commit[:12]}')
+    print(f'{"PASS" if ok else "FAIL"} {len(files) - len(deviations)}/{len(files)} files match {commit[:12]} in round {result_round}')
     print(f'Receipt: {json_path}\n         {md_path}')
     return 0 if ok else 1
 
