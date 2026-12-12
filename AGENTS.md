@@ -939,3 +939,26 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   Chromium's `system-ui` follows it. Run both fonts before pushing.
 - index.html grew by 1,214 bytes (324 gzipped); no new fonts or files.
 
+## Credits, navigation and colour scheme (t368, t369, t370)
+
+- The footer is a quiet colophon after chapter 04, not a fifth section.
+  It has a `.chapter` label **Credits** (no number), the `--quiet` tone
+  `#8fa9ab` (7.4:1 on --deep), line height 1.5 and 14px gaps. It stays
+  16px (t344). On desktop the label spans both columns and the SMK
+  credit is `footer p:nth-child(4)`, in column 2, rows 2-3. Moving the
+  label or adding a paragraph changes that index.
+- `.site-nav` is fully opaque (`var(--deep)`) once it has submerged; it
+  still starts transparent over the hero through the scroll-driven
+  `submerge` animation. With the old `#04161ef5`, text that scrolled
+  under FILM / PICTURES / ABOUT / STATUS showed through as ghost text.
+- `<meta name="color-scheme" content="dark">` tells the browser the page
+  is dark, so native scrollbars and controls stay dark for visitors whose
+  system uses a light theme. The page's own CSS was already identical
+  in light and dark.
+- `check_readability.mjs` checks both at every width with no baseline.
+  After scrolling to #about the nav background alpha must be 1, and a
+  `Canvas` probe must resolve dark in Playwright's default light scheme.
+  Fixtures reject a 96% nav and a page without the meta. Load
+  `about:blank` before each fixture: `setContent` reuses the document,
+  which keeps an earlier fixture's colour scheme.
+
