@@ -19,14 +19,24 @@
   let active = null;
   let resumeTime = 0;
   let retry = 0;
-  let sourceURL = template.querySelector('source').dataset.src;
+  let retryToken = '';
+  // t287: sources are listed phone-first, each behind its media query; the
+  // first match wins and the last one is the fallback. Only that one gets a src.
+  const sources = [...template.querySelectorAll('source')];
+  const choose = () => Math.max(0, sources.findIndex(s => !s.media || matchMedia(s.media).matches));
+  // Save-Data or a 2G-class connection keeps the poster until the visitor asks.
+  const connection = navigator.connection;
+  let held = !!connection && (connection.saveData === true || /2g$/.test(connection.effectiveType || ''));
+  // The poster is the page's LCP: let it load and paint before the film competes for bandwidth.
+  let posterReady = false;
+  let posterWaiting = false;
   let initialTarget;
   try { initialTarget = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch { /* Invalid fragments remain ordinary URLs. */ }
   // Native fragment scrolling can follow the observer's first intersection.
   // Hold autoplay until that initial jump, without fetching a movie en route.
   let awaitingAnchor = !!initialTarget && !hero.contains(initialTarget) &&
     hero.getBoundingClientRect().bottom > 0 && initialTarget.getBoundingClientRect().top >= innerHeight;
-  const allowed = () => !awaitingAnchor && inView && !document.hidden && !motion.matches && !userPaused;
+  const allowed = () => posterReady && !held && !awaitingAnchor && inView && !document.hidden && !motion.matches && !userPaused;
 
   function render() {
     hero.dataset.playback = state;
@@ -73,6 +83,8 @@
     if (active || !allowed()) return;
     // A new element isolates queued media events from every previous play attempt.
     const next = template.cloneNode(true);
+    const chosen = choose();
+    next.querySelectorAll('source').forEach((source, index) => { if (index !== chosen) source.remove(); });
     next.muted = true;
     video.replaceWith(next);
     video = next;
@@ -95,7 +107,9 @@
       if (active === attempt && resumeTime > 0 && resumeTime < video.duration) video.currentTime = resumeTime;
     }, { once: true });
     loading(attempt);
-    source.src = sourceURL;
+    const url = new URL(source.dataset.src, document.baseURI);
+    if (retryToken) url.searchParams.set('hero-retry', retryToken);
+    source.src = url.href;
     video.load();
     try {
       Promise.resolve(video.play()).then(() => playing(attempt), error => {
@@ -137,8 +151,10 @@
     window.addEventListener('hashchange', anchorSettled);
   }
   toggle.addEventListener('click', () => {
-    // An explicit Play overrides the initial navigation hold.
+    // An explicit Play overrides the initial navigation, poster and data-saving holds.
     releaseAnchor();
+    posterReady = true;
+    held = false;
     if (state === 'loading' || state === 'playing') {
       userPaused = true;
       stop();
@@ -147,9 +163,7 @@
       userPaused = false;
       if (state === 'error') {
         resumeTime = 0;
-        const url = new URL(template.querySelector('source').dataset.src, document.baseURI);
-        url.searchParams.set('hero-retry', `${Date.now()}-${++retry}`);
-        sourceURL = url.href;
+        retryToken = `${Date.now()}-${++retry}`;
       }
       setState('poster');
       start();
@@ -162,5 +176,17 @@
     inView = entry.isIntersecting && rect.bottom > 0 && rect.top < innerHeight;
     sync();
   }).observe(hero);
+  function posterSettled() {
+    if (posterReady || posterWaiting) return;
+    posterWaiting = true;
+    const go = () => { posterReady = true; sync(); };
+    if ('requestIdleCallback' in window) requestIdleCallback(go, { timeout: 1000 });
+    else setTimeout(go, 200);
+  }
+  if (poster.complete) posterSettled();
+  else {
+    poster.addEventListener('load', posterSettled, { once: true });
+    poster.addEventListener('error', posterSettled, { once: true });
+  }
   sync();
 })();

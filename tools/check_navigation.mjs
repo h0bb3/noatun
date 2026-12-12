@@ -14,7 +14,7 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
       const media = [];
       let phase = 'initial load';
       page.on('request', request => {
-        if (/hero\.mp4|youtube|youtu\.be|ytimg|googlevideo/.test(request.url())) media.push({ url: request.url(), phase });
+        if (/hero(-540)?\.mp4|youtube|youtu\.be|ytimg|googlevideo/.test(request.url())) media.push({ url: request.url(), phase });
       });
       async function target(id) {
         await page.waitForFunction(id => document.activeElement.id === id, id);
@@ -46,7 +46,7 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
         assert.deepEqual(errors, []);
         if (returnedToHero) {
           assert.equal(media.length, 1);
-          assert.match(media[0].url, /hero\.mp4/);
+          assert.match(media[0].url, /hero(-540)?\.mp4/);
         } else assert.deepEqual(media, [], 'Section navigation must not load a movie');
         await context.close();
       }

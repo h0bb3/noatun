@@ -47,7 +47,9 @@ granskningen sker när resultatet är tillgängligt. Regeln står här för att
 Open Graph preview, at 1600 × 900. Keep those dimensions and attributes.
 The film is silent H.264 High, yuv420p, 1280 × 720, 30 fps, 270 frames / 9 s,
 with MP4 metadata at the front for progressive playback. There is no WebM
-alternative. The camera travels forward and cuts back on looping, as in
+alternative. Since t287 a second encode, `img/hero-540.mp4` (960 × 540,
+CRF 30, otherwise the same contract), is served to windows up to 900 px
+wide; see t287 below. The camera travels forward and cuts back on looping, as in
 the original; this is not a seamless circular camera path.
 
 The video source is deliberately stored in `data-src`, with `preload="none"`.
@@ -60,8 +62,8 @@ Without JavaScript the poster and a normal YouTube link remain usable.
 
 The YouTube iframe is created only on activation. Its preview shares the
 exact hero poster URL to reuse that download. `tools/render_hero.py` therefore
-expects three poster references (hero, preview, Open Graph), and one film
-reference, including when that film reference is in `data-src`.
+expects three poster references (hero, preview, Open Graph), and one
+reference to each film (hero.mp4 and hero-540.mp4), both in `data-src`.
 
 The original hero was added on 2026-11-22. Its shot matches `02-kelp` in
 the renderer's `native/tools/reel.py`: world 26, fly keys 8–9 with 2.5 m
@@ -99,7 +101,8 @@ The script builds from `native/` to select the pinned toolchain. It renders
 the saved shot at `--size=2560 --preset=high --q:world=26`, with foveation,
 dynamic resolution and dynamic detail disabled. The renderer averages two
 subpixel samples and crops its square render to a 2560 × 1440 master.
-The web encode uses Lanczos downsampling and libx264 slow / CRF 25. The
+The web encode uses Lanczos downsampling and libx264 slow / CRF 25; the
+phone encode the same at 960 × 540 / CRF 30. The
 poster is frame zero of the master, downsampled to 1600 × 900. The script
 updates all film/poster URLs in `index.html` with a `?v=` content hash,
 including the Open Graph image, so returning visitors get the new assets.
@@ -142,11 +145,11 @@ reporting completion. The owner reviews the published result afterwards.
   fully decodes it with fatal errors. Delivery checks additionally enforce
   silent H.264 High/yuv420p at 1280 × 720, MP4 moov before mdat, and a single
   1600 × 900 JPEG. No GPU is needed for these checks or re-encoding.
-- Film, poster and versioned HTML (one film/three poster references) are all
+- Film, poster and versioned HTML (one reference per film/three poster references; t287 added the phone film) are all
   staged and checked before any destination changes. Original files are
   backed up under the attempt's `publish-*` directory; caught installation errors restore
   earlier replacements. If rollback itself fails, backups remain and the
-  error gives their location. Three renames are **not one atomic update**:
+  error gives their location. The renames (four since t287) are **not one atomic update**:
   SIGKILL/power loss can leave a mixed set and requires inspection/recovery.
   See `docs/t207-hero-validation.md` for the backup mapping and limits.
 - Run `python3 -m unittest discover -s tools -p 'test_*.py' -v` with FFmpeg
@@ -372,7 +375,7 @@ make an automated link check pass.
   the cacheable URL. Reduced motion never attaches a source, including at
   first load. If its change hides the focused button, focus goes to the title.
 - The visible fallback image is created from the video's existing poster URL;
-  keep t207's one film / three poster references in HTML unchanged. No media
+  keep t207/t287's one reference per film / three poster references in HTML unchanged. No media
   assets were regenerated. `tools/fixtures/hero.mp4` is a synthetic 160x90,
   2-second H.264 test pattern used only by the browser checks, not the site.
 - `npm test` includes `tools/check_hero_playback.mjs` at the three gallery
@@ -604,9 +607,9 @@ make an automated link check pass.
   hero poster (`img` /img/hero.jpg, inserted by hero-playback.js). Limits in
   `tools/load-budget.json`: 14 requests, 4,900,000 bytes, 560,000 bytes
   without the film, LCP 6,500 ms, LCP element the hero poster.
-- **The background film (img/hero.mp4, 3.8 MB) is downloaded in full on a
-  phone before any interaction** whenever motion is allowed: it is 89 % of
-  the bytes. The budget records this (`videoCompleteBeforeInteraction:
+- **Superseded by t287 below.** At t283 the background film (img/hero.mp4,
+  3.8 MB) was downloaded in full on a phone before any interaction
+  whenever motion is allowed: it was 89 % of the bytes. The budget records this (`videoCompleteBeforeInteraction:
   true`) rather than hiding it; reduced motion already fetches no MP4. Not
   changing it was deliberate (it changes what the visitor sees); options
   for a design pass: a smaller mobile encode, no autoplay under Save-Data
@@ -623,3 +626,38 @@ make an automated link check pass.
   `text-wrap: pretty`. Visible copy uses curly apostrophes (&rsquo;).
 - test_check_site.py finds index.html line numbers from the markup instead
   of hard-coding them, so adding CSS or copy above the gallery is safe.
+
+## Phone film and delayed start (t287)
+
+- `#hero-video` has two sources, both in `data-src`: first
+  `img/hero-540.mp4` with `media="(max-width: 900px)"`, then `img/hero.mp4`
+  without media. `hero-playback.js` takes the first source whose media
+  matches (the last is the fallback), removes the others from its clone and
+  gives only that one a src; an unsourced `<source>` would fire `error`.
+  The choice is made per play attempt (rotation after start does not swap
+  the film). `check_site.py` enforces the order, the media string
+  (`MOBILE_MEDIA`, keep it equal to index.html) and both content hashes.
+- The phone encode is 960 × 540, libx264 slow / CRF 30, 1.14 MB (hero.mp4
+  is 3.84 MB). 540 rather than 360: on a 390 × 844 phone the cover-cropped
+  film is already upscaled about 1.6×, and 360p looked smeared in the kelp.
+  **This first copy was encoded from the published 720p hero.mp4**, not
+  from the 2560 × 1440 master (which lives only in homarchy's ignored
+  `.local/hero/`); the next `render_hero.py` run, which now encodes and
+  verifies it from the master (kind `mobile`, four files published under
+  the lock), replaces it with a first-generation encode.
+- Autoplay waits until the poster has loaded (or failed) and the page is
+  idle (`requestIdleCallback`, 1 s timeout; 200 ms timer without it), so
+  the film no longer competes with the LCP poster. With Save-Data or an
+  `effectiveType` of `slow-2g`/`2g` the poster stays and the existing
+  button reads **Play background video**; no status line is shown. An
+  explicit Play overrides both holds. No new visible control was added.
+- Measured with the t283 profile (390 × 844, DPR 2, Slow 4G, 4× CPU):
+  4,325,390 → 1,633,323 bytes, LCP 4.36 → 2.85 s on the poster; the phone
+  film still completes before interaction on Slow 4G (it is a 4g-class
+  connection). Desktop (1440) is unchanged and still gets hero.mp4.
+  Limits in `tools/load-budget.json` lowered to 1,900,000 bytes, 13
+  requests and LCP 4,000 ms.
+- `check_hero_playback.mjs` asserts the film path per viewport (phone and
+  844 px landscape get hero-540) and that Save-Data and 2G fetch nothing
+  until Play. Before/after screenshots at 390 and 1440 px (film paused at
+  3.0 s) were shown in circus and reviewed per Minnet m45.

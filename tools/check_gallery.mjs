@@ -267,7 +267,7 @@ try {
     page.on('request', request => requests.push(request.url()));
     await page.goto(origin);
     assert(await page.locator('#gallery').isHidden());
-    if (!javascript) assert.equal(requests.some(url => url.includes('hero.mp4')), false);
+    if (!javascript) assert.equal(requests.some(url => /hero(-540)?\.mp4/.test(url)), false);
     const target = await page.locator('.shots a').first().getAttribute('href');
     await page.locator('.shots a').first().click();
     await page.waitForURL(`${origin}/${target}`);

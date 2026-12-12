@@ -75,10 +75,13 @@ class HeroTests(unittest.TestCase):
         shutil.copy2(ROOT / "tools" / "hero-shot.json", self.site / "tools" / "hero-shot.json")
         self.work = self.site / ".local" / "hero"
         self.work.mkdir(parents=True)
-        self.paths = [self.site / "img" / "hero.mp4", self.site / "img" / "hero.jpg", self.site / "index.html"]
+        self.paths = [self.site / "img" / "hero.mp4", self.site / "img" / "hero.jpg", self.site / "index.html",
+                      self.site / "img" / "hero-540.mp4"]
         self.paths[0].write_bytes(b"old video")
         self.paths[1].write_bytes(b"old poster")
-        self.paths[2].write_bytes(b'<source data-src="img/hero.mp4?v=aaaa"><img src="img/hero.jpg?v=bbbb">'
+        self.paths[3].write_bytes(b"old phone video")
+        self.paths[2].write_bytes(b'<source data-src="img/hero-540.mp4?v=cccc" media="(max-width: 900px)">'
+                                 b'<source data-src="img/hero.mp4?v=aaaa"><img src="img/hero.jpg?v=bbbb">'
                                  b'<img src="img/hero.jpg?v=bbbb"><meta content="https://example.test/img/hero.jpg?v=bbbb">')
         self.before = [path.read_bytes() for path in self.paths]
         self.recipe = hero.recipe_for(self.site)
@@ -124,8 +127,9 @@ class HeroTests(unittest.TestCase):
         result = hero.run([sys.executable, script, "/unused-renderer", "--encode-only"], capture_output=True, text=True)
         self.assertIn(COMMIT, result.stdout)
         html = self.paths[2].read_text()
-        for path, count in zip(self.paths[:2], (1, 3)):
-            self.assertEqual(html.count(f"img/{path.name}?v={hero.digest(path)[:12]}"), count)
+        for path, count in zip(self.paths, (1, 3, 0, 1)):
+            if count:
+                self.assertEqual(html.count(f"img/{path.name}?v={hero.digest(path)[:12]}"), count)
         self.assertEqual(json.loads((self.work / "provenance.json").read_text()), self.record)
         self.assertFalse(list(self.work.glob("publish-*")))
         self.assertFalse(list(self.work.glob("encode-*")))
@@ -135,6 +139,8 @@ class HeroTests(unittest.TestCase):
         self.assertEqual(len(info), 1)
         self.assertEqual((info[0]["width"], info[0]["height"], info[0]["profile"], info[0]["pix_fmt"], info[0]["nb_frames"]),
                          (1280, 720, "High", "yuv420p", "270"))
+        hero.verify_media(self.paths[3], "mobile")
+        self.assertLess(self.paths[3].stat().st_size, self.paths[0].stat().st_size)
 
     def test_missing_and_legacy_provenance_rejects_before_encoding(self):
         for record in (None, {}, {"version": 1}, {"shot": self.recipe["shot"], "renderer_commit": COMMIT}):
@@ -256,7 +262,7 @@ class HeroTests(unittest.TestCase):
                 self.unchanged()
 
     def test_failed_encode_and_delivery_verification_leave_site_intact(self):
-        for failure in ("encode", "video", "poster"):
+        for failure in ("encode", "video", "poster", "mobile"):
             with self.subTest(failure=failure):
                 def verify(path, kind):
                     if kind == failure:
@@ -285,7 +291,7 @@ class HeroTests(unittest.TestCase):
     def test_all_backup_and_staging_copy_failures_leave_site_intact(self):
         products = self.products()
         original_copy = hero.shutil.copy2
-        for failed_call in range(1, 7):
+        for failed_call in range(1, 2 * len(products) + 1):
             calls = 0
             def fail_copy(*args, **kwargs):
                 nonlocal calls
@@ -344,7 +350,8 @@ class HeroTests(unittest.TestCase):
         with self.assertRaisesRegex(hero.HeroError, "index.html changed"):
             hero.install_products(self.site, self.work, self.products(), self.before[2])
         self.assertEqual(self.paths[2].read_bytes(), edited)
-        self.assertEqual([p.read_bytes() for p in self.paths[:2]], self.before[:2])
+        self.assertEqual([p.read_bytes() for i, p in enumerate(self.paths) if i != 2],
+                         [b for i, b in enumerate(self.before) if i != 2])
 
     def test_master_or_recipe_changed_during_encode_never_gets_installed(self):
         for changed in ("master", "recipe"):
@@ -372,10 +379,13 @@ class HeroTests(unittest.TestCase):
                  "nb_read_frames": "270", "nb_frames": "270", "duration": "9.0"}
         poster = {"codec_type": "video", "codec_name": "mjpeg", "width": 1600, "height": 900, "nb_read_frames": "1"}
         for kind, key, value in (("video", "profile", "Baseline"), ("video", "pix_fmt", "yuv444p"),
-                                 ("video", "audio", True), ("poster", "width", 1280),
+                                 ("video", "audio", True), ("mobile", "width", 1280), ("mobile", "audio", True),
+                                 ("poster", "width", 1280),
                                  ("poster", "codec_name", "png"), ("poster", "nb_read_frames", "2")):
             with self.subTest(kind=kind, key=key):
-                stream = dict(video if kind == "video" else poster)
+                stream = dict(poster if kind == "poster" else video)
+                if kind == "mobile" and key != "width":
+                    stream.update(width=960, height=540)
                 stream[key] = value
                 data = {"streams": [stream], "format": {"duration": "9.0"}}
                 if key == "audio":
@@ -584,6 +594,8 @@ class HeroTests(unittest.TestCase):
         self.assertEqual(html.count(f"hero.jpg?v={hero.digest(self.paths[1])[:12]}"), 3)
         hero.verify_media(self.paths[0], "video")
         hero.verify_media(self.paths[1], "poster")
+        hero.verify_media(self.paths[3], "mobile")
+        self.assertEqual(html.count(f"hero-540.mp4?v={hero.digest(self.paths[3])[:12]}"), 1)
         # Each attempt has its own report; the selected evidence is not relabelled.
         manifests = self.manifests()
         self.assertEqual(len([m for m in manifests if m["mode"] == "encode-only"]), 2)

@@ -13,6 +13,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 import render_hero as hero
 
 BASE = 'https://h0bb3.github.io/noatun/'
+MOBILE_MEDIA = '(max-width: 900px)'  # t287: phone film; keep equal to index.html
 GALLERY_IDS = frozenset(('great-white', 'hammerheads', 'longship', 'orca', 'whale',
                          'shark', 'manta', 'reef', 'statue', 'tholos', 'submarine', 'night'))
 # Image formats the page may deliver: extension -> (ffprobe codec, magic-byte test).
@@ -166,7 +167,8 @@ def check_site(root):
         return matches[0] if len(matches) == 1 else {}
 
     video = one('hero video', lambda n: n['tag'] == 'video' and n['attrs'].get('id') == 'hero-video')
-    source = one('hero source', lambda n: n['tag'] == 'source' and any(p['attrs'].get('id') == 'hero-video' for p in n['parents']))
+    sources = [n['attrs'] for n in page.elements
+               if n['tag'] == 'source' and any(p['attrs'].get('id') == 'hero-video' for p in n['parents'])]
     preview = one('film preview image', lambda n: n['tag'] == 'img' and any('film-preview' in p['attrs'].get('class', '').split() for p in n['parents']))
     og = one('Open Graph image', lambda n: n['tag'] == 'meta' and n['attrs'].get('property') == 'og:image')
     for label, attrs, width, height in [('hero video', video, '1280', '720'), ('film preview', preview, '1600', '900')]:
@@ -178,21 +180,30 @@ def check_site(root):
             errors.append(f'Open Graph image {dimension}: expected {expected}')
     if video.get('poster') != preview.get('src') or og.get('content') != urljoin(BASE, video.get('poster', '')):
         errors.append('Hero poster, film preview and Open Graph must share the exact versioned poster URL')
-    if 'src' in source or 'src' in video or video.get('preload') != 'none' or not source.get('data-src'):
-        errors.append('Hero source must remain in data-src with preload=none')
-    if urljoin(BASE, source.get('data-src', '')).split('?')[0] != BASE + 'img/hero.mp4':
-        errors.append('Hero source must point to img/hero.mp4')
+    # t287: the phone film comes first with its media query; hero-playback.js takes the
+    # first source whose media matches, so the unconditional 720p film must be last.
+    if len(sources) != 2:
+        errors.append(f'Expected two hero sources (phone, then default), found {len(sources)}')
+    if ('src' in video or video.get('preload') != 'none'
+            or any('src' in source or not source.get('data-src') for source in sources)):
+        errors.append('Hero sources must remain in data-src with preload=none')
+    if len(sources) == 2:
+        expected = [('img/hero-540.mp4', MOBILE_MEDIA), ('img/hero.mp4', None)]
+        for source, (path, media) in zip(sources, expected):
+            if urljoin(BASE, source.get('data-src', '')).split('?')[0] != BASE + path or source.get('media') != media:
+                errors.append(f'Hero sources must be img/hero-540.mp4 (media="{MOBILE_MEDIA}"), then img/hero.mp4 without media')
+                break
     if urljoin(BASE, video.get('poster', '')).split('?')[0] != BASE + 'img/hero.jpg':
         errors.append('Hero poster must point to img/hero.jpg')
 
     # Reuse t207's HTML count/hash and decoded delivery-format contracts.
     try:
-        if hero.versioned_html(original, root / 'img/hero.mp4', root / 'img/hero.jpg') != original:
+        if hero.versioned_html(original, root / 'img/hero.mp4', root / 'img/hero.jpg', root / 'img/hero-540.mp4') != original:
             errors.append('Hero URLs must carry the current content hashes')
     except (hero.HeroError, OSError) as error:
         errors.append(str(error))
     if not errors:
-        for path, kind in [('img/hero.mp4', 'video'), ('img/hero.jpg', 'poster')]:
+        for path, kind in [('img/hero.mp4', 'video'), ('img/hero.jpg', 'poster'), ('img/hero-540.mp4', 'mobile')]:
             try:
                 hero.verify_media(root / path, kind)
             except (hero.HeroError, OSError) as error:

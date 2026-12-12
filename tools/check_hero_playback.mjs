@@ -8,9 +8,14 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     ['phone', { width: 390, height: 844 }, true],
     ['landscape', { width: 844, height: 390 }, true],
   ]) {
-    async function prepare(mode = 'success', options = {}) {
+    // t287: windows up to 900 px wide get the 960x540 phone encode.
+    const film = viewport.width <= 900 ? '/img/hero-540.mp4' : '/img/hero.mp4';
+    async function prepare(mode = 'success', options = {}, connection = null) {
       const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, ...options });
       await page.clock.install();
+      if (connection) await page.addInitScript(value => {
+        Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => value });
+      }, connection);
       await page.addInitScript(mode => {
         window.testHidden = false;
         Object.defineProperty(document, 'hidden', { get: () => window.testHidden });
@@ -29,7 +34,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         };
       }, mode);
       const requests = [];
-      await context.route(/\/img\/hero\.mp4(?:\?.*)?$/, async route => {
+      await context.route(/\/img\/hero(?:-540)?\.mp4(?:\?.*)?$/, async route => {
         requests.push(route);
         if (requests.length > 1 || ['success', 'denied'].includes(mode)) {
           await route.fulfill({ path: resolve(root, 'tools/fixtures/hero.mp4'), contentType: 'video/mp4' });
@@ -47,6 +52,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       async function requestCount(value) {
         await page.waitForTimeout(100);
         assert.equal(requests.length, value, 'Expected exactly one request per explicit load attempt');
+        for (const route of requests) assert.equal(new URL(route.request().url()).pathname, film, 'Expected the film for this viewport width');
       }
       async function poster() {
         await page.waitForFunction(() => { const p = document.querySelector('.hero > img'); return p.complete && p.naturalWidth === 1600; });
@@ -158,6 +164,18 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.state('playing'); await t.requestCount(2);
       await t.finish();
       passed(`${name}: ${cancel} cancels pending play; late resolution, media events and response are inert`);
+    }
+
+    for (const connection of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {
+      const t = await prepare('success', {}, connection);
+      await t.poster();
+      await t.page.clock.fastForward(60000); await t.requestCount(0);
+      assert.equal(await t.page.locator('.hero').getAttribute('data-playback'), 'poster');
+      assert.equal(await t.toggle.textContent(), 'Play background video');
+      assert(await t.page.locator('.hero-status').isHidden());
+      await t.activate(); await t.play(); await t.requestCount(1);
+      await t.finish();
+      passed(`${name}: ${connection.saveData ? 'Save-Data' : '2G'} keeps the poster until Play, then plays ${film}`);
     }
 
     {
