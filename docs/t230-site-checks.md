@@ -39,6 +39,40 @@ implicitly by npm ci or npm test. No GPU, headset, private renderer or browser
 credentials are required. Analytics and third-party players are controlled
 fixtures in the browser tests.
 
+## Mobile load and film delivery (t283, t311)
+
+`npm test` measures a fresh 390 × 844 viewport at DPR 2, Slow 4G and
+4× CPU slowdown without input. The window ends after two quiet seconds
+or 30 seconds total. The limits in `tools/load-budget.json` remain 13
+requests, 1,900,000 bytes total, 560,000 bytes excluding the film and
+4,000 ms for the hero poster as the largest contentful paint (LCP).
+
+A small transfer can also mean the film never arrived. The separate
+`expectedVideoBeforeInteraction` setting names the required local file.
+The checker derives its size, SHA-256 and versioned URL from the checkout.
+It requires one media request for `/img/hero-540.mp4?v=<sha12>`, HTTP 200
+and a completed response. The local server sends the entire file even when
+Chromium requests a range. GitHub Pages can serve ranges, so this rule
+applies only to the local load profile.
+
+Read `.local/gallery-qa/load-budget.json` alongside the independent
+`a11y.json` report. The `over` list covers costs and LCP. The `video`
+object records `expectedUrl`, `actualUrl`, HTTP `status`, expected `size`,
+`receivedBytes`, `complete` and the failure `reason`. A missing request or
+response leaves the corresponding URL or status null. The `rows` list
+shows each request and any network error. Transfer costs include headers,
+so only the received body counts towards file size. After timing, the
+checker reads Chromium's captured body and compares its full SHA-256
+without making another request.
+
+`tools/check_load_budget_failures.mjs` repeats the check with controlled
+browser fixtures. It covers no request, no response, an abort, a 404, the
+short playback fixture, a file one byte short, the desktop URL, a missing
+version and a same-size body with one changed byte. The wrong URLs return
+the phone bytes so the URL alone causes failure. Every case must keep a
+valid poster LCP and stay within all limits. Its report goes under
+`.local/gallery-qa/load-failures/<case>/`, leaving the normal result intact.
+
 ## Reference contract and failure fixtures
 
 check_site.py reads index.html with Python's HTML parser. It checks all local

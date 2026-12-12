@@ -588,7 +588,7 @@ make an automated link check pass.
 - Everything lively is off in the `original` preset; the copy describes
   the default experience and does not mention presets.
 
-## Accessibility and load budget (t283)
+## Accessibility and load budget (t283, t311)
 
 - `npm test` also runs `tools/check_accessibility.mjs` and
   `tools/check_load_budget.mjs` (called from check_gallery.mjs). Both always
@@ -625,6 +625,24 @@ make an automated link check pass.
 - The local test server ignores Range requests, so the film arrives as one
   200 response; GitHub Pages serves ranges. The totals are comparable from
   run to run, not a copy of a real phone's waterfall.
+- Since t311 the normal 390 × 844 Slow 4G run **requires** the complete
+  phone film before input. The old `videoCompleteBeforeInteraction: true`
+  allowed a full download but also passed with zero MP4 requests. The
+  `expectedVideoBeforeInteraction` path in `tools/load-budget.json` is
+  independent of the maximum costs. Derive `?v=` from the first 12 hex
+  digits of the local film's SHA-256, as in `render_hero.versioned_html`.
+  Neither the observed URL nor the short t228 playback fixture determines
+  the expected file. Reduced motion, Save-Data and 2G keep their own tests.
+- CDP's `loadingFinished.encodedDataLength` includes HTTP headers for our
+  server. Keep that transfer cost separate from `dataReceived.dataLength`
+  summed for the body (at t311, 1,192,450 vs 1,192,297 bytes). Require one
+  finished HTTP 200 media request, exact URL and body size, then compare
+  the captured response's SHA-256 after timing without a second fetch.
+- The load and axe reports run before playback assertions so a missing
+  film cannot hide either report. Negative browser cases write their own
+  `load-failures/<case>/load-budget.json` under `.local/gallery-qa/`.
+  Each must fail on delivery while the poster LCP and all costs pass.
+  See `docs/t230-site-checks.md`.
 - Negative control (t283): a throwaway branch with the alt removed from one
   gallery image and longship.webp replaced by a 766 kB noise image made
   Site checks red on both checks (image-alt critical; bytes over budget).

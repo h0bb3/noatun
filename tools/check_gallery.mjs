@@ -14,6 +14,7 @@ import { checkFilmPlayer } from './check_film_player.mjs';
 import { checkNavigation } from './check_navigation.mjs';
 import { checkAccessibility } from './check_accessibility.mjs';
 import { checkLoadBudget } from './check_load_budget.mjs';
+import { checkLoadBudgetFailures } from './check_load_budget_failures.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = resolve(root, '.local/gallery-qa');
@@ -100,6 +101,16 @@ try {
   });
   origin = `http://127.0.0.1:${server.address().port}`;
   console.log(`Gallery test server: ${origin}`);
+
+  // Run both reports before any playback assertions can fail on a missing film.
+  // Sequential (the budget is timed), with independent results even on failure.
+  const failed = [];
+  for (const check of [
+    () => checkLoadBudget({ setup, origin, root, output, passed }),
+    () => checkAccessibility({ setup, origin, root, output, passed, loaded }),
+  ]) await check().catch(error => { console.error(error); failed.push(error); });
+  if (failed.length) throw failed.length === 1 ? failed[0] : new AggregateError(failed, failed.map(error => error.message).join('; '));
+  await checkLoadBudgetFailures({ setup, origin, root, output, passed });
 
   for (const [name, viewport, touch] of [
     ['desktop', { width: 1440, height: 1000 }, false],
@@ -313,14 +324,6 @@ try {
       Object.keys(measurements[1].bodies).filter(p => p !== '/gallery-history.js'));
     passed(`network DPR ${dpr}, motion ${motion}: ${baseline ? 'same pre-gallery resources' : 'current resource costs recorded'}`);
   }
-  // Sequential (the budget is timed), but both always run and write their JSON,
-  // so one red result never hides the other.
-  const failed = [];
-  for (const check of [
-    () => checkLoadBudget({ setup, origin, root, output, passed }),
-    () => checkAccessibility({ setup, origin, root, output, passed, loaded }),
-  ]) await check().catch(error => { console.error(error); failed.push(error); });
-  if (failed.length) throw failed.length === 1 ? failed[0] : new AggregateError(failed, failed.map(error => error.message).join('; '));
   await checkNavigation({ setup, origin, output, passed, loaded, closed });
   await checkFilmPlayer({ setup, origin, output, passed });
   await checkHeroPlayback({ setup, origin, root, output, passed });
