@@ -216,6 +216,23 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       passed(`${name}: short rebuffers stay quiet on the film frame; 3 s shows loading, 15 s still fails`);
     }
 
+    for (const cancel of ['pause', 'visibility', 'motion']) {
+      // A pending 3-second loading line must never appear after the film was stopped.
+      const t = await prepare('success', {}, { saveData: true, effectiveType: '4g' });
+      await t.poster(); await t.activate(); await t.play();
+      await t.page.locator('#hero-video').evaluate(v => v.dispatchEvent(new Event('waiting')));
+      await t.page.clock.fastForward(1000);
+      if (cancel === 'pause') await t.activate();
+      if (cancel === 'visibility') await t.hidden(true);
+      if (cancel === 'motion') await t.page.emulateMedia({ reducedMotion: 'reduce' });
+      await t.page.clock.fastForward(20000);
+      assert.equal(await t.page.locator('.hero').getAttribute('data-playback'), cancel === 'pause' ? 'paused' : 'poster');
+      assert(await t.page.locator('.hero-status').isHidden());
+      await t.requestCount(1);
+      await t.finish();
+      passed(`${name}: ${cancel} during a short rebuffer leaves no late loading line or error`);
+    }
+
     for (const connection of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {
       const t = await prepare('success', {}, connection);
       await t.poster();
