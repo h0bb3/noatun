@@ -253,17 +253,31 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       const wanted = film;
       film = '/img/hero-540.mp4';
       const t = await prepare('success', { slowPoster: true, clock: false }, { downlink: 10 });
-      await t.poster(); await t.state('playing'); await t.requestCount(1);
+      // Real time: the film may already be playing, so wait for that rather than the poster.
+      await t.state('playing'); await t.requestCount(1);
+      const mbps = await t.page.evaluate(() => {
+        const e = performance.getEntriesByName(document.querySelector('.hero > img').src).find(e => e.transferSize > 0);
+        return e ? e.encodedBodySize * 8 / Math.max(e.responseEnd - e.responseStart, 0.001) / 1000 : null;
+      });
+      assert(Number.isFinite(mbps), 'The poster must give a bandwidth estimate');
       await t.finish();
       film = wanted;
-      passed(`${name}: a poster measured under 5 Mbit/s plays /img/hero-540.mp4`);
+      assert(mbps < 5, `Throttled poster measured ${mbps} Mbit/s`);
+      passed(`${name}: a poster measured at ${mbps.toFixed(1)} Mbit/s plays /img/hero-540.mp4`);
     }
 
     {
       const t = await prepare('success', { clock: false }, { downlink: 1.5 });
-      await t.poster(); await t.state('playing'); await t.requestCount(1);
+      // Real time: the film may already be playing, so wait for that rather than the poster.
+      await t.state('playing'); await t.requestCount(1);
+      const mbps = await t.page.evaluate(() => {
+        const e = performance.getEntriesByName(document.querySelector('.hero > img').src).find(e => e.transferSize > 0);
+        return e ? e.encodedBodySize * 8 / Math.max(e.responseEnd - e.responseStart, 0.001) / 1000 : null;
+      });
+      assert(Number.isFinite(mbps), 'The poster must give a bandwidth estimate');
       await t.finish();
-      passed(`${name}: a fast poster keeps ${film} even when downlink claims 1.5 Mbit/s`);
+      assert(mbps >= 5, `Unthrottled poster measured ${mbps} Mbit/s`);
+      passed(`${name}: a fast poster (${Math.round(mbps)} Mbit/s) keeps ${film} even when downlink claims 1.5 Mbit/s`);
     }
 
     for (const connection of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {
