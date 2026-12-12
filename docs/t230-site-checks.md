@@ -81,6 +81,10 @@ The site's srcset URLs contain no literal commas; encode a comma as %2C.
 The Pages origin/prefix is treated as local even in absolute canonical/OG URLs.
 Ordinary fragments need a DOM ID; image- fragments need a known gallery ID.
 Gallery IDs may change order but remain stable and unique.
+The [gallery image checks](t261-image-validation.md) match each ID to its
+delivery paths and compare the decoded thumbnail and viewer pixels. The
+`gallery_pairs` records in the site report identify mismatches by ID and
+HTML line, with the files, measured difference and reason for failure.
 
 The three poster references must share the same URL (absolute for OG), and
 hero/preview/OG dimensions must match their delivery contract. The existing

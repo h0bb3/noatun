@@ -546,7 +546,7 @@ make an automated link check pass.
   served, and the deadline absorbs the CDN cache. See
   `docs/t263-published-check.md`.
 
-## Gallery image validation (t261)
+## Gallery image validation (t261, t324)
 
 - `check_site.py` decodes every local `<img>` src, **every** srcset candidate
   and each gallery link's viewer target (`a[data-gallery-id]` href). It uses
@@ -568,6 +568,20 @@ make an automated link check pass.
   behind .webp, wrong proportion, wrong descriptor, wrong later candidate,
   undersized viewer image) re-encode copies with libwebp in temp dirs; they
   never touch `img/`. See `docs/t261-image-validation.md`.
+- Each stable gallery ID owns `img/<id>-640.webp` (640w) and
+  `img/<id>.webp` (1280w, src and viewer href). Match resolved paths by ID
+  and width descriptor. Both the cards and the candidates may change order.
+  Update this mapping deliberately if delivery paths change.
+- Only compare the two delivery WebPs. Several old JPEGs show different
+  scenes. The normal full decode also produces 96 × 54 RGB24 samples
+  using area scaling. The mean absolute channel error between 640w and
+  href must be at most 4.0 out of 255. In t324 the largest error after
+  recompression was 1.7005 and the closest of 132 wrong pairings of the
+  published files scored 10.943. Recheck the separation when replacing
+  stills. Visually similar shots or a consistent replacement of both
+  files can pass. Review the actual subject and captions separately.
+  The report's `gallery_pairs` holds both HTML locations, paths, score,
+  tolerance and errors. See the calibration in `docs/t261-image-validation.md`.
 
 ## Wildlife copy and Status (t284)
 

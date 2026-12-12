@@ -20,7 +20,7 @@ class SiteChecks(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        # Isolated public delivery files; fixtures only mutate index.html.
+        # Isolated public delivery files. All mutations stay in the temporary copy.
         for file in ROOT.iterdir():
             if file.is_file() and file.suffix in ('.html', '.js', '.ico'):
                 shutil.copyfile(file, self.root / file.name)
@@ -32,13 +32,15 @@ class SiteChecks(unittest.TestCase):
         self.assertIn(before, html)
         self.html.write_text(html.replace(before, after, 1))
 
-    def cli(self, error):
+    def cli(self, error=None):
         run = subprocess.run([sys.executable, ROOT / 'tools/check_site.py', '--root', self.root], capture_output=True, text=True)
-        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertEqual(run.returncode, 0 if error is None else 1, run.stdout + run.stderr)
         result = json.loads((self.root / '.local/site-checks.json').read_text())
-        self.assertFalse(result['ok'])
-        self.assertIn(error, run.stderr)
-        self.assertTrue(any(error in item for item in result['errors']), result)
+        self.assertEqual(result['ok'], error is None)
+        if error is not None:
+            self.assertIn(error, run.stderr)
+            self.assertTrue(any(error in item for item in result['errors']), result)
+        return result
 
     def test_missing_alternative_srcset_image(self):
         self.replace('img/great-white-640.webp 640w', 'img/missing-small.webp 640w')
@@ -107,12 +109,13 @@ class SiteChecks(unittest.TestCase):
                 self.cli(error)
 
     # t261: decoded gallery images, srcset widths and proportions.
-    def encode(self, source, target, size):
+    def encode(self, source, target, size, quality=None):
         """Write a real image with FFmpeg (libwebp or mjpeg by target suffix); never edits the checkout."""
         webp = Path(target).suffix == '.webp'
         staged = self.root / ('staged' + Path(target).suffix)
         subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-y', '-i', self.root / source, '-vf', f'scale={size}',
-                        '-frames:v', '1', '-c:v', 'libwebp' if webp else 'mjpeg', '-f', 'webp' if webp else 'image2',
+                        '-frames:v', '1', '-c:v', 'libwebp' if webp else 'mjpeg',
+                        *(['-quality', str(quality)] if quality is not None else []), '-f', 'webp' if webp else 'image2',
                         staged], check=True)
         staged.replace(self.root / target)
 
@@ -164,14 +167,101 @@ class SiteChecks(unittest.TestCase):
         self.assertTrue(result['ok'], result['errors'])
 
     def test_real_delivery_media_and_successful_cli(self):
-        run = subprocess.run([sys.executable, ROOT / 'tools/check_site.py', '--root', self.root], capture_output=True, text=True)
-        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        result = json.loads((self.root / '.local/site-checks.json').read_text())
-        self.assertTrue(result['ok'])
+        result = self.cli()
         # Every gallery thumbnail, both srcset candidates and the viewer target, all decoded.
         gallery = [e for e in result['images'] if e['html'] != self.line('<img src="img/hero.jpg')]
         self.assertEqual(len(gallery), 12 * 4)
         self.assertTrue(all(e['type'] == 'webp' and (e['width'], e['height']) in ((640, 360), (1280, 720)) for e in gallery))
+        pairs = result['gallery_pairs']
+        self.assertCountEqual([p['id'] for p in pairs], check_site.GALLERY_IDS)
+        for pair in pairs:
+            name = pair['id']
+            self.assertEqual(pair['html'], self.line(f'data-gallery-id="{name}"'))
+            self.assertEqual(pair['files'], {'href': f'img/{name}.webp', 'src': f'img/{name}.webp',
+                                             '640w': f'img/{name}-640.webp', '1280w': f'img/{name}.webp'})
+            self.assertFalse(pair['errors'])
+            self.assertLessEqual(pair['rgb_mae'], check_site.MAX_RGB_MAE)
+
+    def test_gallery_references_bound_to_id(self):
+        html = self.html.read_text()
+        for key, before in [('href', 'href="img/shark.webp"'), ('src', 'src="img/shark.webp"'),
+                            ('640w', 'img/shark-640.webp 640w'), ('1280w', 'img/shark.webp 1280w')]:
+            with self.subTest(key=key):
+                self.html.write_text(html)
+                self.replace(before, before.replace('shark', 'manta'))
+                line = self.line('data-gallery-id="shark"')
+                result = self.cli(f'{line} gallery shark: {key} expected img/shark')
+                self.assertFalse(any(e['errors'] for e in result['images']))
+                failed = [p for p in result['gallery_pairs'] if p['errors']]
+                self.assertEqual([p['id'] for p in failed], ['shark'])
+                self.assertIn('img/manta', failed[0]['files'][key])
+                self.assertIsNotNone(failed[0]['rgb_mae'])
+
+    def test_consistent_files_under_wrong_gallery_ids(self):
+        # Both pairs still match visually and the set of IDs is unchanged.
+        self.replace('data-gallery-id="shark"', 'data-gallery-id="swap"')
+        self.replace('data-gallery-id="manta"', 'data-gallery-id="shark"')
+        self.replace('data-gallery-id="swap"', 'data-gallery-id="manta"')
+        result = self.cli('gallery shark: href expected img/shark.webp, got img/manta.webp')
+        failed = [p for p in result['gallery_pairs'] if p['errors']]
+        self.assertCountEqual([p['id'] for p in failed], ['shark', 'manta'])
+        self.assertTrue(all(p['rgb_mae'] <= p['max_rgb_mae'] for p in failed))
+
+    def test_swapped_thumbnail_bytes(self):
+        shark, manta = (self.root / f'img/{name}-640.webp' for name in ('shark', 'manta'))
+        a, b = shark.read_bytes(), manta.read_bytes()
+        shark.write_bytes(b)
+        manta.write_bytes(a)
+        result = self.cli('gallery shark: img/shark-640.webp vs img/shark.webp: RGB MAE')
+        self.assertFalse(any(e['errors'] for e in result['images']))
+        failed = [p for p in result['gallery_pairs'] if p['errors']]
+        self.assertCountEqual([p['id'] for p in failed], ['shark', 'manta'])
+        for pair in failed:
+            self.assertEqual(pair['html'], self.line(f'data-gallery-id="{pair["id"]}"'))
+            self.assertGreater(pair['rgb_mae'], pair['max_rgb_mae'])
+            self.assertEqual(len(pair['errors']), 1)
+            self.assertIn('exceeds', pair['errors'][0])
+
+    def test_gallery_requires_both_widths_and_local_delivery_files(self):
+        self.replace('img/shark-640.webp 640w, ', '')
+        self.replace('src="img/manta.webp"', 'src="https://offline.invalid/img/manta.webp"')
+        result = self.cli('gallery shark: expected 640w and 1280w')
+        self.assertIn('https://offline.invalid/img/manta.webp', result['external_urls_not_requested'])
+        pairs = {p['id']: p for p in result['gallery_pairs']}
+        self.assertIsNone(pairs['shark']['rgb_mae'])
+        self.assertIn('src expected img/manta.webp', pairs['manta']['errors'][0])
+
+    def test_reordered_gallery_and_resolved_urls(self):
+        lines = self.html.read_text().splitlines(keepends=True)
+        a, b = (next(i for i, line in enumerate(lines) if f'data-gallery-id="{name}"' in line)
+                for name in ('shark', 'manta'))
+        lines[a], lines[b] = lines[b], lines[a]
+        self.html.write_text(''.join(lines))
+        self.replace('href="img/shark.webp"', f'href="{check_site.BASE}img/shark.webp?v=1"')
+        self.replace('src="img/shark.webp"', 'src="./img/%73hark.webp"')
+        self.replace('img/shark-640.webp 640w, img/shark.webp 1280w',
+                     '/noatun/img/shark.webp 1280w, img/shark-640.webp?v=2 640w')
+        self.cli()
+
+    def test_recompressed_thumbnails(self):
+        for quality in (35, 60, 90):
+            with self.subTest(quality=quality):
+                for name in check_site.GALLERY_IDS:
+                    self.encode(f'img/{name}.webp', f'img/{name}-640.webp', '640:360', quality)
+                result = self.cli()
+                self.assertEqual(len(result['gallery_pairs']), 12)
+                self.assertTrue(all(p['rgb_mae'] <= p['max_rgb_mae'] for p in result['gallery_pairs']))
+
+    def test_all_cross_pairs_exceed_tolerance(self):
+        def sample(name):
+            return check_site.probe_image(self.root / f'img/{name}.webp')['sample']
+        large = {name: sample(name) for name in check_site.GALLERY_IDS}
+        for name in large:
+            small = sample(f'{name}-640')
+            for other, pixels in large.items():
+                if name != other:
+                    with self.subTest(small=name, large=other):
+                        self.assertGreater(check_site.rgb_mae(small, pixels), check_site.MAX_RGB_MAE)
 
 
 def run_errors(root):
