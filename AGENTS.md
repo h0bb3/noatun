@@ -17,14 +17,15 @@ Pages bygger automatiskt från roten av `main` (legacy Pages build) när
 main pushas. Ingen separat bygg- eller uppladdningsåtgärd behövs. Agenten
 kontrollerar att Pages-bygget för den nya committen lyckas och att
 livesidan levererar de avsedda filerna innan arbetet rapporteras klart.
-Sista steget är det läsande kvittot från t263, efter push av main:
+Sista steget efter push av main är det läsande kvittot från t263/t310.
 
 ```sh
 python3 tools/check_published.py --commit origin/main
 ```
 
-Det väntar (högst 15 minuter som standard) tills livesidan levererar exakt
-den committens filer och skriver kvittot under `.local/published/`.
+Det väntar på att alla filer ska stämma med den committen i ett och samma
+kontrollvarv och skriver kvittot under `.local/published/`. Tidsgränsen är
+15 minuter som standard.
 
 Användarens ja krävs fortfarande för att skicka till andra människor i
 användarens namn (mejl, YouTube, sociala medier), köp och pengar, radering
@@ -508,7 +509,7 @@ make an automated link check pass.
 - Before/after screenshots (390 px and desktop) were shown to the owner in
   circus; `.local/gallery-qa/` regenerates current ones with `npm test`.
 
-## Published-file receipt (t263)
+## Published-file receipt (t263, t310)
 
 - `tools/check_published.py --commit <rev>` is the documented last
   publication step, run by hand after pushing main. It is opt-in and
@@ -527,14 +528,20 @@ make an automated link check pass.
   byte. Statuses: match, mismatch (old/other bytes), wrong-type (MIME not in
   the extension's allowed list, e.g. an HTML 200 page instead of an image),
   http-error (404 etc.), network-error. Redirects outside the base fail.
-- Polling: rounds every `--interval` (20 s) until all files match or
-  `--timeout` (900 s: Pages build plus GitHub's `max-age=600` CDN cache)
-  passes. Matched files are not re-fetched. Exit 0 = all match, 1 =
-  deadline with deviations, 2 = usage error (bad revision, referenced file
-  absent from the commit) before any request. JSON and Markdown receipts
-  (`.local/published/published-<sha12>-<time>.{json,md}`) hold the commit,
-  URL, start/finish time, rounds, per-file expectation/observation and
-  deviations. The tool only sends GET requests; it never deploys or writes.
+- Exit 0 requires a single full round of matching GETs. After a failure,
+  poll just the outstanding files every `--interval` (20 s). When they
+  match, immediately read the entire manifest again, including index.html.
+  Earlier matches can go stale while a film catches up. Even a complete
+  round samples one client sequentially. Content can change between GETs
+  or differ across CDN caches.
+- All rounds share `--timeout` (900 s for Pages and the CDN cache).
+  Exit 1 means no full round passed in time. Exit 2 covers usage errors
+  before any request. In `.local/published/published-<sha12>-<time>.{json,md}`,
+  `rounds` includes partial polls. `result_round` identifies the last
+  attempt at the whole manifest, the sole source of observations and
+  deviations even if polling continued. A deadline cutting that attempt
+  short sets `result_round_complete` to false and marks late or skipped
+  GETs as `timeout`.
 - No cache-busting query is added: the receipt reflects what visitors are
   served, and the deadline absorbs the CDN cache. See
   `docs/t263-published-check.md`.

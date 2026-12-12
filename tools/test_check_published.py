@@ -3,12 +3,14 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
+
+import check_published
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / 'tools/check_published.py'
@@ -29,6 +31,10 @@ TYPES = {'.html': 'text/html; charset=utf-8', '.ico': 'image/vnd.microsoft.icon'
          '.js': 'application/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.mp4': 'video/mp4',
          '.webp': 'image/webp'}
 NOT_FOUND = b'<!doctype html><title>404</title>'
+OLD_INDEX = INDEX.replace(b'app.js', b'old.js')
+FILM = '/noatun/img/hero.mp4?v=2'
+FULL_ROUND = ['/noatun/', '/noatun/app.js', '/noatun/favicon.ico', '/noatun/img/a-640.webp',
+              '/noatun/img/a.webp', '/noatun/img/hero.jpg?v=1', FILM, '/noatun/site.css']
 
 
 class Site:
@@ -39,6 +45,7 @@ class Site:
         self.types = {}
         self.missing = set()
         self.stale_until = {}  # path -> (stale body, number of stale responses)
+        self.after_get = None  # Change the site after choosing a response, before the next GET.
         self.requests = []
         self.lock = threading.Lock()
         site = self
@@ -61,6 +68,8 @@ class Site:
                             old, left = site.stale_until[rel]
                             site.stale_until[rel] = (old, left - 1)
                             body = old
+                    if site.after_get:
+                        site.after_get(rel)
                 self.send_response(code)
                 self.send_header('Content-Type', ctype)
                 self.send_header('Content-Length', str(len(body)))
@@ -101,6 +110,9 @@ class PublishedChecks(unittest.TestCase):
     def deviation(self, receipt, path):
         return next(d for d in receipt['deviations'] if d['path'] == path)
 
+    def markdown(self):
+        return next((self.tmp / 'receipts').glob('*.md')).read_text()
+
     def test_healthy_set_passes_with_receipt(self):
         run, receipt = self.run_tool()
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
@@ -117,10 +129,16 @@ class PublishedChecks(unittest.TestCase):
         # Only the page's own files were requested: no external link, no unused original.
         self.assertFalse(any('unused-original' in r for r in self.site.requests))
         self.assertTrue(all(r.startswith('/noatun/') for r in self.site.requests))
-        self.assertIn('# Published site check: PASS', next((self.tmp / 'receipts').glob('*.md')).read_text())
+        self.assertEqual(self.site.requests, FULL_ROUND)
+        self.assertEqual(receipt['rounds'], 1)
+        self.assertEqual(receipt['result_round'], 1)
+        self.assertTrue(receipt['result_round_complete'])
+        self.assertIn('# Published site check: PASS', self.markdown())
+        self.assertIn('Result from round 1 (complete)', self.markdown())
+        self.assertIn(receipt['scope'], self.markdown())
 
     def test_stale_index_times_out_nonzero(self):
-        self.site.files['index.html'] = INDEX.replace(b'app.js', b'old.js')
+        self.site.files['index.html'] = OLD_INDEX
         run, receipt = self.run_tool()
         self.assertEqual(run.returncode, 1, run.stdout)
         self.assertFalse(receipt['ok'])
@@ -158,14 +176,83 @@ class PublishedChecks(unittest.TestCase):
         self.assertIn('expected video/mp4', item['detail'])
 
     def test_first_stale_then_correct_passes(self):
-        self.site.stale_until['index.html'] = (INDEX.replace(b'app.js', b'old.js'), 2)
+        self.site.stale_until['index.html'] = (OLD_INDEX, 2)
         self.site.stale_until['img/hero.mp4'] = (b'old film', 1)
         run, receipt = self.run_tool(timeout='20')
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        self.assertEqual(receipt['rounds'], 3)
+        self.assertEqual(receipt['rounds'], 4)
+        self.assertEqual(receipt['result_round'], 4)
         self.assertIn('waiting on', run.stdout)
-        # Matched files are not fetched again in later rounds.
-        self.assertEqual(sum(r.startswith('/noatun/app.js') for r in self.site.requests), 1)
+        self.assertEqual(self.site.requests, FULL_ROUND + ['/noatun/', FILM, '/noatun/'] + FULL_ROUND)
+
+    def switch_versions(self, stabilize=False):
+        # Never serve the right index and film together until explicitly stabilized.
+        film = 'img/hero.mp4'
+        self.site.files[film] = b'old film'
+
+        def switch(path):
+            if path == film and self.site.files[film] != FILES[film]:
+                self.site.files.update({film: FILES[film], 'index.html': OLD_INDEX})
+            elif stabilize and path == 'index.html':
+                self.site.files[path] = INDEX
+
+        self.site.after_get = switch
+
+    def test_mixed_versions_never_pass(self):
+        self.switch_versions()
+        run, receipt = self.run_tool()
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertFalse(receipt['ok'])
+        self.assertEqual(receipt['result_round'], 3)
+        self.assertTrue(receipt['result_round_complete'])
+        self.assertGreater(receipt['rounds'], 3)
+        self.assertEqual(self.site.requests, FULL_ROUND + [FILM] + FULL_ROUND + ['/noatun/'] * (receipt['rounds'] - 3))
+        self.assertEqual([(d['path'], d['status']) for d in receipt['deviations']], [('index.html', 'mismatch')])
+        self.assertIn('SHA-256 differs', receipt['deviations'][0]['detail'])
+        md = self.markdown()
+        self.assertIn('# Published site check: FAIL', md)
+        self.assertIn('Result from round 3 (complete)', md)
+        self.assertIn(f'- `index.html` ({self.site.base}): mismatch SHA-256 differs', md)
+        self.assertIn('| `img/hero.mp4` | match | 200 | video/mp4 |', md)
+
+    def test_mixed_versions_must_stabilize_for_a_full_round(self):
+        self.switch_versions(stabilize=True)
+        run, receipt = self.run_tool(timeout='20')
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertEqual(self.site.requests, FULL_ROUND + [FILM] + FULL_ROUND + ['/noatun/'] + FULL_ROUND)
+        self.assertEqual(receipt['rounds'], 5)
+        self.assertEqual(receipt['result_round'], 5)
+        self.assertTrue(receipt['result_round_complete'])
+        self.assertEqual(receipt['deviations'], [])
+        self.assertIn('Result from round 5 (complete)', self.markdown())
+        self.assertNotIn('## Deviations', self.markdown())
+
+    def test_deadline_interrupts_recheck_without_reusing_old_matches(self):
+        self.site.stale_until['img/hero.mp4'] = (b'old film', 1)
+        # A real GET returns the right index, but too late for the new full round.
+        with mock.patch.object(check_published, 'time') as clock, mock.patch('sys.stdout'), mock.patch('sys.stderr'):
+            clock.monotonic.return_value = 0
+
+            def advance(path):
+                if path == 'index.html' and self.site.requests.count('/noatun/') == 2:
+                    clock.monotonic.return_value = 10
+
+            self.site.after_get = advance
+            code = check_published.main(['--commit', 'fixture-commit', '--source', str(self.source),
+                                         '--base-url', self.site.base, '--report-dir', str(self.tmp / 'receipts'),
+                                         '--timeout', '10', '--interval', '1'])
+        self.assertEqual(code, 1)
+        clock.sleep.assert_called_once_with(1)
+        self.assertEqual(self.site.requests, FULL_ROUND + [FILM, '/noatun/'])
+        receipt = json.loads(next((self.tmp / 'receipts').glob('*.json')).read_text())
+        self.assertEqual(receipt['rounds'], 3)
+        self.assertEqual(receipt['result_round'], 3)
+        self.assertFalse(receipt['result_round_complete'])
+        self.assertEqual([d['status'] for d in receipt['deviations']], ['timeout'] * len(FULL_ROUND))
+        self.assertIn('during GET', self.deviation(receipt, 'index.html')['detail'])
+        self.assertIn('before GET', self.deviation(receipt, 'app.js')['detail'])
+        self.assertIn('Result from round 3 (incomplete)', self.markdown())
+        self.assertIn('timeout', self.markdown())
 
     def test_unreachable_site_is_bounded(self):
         port = self.site.server.server_port
@@ -187,7 +274,6 @@ class PublishedChecks(unittest.TestCase):
 
     def test_git_commit_manifest_matches_checkout(self):
         # Reads expected files from git, so the real page's manifest resolves.
-        import check_published  # unittest discovery puts tools/ on sys.path.
         sha, read = check_published.source_reader(ROOT, 'HEAD', None)
         manifest = check_published.build_manifest(read, check_published.DEFAULT_BASE)
         paths = {e['path'] for e in manifest}
