@@ -191,6 +191,8 @@
   else {
     poster.addEventListener('load', posterSettled, { once: true });
     poster.addEventListener('error', posterSettled, { once: true });
+    // A poster request that never settles must not hold the film for ever.
+    setTimeout(posterSettled, 10000);
   }
   sync();
 })();

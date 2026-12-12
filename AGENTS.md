@@ -648,8 +648,8 @@ make an automated link check pass.
   `.local/hero/`); the next `render_hero.py` run, which now encodes and
   verifies it from the master (kind `mobile`, four files published under
   the lock), replaces it with a first-generation encode.
-- Autoplay waits until the poster has loaded (or failed) and the page is
-  idle (`requestIdleCallback`, 1 s timeout; 200 ms timer without it), so
+- Autoplay waits until the poster has loaded (or failed, or 10 s passed)
+  and the page is idle (`requestIdleCallback`, 1 s timeout; 200 ms timer without it), so
   the film no longer competes with the LCP poster. With Save-Data or an
   `effectiveType` of `slow-2g`/`2g` the poster stays and the existing
   button reads **Play background video**; no status line is shown. An
