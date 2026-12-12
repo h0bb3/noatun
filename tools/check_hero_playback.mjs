@@ -225,6 +225,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       if (cancel === 'pause') await t.activate();
       if (cancel === 'visibility') await t.hidden(true);
       if (cancel === 'motion') await t.page.emulateMedia({ reducedMotion: 'reduce' });
+      // The media-query change event is asynchronous: wait for it before moving the clock.
+      await t.state(cancel === 'pause' ? 'paused' : 'poster');
       await t.page.clock.fastForward(20000);
       assert.equal(await t.page.locator('.hero').getAttribute('data-playback'), cancel === 'pause' ? 'paused' : 'poster');
       assert(await t.page.locator('.hero-status').isHidden());
