@@ -689,3 +689,39 @@ make an automated link check pass.
   and repeated short rebuffers at all three viewports. The probe in the
   task's report (Slow 4G, 20 s) went from 18 to 0 status-line showings at
   1440 px and from 1 to 0 at 390 px.
+
+## Slow connections pick the small film (t291)
+
+- hero.mp4 averages 3.4 Mbit/s and froze 20 times (8.8 s of 20 s) at
+  1440 px on the Slow 4G profile, whose `effectiveType` is still `4g`.
+  `hero-playback.js` now takes the first (smallest) source, hero-540.mp4,
+  at any window size when the hero poster (which loads before the film
+  since t287) arrived at under 5 Mbit/s, measured with Resource Timing:
+  `encodedBodySize * 8 / (responseEnd - responseStart)`, first entry with
+  `transferSize > 0`. A cached poster gives no estimate; then the media
+  queries decide. Result at 1440 px on Slow 4G: 1 wait, 0.0 s frozen;
+  unthrottled 1440 still gets hero.mp4 (poster in 2-6 ms locally).
+- **Do not use `navigator.connection.downlink` for this.** The design
+  review found that headed Chromium reports about 1.5 Mbit/s on any
+  network until it has measured one itself (even on ~58 Mbit/s, and
+  after downloading hero.mp4), headless reports about 10, and under CDP
+  emulation it shows the emulated value. The first version of t291 used it
+  and would have given nearly every desktop Chrome/Edge visitor 540p.
+- The kept `<source>` loses its `media` attribute in the clone: the
+  browser evaluates `media` itself and otherwise rejects the phone film
+  on a desktop (NETWORK_NO_SOURCE, shown as "could not load").
+- A rebuffer longer than 3 s now keeps the frozen film frame under the
+  loading line (`video.hidden` is false for `loading` once the attempt has
+  played, `attempt.shown`); the poster (frame 0) returns only before the
+  first frame, on pause and on failure, so resuming does not jump twice.
+- `check_hero_playback.mjs`: a CDP-throttled poster (Slow 4G) must give
+  hero-540 at all three viewports, and a fast poster must keep the
+  viewport's film even when a stubbed `downlink` claims 1.5 Mbit/s.
+  Both cases assert a real estimate (CI: about 1.2-1.3 Mbit/s throttled,
+  hundreds or thousands unthrottled) and run **without**
+  `page.clock.install()`: Playwright's fake clock also replaces
+  `performance.getEntries*` with functions returning `[]`, which silently
+  removes the estimate. Without the fake clock the film may start before
+  a poster-visible assertion, so those cases wait for `playing` instead.
+  Screenshots of the frozen frame under the loading line (390/1440 px)
+  were reviewed per m45.
