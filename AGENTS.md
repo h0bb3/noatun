@@ -944,9 +944,11 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
 - The footer is a quiet colophon after chapter 04, not a fifth section.
   It has a `.chapter` label **Credits** (no number), the `--quiet` tone
   `#8fa9ab` (7.4:1 on --deep), line height 1.5 and 14px gaps. It stays
-  16px (t344). On desktop the label spans both columns and the SMK
-  credit is `footer p:nth-child(4)`, in column 2, rows 2-3. Moving the
-  label or adding a paragraph changes that index.
+  16px (t344). From 1001px the footer follows the chapters' grid (t372,
+  below). At 760-1000px, where the chapters are one column, the label
+  spans both footer columns and the SMK credit is
+  `footer p:nth-child(4)`, in column 2, rows 2-3. Moving the label or
+  adding a paragraph changes that index.
 - `.site-nav` is fully opaque (`var(--deep)`) once it has submerged; it
   still starts transparent over the hero through the scroll-driven
   `submerge` animation. With the old `#04161ef5`, text that scrolled
@@ -961,4 +963,24 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   Fixtures reject a 96% nav and a page without the meta. Load
   `about:blank` before each fixture: `setContent` reuses the document,
   which keeps an earlier fixture's colour scheme.
+
+## Footer on the chapter grid (t372)
+
+- From 1001px the footer uses the sections' `minmax(0, 1fr) /
+  minmax(0, 1.75fr)` template and `min(6vw, 88px)` column gap. The
+  Credits label sits in column 1 (`align-self: start`, on the first
+  line) like a chapter title and all four credits are stacked in
+  column 2, so they start on the same text axis as About and Status
+  (x = 598 at 1440, 425 at 1024, 839 at 1920). Measured before: the
+  SMK credit began 149px right of the axis at 1440 and the left column
+  ran across it.
+- Rejected: keeping two credit columns on the chapter template. The
+  left column then has 36-character lines at 1001-1024px (45 is the
+  floor, t344). With everything in column 2 the longest line of each
+  credit is 50-65 characters in both Liberation and DejaVu Sans at
+  1001, 1024 and 1440. The footer is taller; that is the cost.
+- `footer p:nth-child(4)` now only applies at 760-1000px; the 1001px
+  rule overrides it with `grid-row: auto`. Credits keep their order,
+  wording, 16px, 62ch and tone. Phone (390) and tablet (820) are
+  unchanged pixel for pixel in layout.
 
