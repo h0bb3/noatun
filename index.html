@@ -289,6 +289,14 @@
     footer .chapter { grid-column: 1 / -1; }
     footer p:nth-child(4) { grid-column: 2; grid-row: 2 / span 2; }
   }
+  /* Where the chapters have two columns (t372) the colophon follows them:
+     the label sits in the left column like a chapter title and every
+     credit is stacked on the text axis, at the same 62ch measure. */
+  @media (min-width: 1001px) {
+    footer { grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); column-gap: min(6vw, 88px); }
+    footer .chapter { grid-column: 1; align-self: start; margin-bottom: 0; }
+    footer p:not(.chapter) { grid-column: 2; grid-row: auto; }
+  }
   @media (max-width: 1000px) {
     .feature, .story, .status { display: block; }
     .story h2, .status .lead { margin-bottom: 32px; }
