@@ -80,7 +80,7 @@ class HeroTests(unittest.TestCase):
         self.paths[0].write_bytes(b"old video")
         self.paths[1].write_bytes(b"old poster")
         self.paths[3].write_bytes(b"old phone video")
-        self.paths[2].write_bytes(b'<source data-src="img/hero-540.mp4?v=cccc" media="(max-width: 900px)">'
+        self.paths[2].write_bytes(b'<source data-src="img/hero-540.mp4?v=cccc" media="(max-width: 1000px) and (max-height: 1000px)">'
                                  b'<source data-src="img/hero.mp4?v=aaaa"><img src="img/hero.jpg?v=bbbb">'
                                  b'<img src="img/hero.jpg?v=bbbb"><meta content="https://example.test/img/hero.jpg?v=bbbb">')
         self.before = [path.read_bytes() for path in self.paths]

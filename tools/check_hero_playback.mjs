@@ -8,9 +8,10 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     ['phone', { width: 390, height: 844 }, true],
     ['landscape', { width: 844, height: 390 }, true],
   ]) {
-    // t287: windows up to 900 px wide get the 960x540 phone encode.
-    const film = viewport.width <= 900 ? '/img/hero-540.mp4' : '/img/hero.mp4';
-    async function prepare(mode = 'success', options = {}, connection = null) {
+    // t287: windows up to 1000 x 1000 px (phones, either way round) get the 960x540 encode.
+    const film = viewport.width <= 1000 && viewport.height <= 1000 ? '/img/hero-540.mp4' : '/img/hero.mp4';
+    let heldPosters = [];
+    async function prepare(mode = 'success', { holdPoster = false, ...options } = {}, connection = null) {
       const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, ...options });
       await page.clock.install();
       if (connection) await page.addInitScript(value => {
@@ -34,6 +35,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         };
       }, mode);
       const requests = [];
+      heldPosters = [];
+      if (holdPoster) await context.route(/\/img\/hero\.jpg(?:\?.*)?$/, route => { heldPosters.push(route); });
       await context.route(/\/img\/hero(?:-540)?\.mp4(?:\?.*)?$/, async route => {
         requests.push(route);
         if (requests.length > 1 || ['success', 'denied'].includes(mode)) {
@@ -164,6 +167,21 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.state('playing'); await t.requestCount(2);
       await t.finish();
       passed(`${name}: ${cancel} cancels pending play; late resolution, media events and response are inert`);
+    }
+
+    {
+      // While the poster loads, autoplay is pending: the button offers Pause, which stops the film before any request.
+      const t = await prepare('success', { holdPoster: true });
+      await t.page.waitForFunction(() => document.querySelector('.hero').dataset.playback === 'poster');
+      assert.equal(await t.toggle.textContent(), 'Pause background video');
+      await t.page.clock.fastForward(5000); await t.requestCount(0);
+      await t.activate(); await t.state('paused'); await t.requestCount(0);
+      assert.equal(await t.toggle.textContent(), 'Play background video');
+      for (const route of heldPosters) await route.fulfill({ path: resolve(root, 'img/hero.jpg'), contentType: 'image/jpeg' });
+      await t.poster(); await t.page.clock.fastForward(5000); await t.requestCount(0);
+      await t.activate(); await t.play(); await t.requestCount(1);
+      await t.finish();
+      passed(`${name}: Pause while the poster loads prevents the film request; Play then starts it`);
     }
 
     for (const connection of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {

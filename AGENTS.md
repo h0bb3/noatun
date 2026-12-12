@@ -48,8 +48,8 @@ Open Graph preview, at 1600 × 900. Keep those dimensions and attributes.
 The film is silent H.264 High, yuv420p, 1280 × 720, 30 fps, 270 frames / 9 s,
 with MP4 metadata at the front for progressive playback. There is no WebM
 alternative. Since t287 a second encode, `img/hero-540.mp4` (960 × 540,
-CRF 30, otherwise the same contract), is served to windows up to 900 px
-wide; see t287 below. The camera travels forward and cuts back on looping, as in
+CRF 30, otherwise the same contract), is served to windows up to
+1000 × 1000 px (phones either way round); see t287 below. The camera travels forward and cuts back on looping, as in
 the original; this is not a seamless circular camera path.
 
 The video source is deliberately stored in `data-src`, with `preload="none"`.
@@ -630,8 +630,11 @@ make an automated link check pass.
 ## Phone film and delayed start (t287)
 
 - `#hero-video` has two sources, both in `data-src`: first
-  `img/hero-540.mp4` with `media="(max-width: 900px)"`, then `img/hero.mp4`
-  without media. `hero-playback.js` takes the first source whose media
+  `img/hero-540.mp4` with `media="(max-width: 1000px) and (max-height:
+  1000px)"`, then `img/hero.mp4` without media. Both limits: phones in
+  portrait (430 × 932) and landscape (932 × 430) get 540p, while a
+  portrait iPad (820 × 1180, film upscaled ~2.2× in CSS px) and desktops
+  keep 720p (design review t287). `hero-playback.js` takes the first source whose media
   matches (the last is the fallback), removes the others from its clone and
   gives only that one a src; an unsourced `<source>` would fire `error`.
   The choice is made per play attempt (rotation after start does not swap
@@ -651,6 +654,10 @@ make an automated link check pass.
   `effectiveType` of `slow-2g`/`2g` the poster stays and the existing
   button reads **Play background video**; no status line is shown. An
   explicit Play overrides both holds. No new visible control was added.
+  While only the poster is awaited, autoplay is still pending, so the
+  button reads **Pause background video** (not Play, which the design
+  review flagged as misleading), and pressing it pauses before any MP4
+  request.
 - Measured with the t283 profile (390 × 844, DPR 2, Slow 4G, 4× CPU):
   4,325,390 → 1,633,323 bytes, LCP 4.36 → 2.85 s on the poster; the phone
   film still completes before interaction on Slow 4G (it is a 4g-class

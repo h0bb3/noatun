@@ -36,6 +36,8 @@
   // Hold autoplay until that initial jump, without fetching a movie en route.
   let awaitingAnchor = !!initialTarget && !hero.contains(initialTarget) &&
     hero.getBoundingClientRect().bottom > 0 && initialTarget.getBoundingClientRect().top >= innerHeight;
+  // Autoplay is pending only on the poster: the button already offers Pause, as during loading.
+  const awaitingPoster = () => state === 'poster' && !posterReady && !held && !awaitingAnchor && !userPaused && !motion.matches;
   const allowed = () => posterReady && !held && !awaitingAnchor && inView && !document.hidden && !motion.matches && !userPaused;
 
   function render() {
@@ -44,7 +46,7 @@
     toggle.hidden = motion.matches;
     toggle.textContent = state === 'error' ? 'Retry background video' :
       state === 'loading' ? 'Cancel background video' :
-      state === 'playing' ? 'Pause background video' : 'Play background video';
+      state === 'playing' || awaitingPoster() ? 'Pause background video' : 'Play background video';
     status.textContent = message;
     status.hidden = !message || motion.matches;
   }
@@ -151,11 +153,13 @@
     window.addEventListener('hashchange', anchorSettled);
   }
   toggle.addEventListener('click', () => {
+    // Pause before the film started keeps it from being fetched at all.
+    const pausing = state === 'loading' || state === 'playing' || awaitingPoster();
     // An explicit Play overrides the initial navigation, poster and data-saving holds.
     releaseAnchor();
     posterReady = true;
     held = false;
-    if (state === 'loading' || state === 'playing') {
+    if (pausing) {
       userPaused = true;
       stop();
       setState('paused');

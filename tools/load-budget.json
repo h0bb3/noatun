@@ -1,5 +1,5 @@
 {
-  "measured": "t287, 2026-12-12: 10 requests, 1,633,323 bytes (490,241 without the film; the film is the 960x540 hero-540.mp4, 1,143,082 bytes, started after the poster), LCP 2.85 s on the hero poster img, film complete before interaction. Before t287 (t283): 4,319,281 bytes, LCP 4.18 s",
+  "measured": "t287, 2026-12-12: 10 requests, 1,633,323 bytes (490,241 without the film; the film is the 960x540 hero-540.mp4, 1,143,082 bytes, started after the poster), LCP 2.85 s on the hero poster img (CI runner: 11 requests, 1,628 kB, LCP 2.72 s), film complete before interaction. Before t287 (t283): 4,319,281 bytes, LCP 4.18 s",
   "windowMs": 30000,
   "maxRequests": 13,
   "maxBytes": 1900000,

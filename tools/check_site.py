@@ -13,7 +13,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 import render_hero as hero
 
 BASE = 'https://h0bb3.github.io/noatun/'
-MOBILE_MEDIA = '(max-width: 900px)'  # t287: phone film; keep equal to index.html
+MOBILE_MEDIA = '(max-width: 1000px) and (max-height: 1000px)'  # t287: phone film; keep equal to index.html
 GALLERY_IDS = frozenset(('great-white', 'hammerheads', 'longship', 'orca', 'whale',
                          'shark', 'manta', 'reef', 'statue', 'tholos', 'submarine', 'night'))
 # Image formats the page may deliver: extension -> (ffprobe codec, magic-byte test).
