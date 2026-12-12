@@ -22,7 +22,7 @@
     --deep: #04161e; --water: #153740; --foam: #fff9e9; --mist: #b6cfd1;
     --glow: #efcf97; --line: #ffffff30;
     --serif: Georgia, "Times New Roman", serif;
-    --edge: clamp(20px, 5vw, 90px);
+    --edge: clamp(16px, 5vw, 90px);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -146,6 +146,7 @@
                background: rgba(4,22,29,.35); box-shadow: 0 6px 30px rgba(0,0,0,.25); }
   .film-label { position: relative; z-index: 1; font-size: .78rem; letter-spacing: .24em;
                 text-transform: uppercase; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+  @media (max-width: 1000px) { .film-label { font-size: 1rem; letter-spacing: .14em; } }
   .film-preview:hover img, .film-preview:focus-visible img { opacity: .9; }
   .film-preview:hover .film-play, .film-preview:focus-visible .film-play { color: var(--glow); border-color: var(--glow); background: rgba(4,22,29,.55); }
   .film-preview:focus-visible { outline-offset: -4px; }
@@ -153,13 +154,14 @@
     .film-preview img, .film-play { transition: opacity .4s ease, color .2s ease, border-color .2s ease, background-color .2s ease; }
   }
   .film-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: 12px;
-               margin: 6px 0 0; font-size: .85rem; color: var(--mist); }
+               margin: 6px 0 0; font-size: .9rem; color: var(--mist); }
   .film-status { margin: 0 auto 0 0; }
   .film-status:not(.is-shown) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .film-reload { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--glow);
                  text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
   .filmlink { display: flex; align-items: center; min-height: 44px; margin: 0; letter-spacing: .02em; }
-  .filmlink a { color: var(--mist); text-decoration-color: rgba(159,198,200,.4); }
+  .filmlink a { display: inline-flex; align-items: center; min-height: 44px; padding: 0;
+                color: var(--mist); text-decoration-color: rgba(159,198,200,.4); }
   .filmlink a:hover { color: var(--glow); text-decoration-color: currentColor; }
   .filmlink span::before { content: "·"; margin: 0 .6em; opacity: .6; }
   /* Enlarged viewer: full-bleed and calm; no transitions or animation (t139). */
@@ -199,7 +201,7 @@
   .gallery-prev { justify-self: start; margin-left: 8px; }
   .gallery-next { justify-self: end; margin-right: 8px; }
   .gallery-bottom { min-height: 0; overflow: auto; padding: 10px 20px 18px; text-align: center; }
-  .gallery-caption { margin: 0; color: var(--mist); font-size: .9rem; letter-spacing: .06em; line-height: 1.5; }
+  .gallery-caption { margin: 0; color: var(--mist); font-size: 1rem; letter-spacing: .04em; line-height: 1.5; }
   .gallery-link { max-width: 520px; margin: 10px auto 0; text-align: left; }
   .gallery-link label { display: block; margin-bottom: 4px; font-size: .8rem; color: var(--mist); }
   .gallery-link input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid rgba(233,247,246,.25);
@@ -227,16 +229,16 @@
   /* A direct #film visit must put the whole hero above the viewport,
      including when the section title has a generous scroll margin. */
   .feature { padding-top: max(100px, 6rem); }
-  .lead { max-width: 38ch; margin: 24px 0 32px; }
-  .gallery-hint { margin: 16px 0 30px; font-size: .95rem; }
+  .lead { max-width: 42ch; margin: 24px 0 32px; }
+  .gallery-hint { margin: 16px 0 30px; }
   .shots { display: grid; gap: 28px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0;
            list-style: none; counter-reset: still; }
   .shots li { counter-increment: still; }
   .shots li:nth-child(6n+1), .shots li:nth-child(6n) { grid-column: span 2; }
   .shots a { display: block; text-decoration: none; cursor: zoom-in; }
   .shots img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-  .shots span { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; color: var(--foam);
-                font: 1.15rem/1.2 var(--serif); }
+  .shots span { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; color: var(--foam);
+                font: 1.15rem/1.4 var(--serif); }
   @media (max-width: 370px) {
     .shots span { font-size: 1rem; gap: 5px; }
     .shots span::before { display: none; }
@@ -245,20 +247,31 @@
                         font-variant-numeric: tabular-nums; color: var(--glow); letter-spacing: .1em; }
   .shots a:hover span { color: var(--glow); }
   .shots a:hover img { outline: 1px solid var(--glow); outline-offset: 3px; }
-  .story h3 { font-size: 2rem; margin-bottom: 18px; }
-  .story p { max-width: 70ch; }
+  /* About and Status (t344): one reading measure of about 75 characters
+     in any system font, and inline links tall enough to tap. */
+  .story p, .notes, .status-details, footer p { max-width: 62ch; }
   .story p + p { margin-top: 1em; }
+  main p a { padding-block: .25em; }
+  .story h3 { font-size: 1.75rem; line-height: 1.15; margin-bottom: 14px; }
   footer, .notes { display: grid; gap: 32px; }
-  .notes { margin-top: 2rem; }
+  .notes { gap: 40px; margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--line); }
   .status .lead { margin-bottom: 0; }
-  .status-head { font-size: 1.125rem; font-weight: 500; text-wrap: balance; line-height: 1.4; }
-  .status-list { color: var(--mist); margin: 12px 0 24px; padding: 0; list-style: none; }
-  .status-list li { padding: .5em 0; border-top: 1px solid var(--line); }
-  footer { padding-top: 40px; font-size: .875rem; gap: 20px; }
+  /* The two groups read as a legend: a filled mark for what the owner
+     has tried in the headset, an open ring for what waits to be tried. */
+  .status-head { display: flex; align-items: flex-start; gap: 12px; color: var(--foam);
+                 font-size: 1.125rem; font-weight: 500; text-wrap: balance; line-height: 1.4; }
+  .status-head::before { content: ""; flex: none; width: 10px; height: 10px; margin-top: calc(.7em - 5px); border-radius: 50%;
+                         border: 1.5px solid var(--glow); background: var(--glow); }
+  .status-head.is-pending { margin-top: 40px; }
+  .status-head.is-pending::before { background: transparent; border-color: var(--mist); }
+  .status-list { margin: 12px 0 0; padding: 0; list-style: none; color: var(--mist); }
+  .status-list li { padding: .6em 0; border-top: 1px solid var(--line); font-size: 1rem; }
+  .status-list.is-tried li { color: var(--foam); }
+  footer { padding-top: 40px; font-size: 1rem; gap: 20px; }
   .byline { display: flex; align-items: center; gap: .4em; color: var(--foam); }
   .byline .ship { color: var(--glow); margin-right: 12px; }
   @media (min-width: 760px) {
-    .feature, .story, .status { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: min(6vw, 88px); }
+    .feature, .story, .status { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); gap: min(6vw, 88px); }
     .feature { align-items: start; }
     .story h2, .status h2, .feature h2 { font-size: clamp(2.6rem, 4.7vw, 4.6rem); }
     .gallery-intro { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 44px; gap: 1em; }
@@ -268,9 +281,7 @@
     .shots li:nth-child(6n) { grid-column: auto; }
 
     .shots span { font-size: 1.35rem; gap: 16px; }
-    .notes, footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4vw; }
-    .notes { margin-top: 48px; }
-    footer { row-gap: 22px; }
+    footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 4vw; }
     footer p:nth-child(3) { grid-column: 2; grid-row: 1 / span 2; }
   }
   @media (max-width: 1000px) {
@@ -279,6 +290,7 @@
     .feature h2, .story h2, .status h2, .gallery-intro h2 { font-size: clamp(2rem, 10.6vw, 3rem); }
     .gallery-intro { display: block; }
     .gallery-hint { margin-top: 12px; }
+    .film-meta { font-size: 1rem; }
   }
   @media (max-height: 520px) {
     #content, #film, #pictures, #about, #status { scroll-margin-top: 128px; }
@@ -440,13 +452,13 @@
         <a href="https://h0bb3.github.io/log/2026/11/22/noatun-sunken-gardens.html">the log</a>.</p>
     </div>
     <div class="status-details">
-      <h3 class="status-head">Tried in the headset</h3>
-      <ul class="status-list">
+      <h3 class="status-head is-tried" id="status-tried">Tried in the headset</h3>
+      <ul class="status-list is-tried" aria-labelledby="status-tried">
         <li>The big animals&rsquo; turns and close passes</li>
         <li>The reef sharks among the rock</li>
       </ul>
-      <h3 class="status-head">Implemented, not yet tried in the headset</h3>
-      <ul class="status-list">
+      <h3 class="status-head is-pending" id="status-pending">Implemented, not yet tried in the headset</h3>
+      <ul class="status-list is-pending" aria-labelledby="status-pending">
         <li>The sound of the orcas and sharks</li>
         <li>Small fish making way for the diver</li>
         <li>Reef fish whose school splits around the diver and closes again</li>
