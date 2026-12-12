@@ -25,7 +25,7 @@
   const sources = [...template.querySelectorAll('source')];
   // Save-Data or a 2G-class connection keeps the poster until the visitor asks.
   const connection = navigator.connection;
-  // t291: hero.mp4 averages 3.4 Mbit/s. When the poster, which loads before the
+  // t291: keep the 5 Mbit/s threshold across re-encodes. When the poster, before the
   // film, arrived at under 5 Mbit/s, the smallest film (listed first) is used at
   // any window size. navigator.connection.downlink is not used: headed Chromium
   // reports about 1.5 Mbit/s on any network until it has measured one itself.
