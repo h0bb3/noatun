@@ -45,8 +45,9 @@
     video.hidden = state !== 'playing';
     toggle.hidden = motion.matches;
     toggle.textContent = state === 'error' ? 'Retry background video' :
-      state === 'loading' ? 'Cancel background video' :
-      state === 'playing' || awaitingPoster() ? 'Pause background video' : 'Play background video';
+      // Cancel only accompanies the visible loading line; a quiet load still offers Pause.
+      state === 'loading' && message ? 'Cancel background video' :
+      state === 'loading' || state === 'playing' || awaitingPoster() ? 'Pause background video' : 'Play background video';
     status.textContent = message;
     status.hidden = !message || motion.matches;
   }
@@ -56,6 +57,7 @@
     active = null; // Invalidate promises and media events before aborting the load.
     if (!attempt) return;
     clearTimeout(attempt.deadline);
+    clearTimeout(attempt.slow);
     if (Number.isFinite(attempt.video.currentTime)) resumeTime = attempt.video.currentTime;
     attempt.video.pause();
     attempt.video.querySelector('source').removeAttribute('src');
@@ -68,17 +70,25 @@
   }
   function loading(attempt) {
     if (active !== attempt || !allowed()) return;
-    setState('loading', 'Loading background video…');
     // Repeated waiting/stalled events must not extend the deadline.
     if (!attempt.deadline) attempt.deadline = setTimeout(() => {
       fail(attempt, 'Background video took too long to load. Try again.');
     }, 15000);
+    // t290: a short wait stays quiet. A rebuffer keeps the last frame on screen
+    // (state stays playing), and the loading line appears only after 3 s of
+    // continuous waiting; playing() cancels it.
+    if (state !== 'playing' && state !== 'loading') setState('loading');
+    if (!attempt.slow && !(state === 'loading' && message)) attempt.slow = setTimeout(() => {
+      attempt.slow = null;
+      if (active === attempt && allowed()) setState('loading', 'Loading background video…');
+    }, 3000);
   }
   function playing(attempt) {
     if (active !== attempt || !allowed()) { attempt.video.pause(); return; }
     if (attempt.video.paused || attempt.video.readyState < 3 || attempt.video.error) return;
     clearTimeout(attempt.deadline);
-    attempt.deadline = null;
+    clearTimeout(attempt.slow);
+    attempt.deadline = attempt.slow = null;
     setState('playing');
   }
   function start() {
@@ -90,7 +100,7 @@
     next.muted = true;
     video.replaceWith(next);
     video = next;
-    const attempt = { video, deadline: null };
+    const attempt = { video, deadline: null, slow: null };
     active = attempt;
     const source = video.querySelector('source');
     const mediaError = () => fail(attempt, 'Background video could not load. Try again.');
