@@ -86,7 +86,9 @@ This offline check includes every srcset alternative, local file/anchor
 links, stable gallery IDs, and the hero's poster/preview/OG URLs, dimensions,
 content hashes and decoded media. Every gallery thumbnail, srcset candidate
 and viewer image is fully decoded and its real type, width and proportion
-checked ([image validation](docs/t261-image-validation.md)). External URLs are reported without network
+checked. The checker also verifies the four WebP references for each gallery
+ID and compares the small image with the enlarged one to catch swapped files
+([image validation](docs/t261-image-validation.md)). External URLs are reported without network
 requests. A failure exits nonzero with file/attribute details and a JSON report
 at `.local/site-checks.json`. The Python suite includes negative CLI fixtures.
 

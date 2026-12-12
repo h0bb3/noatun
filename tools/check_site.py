@@ -16,6 +16,10 @@ BASE = 'https://h0bb3.github.io/noatun/'
 MOBILE_MEDIA = '(max-width: 1000px) and (max-height: 1000px)'  # t287: phone film; keep equal to index.html
 GALLERY_IDS = frozenset(('great-white', 'hammerheads', 'longship', 'orca', 'whale',
                          'shark', 'manta', 'reef', 'statue', 'tholos', 'submarine', 'night'))
+# Mean absolute error per 8-bit RGB channel. See docs/t261-image-validation.md
+# for the matching, recompressed and cross-paired delivery images (t324).
+SAMPLE_WIDTH, SAMPLE_HEIGHT = 96, 54
+MAX_RGB_MAE = 4.0
 # Image formats the page may deliver: extension -> (ffprobe codec, magic-byte test).
 IMAGE_TYPES = {
     '.webp': ('webp', lambda head: head[:4] == b'RIFF' and head[8:12] == b'WEBP'),
@@ -28,7 +32,7 @@ VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'met
 
 
 def probe_image(path):
-    """Decode one still image with FFmpeg (fatal on any decoder complaint); return type and natural size."""
+    """Fully decode once, keeping a small RGB sample for WebP comparisons."""
     info = {'file': str(path), 'type': None, 'width': None, 'height': None, 'errors': []}
     expected = IMAGE_TYPES.get(path.suffix.lower())
     if not expected:
@@ -55,12 +59,26 @@ def probe_image(path):
         if not info['width'] or not info['height']:
             info['errors'].append('decoder reports no pixel dimensions')
     # Full decode; -err_detect explode plus any stderr output catches truncated or corrupt data.
+    webp = path.suffix.lower() == '.webp'
+    output = (['-vf', f'scale={SAMPLE_WIDTH}:{SAMPLE_HEIGHT}:flags=area', '-pix_fmt', 'rgb24',
+               '-threads', '1', '-f', 'rawvideo', '-'] if webp else ['-f', 'null', '-'])
     decode = subprocess.run(['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-xerror',
-                             '-err_detect', 'explode', '-i', str(path), '-map', '0:v:0', '-f', 'null', '-'],
-                            capture_output=True, text=True, timeout=60)
-    if decode.returncode or decode.stderr.strip():
-        info['errors'].append(f'full decode failed: {decode.stderr.strip().splitlines()[0] if decode.stderr.strip() else decode.returncode}')
+                             '-err_detect', 'explode', '-i', str(path), '-map', '0:v:0', *output],
+                            capture_output=True, timeout=60)
+    message = decode.stderr.decode(errors='replace').strip()
+    if decode.returncode or message:
+        info['errors'].append(f'full decode failed: {message.splitlines()[0] if message else decode.returncode}')
+    elif webp and not info['errors']:
+        if len(decode.stdout) != SAMPLE_WIDTH * SAMPLE_HEIGHT * 3:
+            info['errors'].append('expected exactly one decoded RGB frame')
+        else:
+            info['sample'] = decode.stdout
     return info
+
+
+def rgb_mae(small, large):
+    """Mean absolute error between equally sized RGB24 samples, in channel levels."""
+    return sum(abs(a - b) for a, b in zip(small, large)) / len(small)
 
 
 def same_ratio(width, height, ref_width, ref_height):
@@ -158,7 +176,7 @@ def check_site(root):
                 reference(parts[0] if parts else '', f'{where} srcset')
         if node['tag'] == 'meta' and attrs.get('property') == 'og:image':
             reference(attrs.get('content'), f'{where} og:image')
-    images = check_images(root, page, reference, errors)
+    images, pairs = check_images(root, page, reference, errors)
 
     def one(label, predicate):
         matches = [node['attrs'] for node in page.elements if predicate(node)]
@@ -210,7 +228,38 @@ def check_site(root):
                 errors.append(str(error))
     return {'ok': not errors, 'errors': errors, 'local_files': sorted(local),
             'external_urls_not_requested': sorted(external), 'gallery_ids': sorted(gallery),
-            'images': images}
+            'images': images, 'gallery_pairs': pairs}
+
+
+def gallery_pair(link, thumbnails, viewer, probes):
+    """Bind the resolved references to a stable ID, then compare what the visitor sees."""
+    name = link['attrs']['data-gallery-id']
+    small, large = f'img/{name}-640.webp', f'img/{name}.webp'
+    thumbnail = thumbnails[0] if thumbnails else {}
+    candidates = thumbnail.get('candidates', {})
+    refs = {'href': viewer, 'src': thumbnail.get('src'), **candidates}
+    files = {key: entry['file'] if entry else None for key, entry in refs.items()}
+    errors = []
+    pair = {'id': name, 'html': f'index.html:{link["line"]}', 'img_html': thumbnail.get('html'),
+            'files': files, 'rgb_mae': None, 'max_rgb_mae': MAX_RGB_MAE, 'errors': errors}
+    if len(thumbnails) != 1:
+        errors.append(f'expected one thumbnail, found {len(thumbnails)}')
+    if set(candidates) != {'640w', '1280w'}:
+        errors.append(f'expected 640w and 1280w srcset candidates, found {sorted(candidates)}')
+    for key, expected in [('href', large), ('src', large), ('640w', small), ('1280w', large)]:
+        if files.get(key) != expected:
+            errors.append(f'{key} expected {expected}, got {files.get(key) or "no local file"}')
+    # Compare the actual 640w and viewer files even when one URL is wrong.
+    # Only use samples from the normal local reference and full-decode pass.
+    left = probes.get(files.get('640w'), {}).get('sample')
+    right = probes.get(files['href'], {}).get('sample')
+    if left is None or right is None:
+        errors.append('cannot compare 640w and href without two decoded local WebPs')
+    else:
+        score = pair['rgb_mae'] = rgb_mae(left, right)
+        if score > MAX_RGB_MAE:
+            errors.append(f'{files["640w"]} vs {files["href"]}: RGB MAE {score:.4f} exceeds {MAX_RGB_MAE}')
+    return pair
 
 
 def check_images(root, page, reference, errors):
@@ -220,7 +269,7 @@ def check_images(root, page, reference, errors):
     width/height proportion. CSS (object-fit, aspect-ratio) only crops the
     display box and is deliberately ignored.
     """
-    probes, entries = {}, []
+    probes, entries, thumbnails = {}, [], {}
 
     def inspect(node, attribute, url, descriptor=None, declared=None):
         where = f'index.html:{node["line"]} <{node["tag"]}> {attribute}'
@@ -260,33 +309,45 @@ def check_images(root, page, reference, errors):
             if attrs.get('src') or attrs.get('srcset'):
                 errors.append(f'index.html:{node["line"]} <img>: needs positive integer width/height to reserve layout')
             declared = None
-        if attrs.get('src'):
-            inspect(node, 'src', attrs['src'], declared=declared)
+        src = inspect(node, 'src', attrs.get('src'), declared=declared)
+        candidates = {}
         if attrs.get('srcset'):
-            seen = set()
             for index, candidate in enumerate(attrs['srcset'].split(',')):
                 parts = candidate.split()
                 if not parts:
                     continue
                 descriptor = parts[1] if len(parts) > 1 else '1x'
-                if len(parts) > 2 or not (descriptor[:-1].replace('.', '', 1).isdigit() and descriptor[-1] in 'wx'):
+                width = descriptor.endswith('w') and descriptor[:-1].isdecimal()
+                density = descriptor.endswith('x') and descriptor[:-1].replace('.', '', 1).isdigit()
+                if len(parts) > 2 or not (width or density):
                     errors.append(f'index.html:{node["line"]} <img> srcset[{index}]: invalid descriptor {candidate.strip()!r}')
                     continue
-                if descriptor in seen:
+                if descriptor in candidates:
                     errors.append(f'index.html:{node["line"]} <img> srcset[{index}]: duplicate descriptor {descriptor}')
-                seen.add(descriptor)
-                inspect(node, f'srcset[{index}]', parts[0], descriptor, declared)
-            if any(d.endswith('w') for d in seen) and not attrs.get('sizes'):
+                candidates[descriptor] = inspect(node, f'srcset[{index}]', parts[0], descriptor, declared)
+            if any(d.endswith('w') for d in candidates) and not attrs.get('sizes'):
                 errors.append(f'index.html:{node["line"]} <img>: srcset with w-descriptors needs sizes')
-        # The enclosing gallery link opens its href in the viewer: same proportion and the declared delivery size.
+        # Group by actual enclosing link, even when two links share an ID or HTML line.
         link = next((p for p in reversed(node['parents']) if p['tag'] == 'a' and 'data-gallery-id' in p['attrs']), None)
-        if link and declared:
-            entry = inspect(link, 'href (viewer image)', link['attrs'].get('href'), declared=declared)
-            if entry and not entry['errors'] and (entry['width'], entry['height']) != declared:
-                message = f'viewer image is {entry["width"]} x {entry["height"]}, expected declared {declared[0]} x {declared[1]}'
-                entry['errors'].append(message)
-                errors.append(f'index.html:{link["line"]} <a> href (viewer image): {entry["file"]}: {message}')
-    return entries
+        if link:
+            thumbnails.setdefault(id(link), []).append({'html': f'index.html:{node["line"]}', 'declared': declared,
+                                                        'src': src, 'candidates': candidates})
+
+    pairs = []
+    for link in page.elements:
+        if 'data-gallery-id' not in link['attrs']:
+            continue
+        children = thumbnails.get(id(link), [])
+        declared = children[0]['declared'] if children else None
+        entry = inspect(link, 'href (viewer image)', link['attrs'].get('href'), declared=declared)
+        if declared and entry and not entry['errors'] and (entry['width'], entry['height']) != declared:
+            message = f'viewer image is {entry["width"]} x {entry["height"]}, expected declared {declared[0]} x {declared[1]}'
+            entry['errors'].append(message)
+            errors.append(f'index.html:{link["line"]} <a> href (viewer image): {entry["file"]}: {message}')
+        pair = gallery_pair(link, children, entry, probes)
+        pairs.append(pair)
+        errors.extend(f'{pair["html"]} gallery {pair["id"]}: {error}' for error in pair['errors'])
+    return entries, pairs
 
 
 def main():
@@ -307,6 +368,9 @@ def main():
         print(f'PASS {len(result["local_files"])} local files, stable gallery IDs, hero references and decoded media')
         print(f'PASS {len(result["images"])} image references decoded ({len({i["file"] for i in result["images"]})} files): '
               'types, srcset widths and proportions')
+        worst = max(result['gallery_pairs'], key=lambda pair: pair['rgb_mae'])
+        print(f'PASS {len(result["gallery_pairs"])} gallery pairs, highest RGB MAE '
+              f'{worst["rgb_mae"]:.4f} ({worst["id"]}), limit {MAX_RGB_MAE}')
         print(f'{len(result["external_urls_not_requested"])} external URLs listed without network requests')
     print(f'Report: {report}')
     return 0 if result['ok'] else 1
