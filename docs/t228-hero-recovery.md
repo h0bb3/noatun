@@ -26,6 +26,12 @@ counts, poster visibility, source removal, labels and focus. Screenshots
 and results are under `.local/gallery-qa/`. These are Chromium checks, not
 physical-device or Safari certification.
 
+The [mobile load check](t230-site-checks.md#mobile-load-and-film-delivery-t283-t311)
+separately verifies delivery of the actual 540p film before interaction on
+Slow 4G. The short movie below exercises playback and recovery. Substituting
+it in the load check must fail. Reduced motion still prevents automatic
+loading, and Save-Data and 2G keep the poster until explicit Play.
+
 The synthetic movie can be regenerated independently of private resources:
 
 ```sh

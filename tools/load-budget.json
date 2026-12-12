@@ -7,5 +7,5 @@
   "maxLcpMs": 4000,
   "lcpElement": "img",
   "lcpUrl": "/img/hero.jpg",
-  "videoCompleteBeforeInteraction": true
+  "expectedVideoBeforeInteraction": "/img/hero-540.mp4"
 }
