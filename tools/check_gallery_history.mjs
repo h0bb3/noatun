@@ -21,6 +21,109 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
   ]) {
     const options = { viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 };
     async function activate(locator) { if (touch) await locator.tap(); else await locator.press('Enter'); }
+    // Cold visits with motion allowed. Count both encodes from before navigation,
+    // including cancelled loads and requests from the document before a reload.
+    async function visit(hash, noDialog = false) {
+      const { context, page, errors } = await setup({ ...options, reducedMotion: 'no-preference' });
+      if (noDialog) await page.addInitScript(() => { HTMLDialogElement.prototype.showModal = undefined; });
+      await page.clock.install();
+      const films = [];
+      page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (path.endsWith('.mp4')) films.push(path);
+      });
+      await page.goto(origin + '/' + hash);
+      const film = touch ? '/img/hero-540.mp4' : '/img/hero.mp4';
+      async function quiet(count = 0) {
+        await page.waitForFunction(() => document.querySelector('.hero > img').naturalWidth === 1600);
+        // Run past the poster fallback, idle callback and playback deadline.
+        await page.clock.fastForward(11000);
+        await page.clock.fastForward(16000);
+        assert(await page.locator('#hero-video').evaluate(v => v.paused && !v.querySelector('source[src]')));
+        assert.equal(await page.locator('.hero').getAttribute('data-playback'), 'poster');
+        assert.deepEqual(films, Array(count).fill(film));
+      }
+      async function playing(count = 1) {
+        await page.waitForFunction(() => document.querySelector('.hero').dataset.playback === 'playing');
+        assert.deepEqual(films, Array(count).fill(film));
+      }
+      async function finish() {
+        assert.deepEqual(errors, []);
+        await context.close();
+      }
+      return { page, quiet, playing, finish };
+    }
+    {
+      const { page, quiet, playing, finish } = await visit('#image-shark');
+      await selected(page, 'shark'); await quiet();
+      await page.route(origin + '/img/whale.webp',
+        route => route.fulfill({ contentType: 'image/webp', body: 'Invalid image' }), { times: 1 });
+      await activate(page.locator('.gallery-next'));
+      await page.locator('.gallery-retry').waitFor();
+      await quiet();
+      await activate(page.locator('.gallery-retry'));
+      await selected(page, 'whale'); await quiet();
+      // Reproduce a fast poster but a late gallery script. Waiting only for
+      // an open dialog in a hero script that can execute first would race.
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      await page.route(origin + '/gallery-history.js', async route => {
+        await gate; await route.continue();
+      }, { times: 1 });
+      await page.reload({ waitUntil: 'commit' });
+      await page.waitForFunction(() => document.readyState === 'interactive');
+      await page.clock.fastForward(11000); await page.clock.fastForward(1500);
+      release();
+      await selected(page, 'whale'); await quiet();
+      await activate(page.locator('.gallery-close')); await closed(page, ids.indexOf('whale'));
+      assert.equal(await page.evaluate(() => scrollY), 0);
+      await playing();
+      // Open over a playing hero without scrolling to a thumbnail first.
+      await page.waitForFunction(() => document.querySelector('#hero-video').currentTime > 0.5);
+      const time = await page.evaluate(() => {
+        const position = document.querySelector('#hero-video').currentTime;
+        location.hash = 'image-shark';
+        return position;
+      });
+      await selected(page, 'shark'); await quiet(1);
+      // Pages honours Chromium's bytes=0- request. The budget server's plain
+      // 200 has a zero seekable range at loadedmetadata, so emulate Pages here.
+      await page.route(/\.mp4\?/, async route => {
+        const response = await route.fetch();
+        const size = Number(response.headers()['content-length']);
+        await route.fulfill({ response, status: 206, headers: {
+          ...response.headers(), 'accept-ranges': 'bytes', 'content-range': `bytes 0-${size - 1}/${size}`,
+        } });
+      });
+      await page.goBack(); await closed(page, ids.indexOf('shark')); await playing(2);
+      assert(await page.locator('#hero-video').evaluate((v, time) => v.currentTime >= time, time), 'Resume at saved time');
+      await page.goForward(); await selected(page, 'shark'); await quiet(2);
+      await page.keyboard.press('Escape'); await closed(page, ids.indexOf('shark')); await playing(3);
+      await finish();
+      passed(`${name}: no film behind direct image, retry or reload, one start on Close, pause and resume across Back/Forward`);
+    }
+    {
+      const { page, quiet, playing, finish } = await visit('#pictures');
+      const link = page.locator('[data-gallery-id="shark"]');
+      await link.scrollIntoViewIfNeeded();
+      const y = await page.evaluate(() => scrollY);
+      await activate(link); await selected(page, 'shark');
+      await page.reload(); await selected(page, 'shark'); await quiet();
+      await activate(page.locator('.gallery-close')); await closed(page, ids.indexOf('shark'));
+      assert.equal(await page.evaluate(() => scrollY), y);
+      await quiet();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await playing(); await finish();
+      passed(`${name}: closing a reloaded thumbnail restores scroll and leaves the offscreen hero idle`);
+    }
+    for (const [hash, noDialog] of [['', false], ['#image-missing', false], ['#image-shark', true]]) {
+      const { page, playing, finish } = await visit(hash, noDialog);
+      await playing();
+      assert.equal(page.url(), origin + '/' + hash);
+      assert(await page.locator('#gallery').isHidden());
+      await finish();
+      passed(`${name}: normal hero on ${hash || 'home'}${noDialog ? ' without dialog support' : ''}`);
+    }
     {
       const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
       await context.route(`${origin}/outside`, route => route.fulfill({contentType: 'text/html', body: '<p>Previous document</p>'}));

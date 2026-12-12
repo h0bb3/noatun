@@ -19,6 +19,9 @@ Each image can be bookmarked, for example
 selected text field for manual copying when clipboard access is unavailable.
 Back closes a gallery opened from a thumbnail, and Forward restores it;
 browsing images does not add more history steps.
+The background video stays unloaded on direct image links. Opening the
+viewer during playback pauses the video. Closing it can resume playback
+when the header is in view and the visitor's settings allow it.
 
 Browser checks require Node.js 20+ and npm. From a fresh clone, install the
 locked development dependency and use an existing Chromium executable:

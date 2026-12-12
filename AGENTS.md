@@ -832,3 +832,20 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   play symbol covers the shark's head on the shared preview.
   For browser comparisons wait for playback to reach the sample time.
   Seeking on a local server that ignores Range can return frame zero.
+
+## Background video and the gallery (t321)
+
+- Keep `gallery-history.js` before `hero-playback.js`, both deferred. A slow
+  gallery script must resolve the initial fragment before autoplay can run.
+  Keep the fragment matching in the gallery. An unknown ID or a browser
+  without `showModal` leaves the dialog closed and autoplay unaffected.
+- An opaque dialog does not change the hero's intersection. Its `open`
+  attribute gates playback. Observe only that attribute so a change of
+  image or a retry cannot restart the film. On close, sample geometry
+  after scroll restoration. Reuse normal stop/resume and keep the last
+  position if another interruption happens before metadata arrives.
+- The t206 history checks run cold with motion allowed as well as reduced.
+  Only the resume check emulates Pages' HTTP 206 for Chromium's `bytes=0-`.
+  The local HTTP 200 has no usable seek range at `loadedmetadata`. Leave
+  t311's full HTTP 200 mobile film requirement intact for ordinary visits.
+  See `docs/t206-gallery-history.md` for the before/after request counts.

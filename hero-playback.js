@@ -1,5 +1,6 @@
 (() => {
   const hero = document.querySelector('.hero');
+  const gallery = document.querySelector('#gallery');
   let video = document.querySelector('#hero-video');
   const template = video.cloneNode(true);
   const toggle = document.querySelector('.motion-toggle');
@@ -53,7 +54,8 @@
     hero.getBoundingClientRect().bottom > 0 && initialTarget.getBoundingClientRect().top >= innerHeight;
   // Autoplay is pending only on the poster: the button already offers Pause, as during loading.
   const awaitingPoster = () => state === 'poster' && !posterReady && !held && !awaitingAnchor && !userPaused && !motion.matches;
-  const allowed = () => posterReady && !held && !awaitingAnchor && inView && !document.hidden && !motion.matches && !userPaused;
+  const allowed = () => posterReady && !held && !awaitingAnchor && inView && !gallery.open &&
+    !document.hidden && !motion.matches && !userPaused;
 
   function render() {
     hero.dataset.playback = state;
@@ -77,7 +79,10 @@
     if (!attempt) return;
     clearTimeout(attempt.deadline);
     clearTimeout(attempt.slow);
-    if (Number.isFinite(attempt.video.currentTime)) resumeTime = attempt.video.currentTime;
+    // A second interruption before metadata arrives must keep the previous position.
+    if (attempt.video.readyState >= HTMLMediaElement.HAVE_METADATA && Number.isFinite(attempt.video.currentTime)) {
+      resumeTime = attempt.video.currentTime;
+    }
     attempt.video.pause();
     attempt.video.querySelector('source').removeAttribute('src');
     attempt.video.load();
@@ -176,8 +181,11 @@
   function anchorSettled() {
     if (!awaitingAnchor) return;
     releaseAnchor();
+    syncViewport();
+  }
+  function syncViewport(intersecting = true) {
     const rect = hero.getBoundingClientRect();
-    inView = rect.bottom > 0 && rect.top < innerHeight;
+    inView = intersecting && rect.bottom > 0 && rect.top < innerHeight;
     sync();
   }
   if (awaitingAnchor) {
@@ -207,11 +215,10 @@
   });
   motion.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
-  new IntersectionObserver(([entry]) => {
-    const rect = hero.getBoundingClientRect();
-    inView = entry.isIntersecting && rect.bottom > 0 && rect.top < innerHeight;
-    sync();
-  }).observe(hero);
+  // The dialog covers the hero without changing its intersection. Read geometry
+  // after gallery-history has restored the opener's scroll position on close.
+  new MutationObserver(() => syncViewport()).observe(gallery, { attributes: true, attributeFilter: ['open'] });
+  new IntersectionObserver(([entry]) => syncViewport(entry.isIntersecting)).observe(hero);
   function posterSettled() {
     if (posterReady || posterWaiting) return;
     posterWaiting = true;

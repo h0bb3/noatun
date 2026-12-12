@@ -13,8 +13,10 @@ Normal resumes use the original cacheable source (or successful retry URL)
 and restore the last playback position when metadata is available.
 
 The runtime fallback reuses the exact poster URL, preserving the HTML
-reference contract and no-JavaScript poster. The YouTube code and gallery
-state are independent.
+reference contract and no-JavaScript poster. The YouTube player is independent.
+The [gallery dialog](t206-gallery-history.md#bakgrundsfilmen-bakom-en-bild-t321)
+suspends playback just like leaving the viewport. It cancels pending loads
+and preserves manual pause, connection preferences and error or denial states.
 
 Run `npm ci`, `CHROMIUM=/usr/bin/chromium npm test`, and the Python suite in
 README. Hero checks exercise 1440x1000, 390x844 and 844x390, with keyboard
