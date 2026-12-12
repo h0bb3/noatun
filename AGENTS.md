@@ -660,8 +660,8 @@ make an automated link check pass.
 - Negative control (t283): a throwaway branch with the alt removed from one
   gallery image and longship.webp replaced by a 766 kB noise image made
   Site checks red on both checks (image-alt critical; bytes over budget).
-- Status layout (t284 review): the two groups are `h3.status-head` lines
-  (small muted capitals) over `ul.status-list`, one item per line with
+- Status layout (t284 review, revised by t344 below): the two groups are
+  `h3.status-head` lines over `ul.status-list`, one item per line with
   `text-wrap: pretty`. Visible copy uses curly apostrophes (&rsquo;).
 - test_check_site.py finds index.html line numbers from the markup instead
   of hard-coding them, so adding CSS or copy above the gallery is safe.
@@ -884,6 +884,8 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   image, the external film link and the normally hidden Retry and Reload
   controls when shown. The strict 24px check includes inline links, so
   its findings alone do not establish WCAG violations.
+- Since t344/t362 the baseline is **empty** with both Liberation Sans
+  (homarchy) and DejaVu Sans (CI). Keep it that way: fix the page.
 - Keep `tools/readability-baseline.json` limited to the t316 design.
   Remove resolved combinations of rule, width and target. New findings,
   worse values and stale entries fail. Chromium's `system-ui` resolved to
@@ -892,3 +894,48 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   site typography in the check to make line breaks match. Visible fixes
   belong to a separate design pass. The isolated HTML fixtures in the
   check must keep failing on their intended rules.
+
+## Reading rhythm: About, Status, film, gallery and credits (t344, t362)
+
+- Removed every t338 baseline entry by changing the page, not the check
+  or its limits. Body text stays 17px; everything a phone reader reads is
+  at least 16px (Play the film, the film line, the gallery hint, the
+  viewer caption, the credits). Tile captions use line height 1.4.
+- Measures are set in `ch` so the line length survives the system-font
+  lottery: About paragraphs, the notes, the Status lists and each credit
+  have `max-width: 62ch` (about 75-80 characters at 1440 in Liberation
+  and DejaVu); the leads have 42ch. A px column gave 44 characters in
+  DejaVu and 50 in Liberation for the same box, so do not go back to it.
+- Desktop sections use `1fr / 1.75fr` (was 2fr) so the left column with
+  the film lead is wide enough for 45+ characters in DejaVu. The film
+  is about 770px wide at 1440 instead of 806px.
+- The About notes (The name, How it's built) are stacked in the text
+  column under a hairline, at 1.75rem, not side by side: in two columns
+  DejaVu gave them 44-character lines.
+- `--edge` starts at 16px (was 20px) so a 320px phone gets a 288px text
+  column. Status items are 1rem. Both were needed for DejaVu at 320px,
+  where `The sound of the orcas and sharks` otherwise broke after 26
+  characters. Changing the wording to pass the check is not allowed.
+- Status reads as a legend: `Tried in the headset` has a filled glow
+  dot and its items in foam; `Implemented, not yet tried` has an open
+  mist ring and mist items. Each `ul` has `aria-labelledby` its `h3`
+  (`#status-tried`, `#status-pending`), so screen readers announce the
+  list by its group. Keep the `is-tried`/`is-pending` classes with the
+  content; moving a line between the groups still follows t284.
+- Inline links in `main p` get `padding-block: .25em`: 24px+ tall tap
+  targets without changing the line box. The film's YouTube link is the
+  whole 44px row. Film meta is .9rem on desktop to stay quiet (t234),
+  1rem at 1000px and below.
+- `check_readability.mjs` also checks About and Status with no baseline
+  at all five widths: no sideways scroll or element outside the viewport
+  on phones, p/li/h3 at least 16px, at least two Status lists, each
+  named (aria-labelledby) by the heading directly before it, and that
+  heading and named list present in Playwright's ARIA snapshot. Its HTML
+  fixtures (headings as `<p>`, an aria-hidden heading, unlabelled lists,
+  14px text, a 400px paragraph, one group) must keep failing.
+- DejaVu Sans is not installed on homarchy. To reproduce CI's breaks,
+  point `FONTCONFIG_FILE` at a config that adds a DejaVu directory and
+  prepends `DejaVu Sans` to `sans-serif` with `mode="prepend_first"`;
+  Chromium's `system-ui` follows it. Run both fonts before pushing.
+- index.html grew by 1,214 bytes (324 gzipped); no new fonts or files.
+
