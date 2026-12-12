@@ -640,14 +640,22 @@ make an automated link check pass.
   The choice is made per play attempt (rotation after start does not swap
   the film). `check_site.py` enforces the order, the media string
   (`MOBILE_MEDIA`, keep it equal to index.html) and both content hashes.
-- The phone encode is 960 × 540, libx264 slow / CRF 30, 1.14 MB (hero.mp4
+- The phone encode is 960 × 540, libx264 slow / CRF 30, 1.19 MB (hero.mp4
   is 3.84 MB). 540 rather than 360: on a 390 × 844 phone the cover-cropped
   film is already upscaled about 1.6×, and 360p looked smeared in the kelp.
-  **This first copy was encoded from the published 720p hero.mp4**, not
-  from the 2560 × 1440 master (which lives only in homarchy's ignored
-  `.local/hero/`); the next `render_hero.py` run, which now encodes and
-  verifies it from the master (kind `mobile`, four files published under
-  the lock), replaces it with a first-generation encode.
+  t287's first copy was encoded from the published 720p hero.mp4. **t289
+  re-encoded it from the 2560 × 1440 master** (1,192,297 bytes, was
+  1,142,891; PSNR against the master +0.3 dB overall and in the top half
+  at frames 0/135/255). That master is homarchy's flat t207-era cache
+  (`noatun-site-t93/.local/hero/`): it has no v2 provenance, so
+  `render_hero.py --encode-only` (`--run legacy`) correctly refuses it,
+  and no runs/ master exists. It is proven to be the published film's
+  source instead: render_hero's exact ffmpeg commands on it reproduce
+  img/hero.mp4 and img/hero.jpg bit for bit (ffmpeg n9.0.2). hero-540 was
+  therefore encoded by hand with render_hero's own `mobile` command and
+  checked with its `verify_media`/`versioned_html`; no provenance was
+  written or invented. Do not copy that master into a runs/ directory as
+  if certified. A future fresh render certifies a new master as usual.
 - Autoplay waits until the poster has loaded (or failed, or 10 s passed)
   and the page is idle (`requestIdleCallback`, 1 s timeout; 200 ms timer without it), so
   the film no longer competes with the LCP poster. With Save-Data or an
