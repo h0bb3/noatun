@@ -758,3 +758,51 @@ make an automated link check pass.
   a poster-visible assertion, so those cases wait for `playing` instead.
   Screenshots of the frozen frame under the loading line (390/1440 px)
   were reviewed per m45.
+
+## Sunken Gardens design and eight stills (t316)
+
+- The wordmark and ship are inline SVG, with the title also present as
+  text. The hero, including the navigation and Pause, fits on the first
+  screen. The 16px band of page colour at its foot ends the actual media
+  just short of the viewport. Chromium 158 excluded a viewport-sized
+  background from LCP and reported the subtitle instead of the poster.
+  Keep the poster check in the load budget. Leave enough space above the
+  Film heading for a direct #film visit to scroll *all* of the hero out
+  of view (t227), and align the top of the player below the sticky nav.
+- The hero button's visible glyph, tooltip and accessible text follow the
+  same action, including Pause while waiting for the poster and Cancel on
+  a prolonged wait. Only the error state uses a visible Retry label.
+  The gallery still has the same 12 fragment IDs, links and browsing order.
+  Keep sizes in sync with both grids. At 390px / DPR 2, the smaller tiles
+  use 640w and featured tiles use 1280w. Opening a tile always uses 1280w.
+- New stills were captured in a separate clean noatun-impl worktree at
+  `c827fd324a93f9475ce51305dcb71e57b890020d` on homarchy (RTX 4050,
+  Vulkan). Use the headless high-preset recipe above, with the three
+  adaptive options off and size 2560. Each shot has still=true and one
+  key. Set world and feature_creature as below, leaving the creature
+  unforced for the ruins. Crop the centre to 2560 × 1440, then resize
+  independently from that crop with ImageMagick, strip and use WebP
+  quality 78 at 1280, 75 at 640. No grading. Keep the shot inputs,
+  intermediates and logs outside this public repo. The older JPG originals
+  are historical and no longer reproduce the corresponding new WebPs.
+
+| Gallery ID | World | Creature | Follow | Key | FOV | Time |
+| --- | ---: | --- | ---: | --- | ---: | ---: |
+| great-white | 14 | greatwhite | 0 | -1.85, 0.25, 1.9, 0.4 | 0.54 | 30 |
+| hammerheads | 7 | hammerhead | 0 | -4.3475, 0.5875, 4.465, -1.7 | 0.51 | 30 |
+| orca | 7 | orca | 0 | -5.5225, -1.5275, 1.0575, -1.65 | 0.72 | 22 |
+| whale | 7 | whale | 0 | 2.65, -1.2, -0.8, -0.2 | 0.82 | 7 |
+| shark | 26 | shark | 0 | 2.65, -1.2, -0.8, 0 | 0.82 | 7 |
+| manta | 26 | manta | 0 | -2.35, -0.65, 0.45, 0.2 | 0.68 | 22 |
+| reef | 42817 | tropical | 17 | 6.2275, -2.82, -1.88, 0 | 0.62 | 7 |
+| tholos | 26 | — | around¹ | 18, 2, 146, 6.4 | 0.74 | 12 |
+
+¹ Use `"around":[10.599292755126953,-39.75,10.285308837890625]` instead of
+follow. The longship, statue, submarine, night view, hero encodes and
+poster are unchanged.
+
+The t185/t206 controlled network cases run desktop at DPR 0.7 so even
+856px tiles use the 640w candidate and the tests can stall every viewer
+request independently. At DPR 1 Chromium had already fetched or joined
+those exact URLs for the large tiles. The normal gallery suite verifies
+the real first group at desktop DPR 1 and both phone orientations at DPR 2.

@@ -124,6 +124,13 @@ try {
     assert.equal(await page.locator('.gallery-stage img').getAttribute('src'), null);
     const link = page.locator('.shots a').first();
     await link.scrollIntoViewIfNeeded();
+    // At desktop DPR 1 and both phone orientations at DPR 2, only
+    // the featured image needs the larger file in the first group.
+    await page.waitForFunction(() => [...document.querySelectorAll('.shots img')].slice(0, 3)
+      .every(img => img.complete && img.naturalWidth));
+    assert.deepEqual(await page.locator('.shots img').evaluateAll(images =>
+      images.slice(0, 3).map(img => new URL(img.currentSrc).pathname)),
+      ['/img/great-white.webp', '/img/hammerheads-640.webp', '/img/longship-640.webp']);
     const initialScroll = await page.evaluate(() => window.scrollY);
     if (touch) await link.tap(); else await link.press('Enter');
     await count(page, 1);

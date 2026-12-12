@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 
 export async function checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed }) {
-  const ids = ['great-white', 'hammerheads', 'longship', 'orca', 'whale', 'shark',
+  const ids = ['great-white', 'hammerheads', 'longship', 'orca', 'shark', 'whale',
     'manta', 'reef', 'statue', 'tholos', 'submarine', 'night'];
   const url = id => `${origin}/#image-${id}`;
   async function selected(page, id) {
@@ -60,20 +60,20 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await activate(opener); await selected(page, 'longship');
       assert.equal(await page.evaluate(() => history.length), length + 1);
       await activate(page.locator('.gallery-next')); await selected(page, 'orca');
-      await activate(page.locator('.gallery-next')); await selected(page, 'whale');
+      await activate(page.locator('.gallery-next')); await selected(page, 'shark');
       assert.equal(await page.evaluate(() => history.length), length + 1);
       await page.goBack(); await closed(page, 2);
       await page.waitForURL(`${origin}/#film`);
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert.equal(await page.evaluate(() => window.scrollY), scroll);
       assert.deepEqual(await page.evaluate(() => history.state), {other: 'preserved'});
-      await page.goForward(); await selected(page, 'whale');
+      await page.goForward(); await selected(page, 'shark');
       await page.keyboard.press('Escape'); await closed(page, 2);
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       assert(await page.locator('#hero-video').evaluate(video => video.paused));
-      await page.goForward(); await selected(page, 'whale');
-      await page.reload(); await selected(page, 'whale');
+      await page.goForward(); await selected(page, 'shark');
+      await page.reload(); await selected(page, 'shark');
       await activate(page.locator('.gallery-close')); await closed(page, 2);
       assert.equal(page.url(), `${origin}/#film`);
       // A new unrelated anchor while open must close without rewriting that URL.
@@ -131,7 +131,9 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       passed(`${name}: clipboard success, rejection/missing API manual fallback, selection, stale copy rejection`);
     }
     {
-      const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
+      // As in the recovery suite, keep even the 856px tile on the 640w
+      // candidate while holding every full-size viewer request.
+      const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce', deviceScaleFactor: touch ? 1 : 0.7 });
       await page.clock.install();
       const requests = [];
       await context.route(/\/img\/[^/]+\.webp(?:\?.*)?$/, route => {

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Noatun: Sunken Gardens</title>
-<meta name="description" content="A diving garden in VR, native on Meta Quest 3. Explore kelp forests and sunken ruins, with great whites, schools of hammerheads and caustic light over rippled sand.">
+<meta name="description" content="An underwater world to explore in VR, native on Meta Quest 3. Explore kelp forests and sunken ruins, with great whites, schools of hammerheads and caustic light over rippled sand.">
 <link rel="canonical" href="https://h0bb3.github.io/noatun/">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <meta property="og:title" content="Noatun: Sunken Gardens">
-<meta property="og:description" content="A diving garden in VR, native on Meta Quest 3. Kelp forests, sunken ruins, great whites and schools of hammerheads, in worlds grown from a seed.">
+<meta property="og:description" content="An underwater world to explore in VR, native on Meta Quest 3. Kelp forests, sunken ruins, great whites and schools of hammerheads, in worlds grown from a seed.">
 <meta property="og:image" content="https://h0bb3.github.io/noatun/img/hero.jpg?v=588aaa405df5">
 <meta property="og:image:alt" content="Sunlight filters through a kelp forest over the seabed in Noatun: Sunken Gardens.">
 <meta property="og:image:width" content="1600">
@@ -18,45 +18,107 @@
 <meta property="og:url" content="https://h0bb3.github.io/noatun/">
 <meta name="twitter:card" content="summary_large_image">
 <style>
-  :root { --deep: #04161d; --water: #0b3340; --foam: #e9f7f6; --mist: #9fc6c8; --glow: #7fe3d4; }
+  :root {
+    --deep: #04161e; --water: #153740; --foam: #fff9e9; --mist: #b6cfd1;
+    --glow: #efcf97; --line: #ffffff30;
+    --serif: Georgia, "Times New Roman", serif;
+    --edge: clamp(20px, 5vw, 90px);
+  }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html { background: var(--deep); }
-  body { margin: 0; background: var(--deep); color: var(--foam);
-         font: 1.0625rem/1.6 "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif; }
-  a { color: var(--glow); text-underline-offset: 3px; }
+  body { margin: 0; color: var(--foam); font: 1.0625rem/1.65 system-ui, sans-serif; }
+  a { color: var(--glow); text-underline-offset: .25em; }
   button { font: inherit; cursor: pointer; }
-  :focus-visible { outline: 3px solid var(--glow); outline-offset: 5px; }
-  /* Script/fragment focus targets (headings, main, hero title) need no ring; controls keep theirs. */
+  :focus-visible { outline: 3px solid var(--glow); outline-offset: 4px; }
   [tabindex="-1"]:focus { outline: none; }
   .skip-link { position: fixed; top: 8px; left: 8px; z-index: 5; padding: 10px 16px;
                background: var(--deep); border: 1px solid var(--glow); transform: translateY(-200%); }
   .skip-link:focus { transform: none; }
-  .site-nav { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap;
-              justify-content: center; gap: 4px; padding: 8px; background: var(--deep); border-bottom: 1px solid var(--water); }
-  .site-nav a { display: inline-flex; align-items: center; justify-content: center;
-                min-height: 44px; padding: 8px 12px; font-size: .9rem; }
-  #content, #film, #pictures, #about, #status { scroll-margin-top: 6rem; }
-  [hidden] { display: none !important; }
-  .hero { position: relative; height: 100svh; min-height: 420px; overflow: hidden; display: grid; place-items: center; text-align: center; }
-  .hero video, .hero img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .hero::after { content: ""; position: absolute; inset: 0;
-                 background: linear-gradient(to bottom, rgba(4,22,29,.15), rgba(4,22,29,.05) 55%, var(--deep)); }
-  .title { position: relative; z-index: 1; max-width: 100%; overflow-wrap: anywhere; padding: 0 16px; text-shadow: 0 3px 18px rgba(0,0,0,.35); }
-  h1 { margin: 0; font-weight: 400; font-size: clamp(2.4rem, 9vw, 5.5rem); letter-spacing: .32em; margin-right: -.32em; }
-  .sub { margin: .6em 0 0; font-size: clamp(.95rem, 2.8vw, 1.5rem); letter-spacing: .34em; margin-right: -.34em; text-transform: uppercase; }
-  .tag { margin: 1.6em 0 0; font-size: clamp(.95rem, 2.2vw, 1.15rem); color: var(--foam); }
-  .hero-controls { position: absolute; z-index: 1; bottom: 24px; left: 24px; right: 24px;
-                   display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
-  .hero-status { margin: 0; padding: 8px 14px; background: rgba(4,22,29,.85); border-radius: 6px; font-size: .85rem; }
-  .motion-toggle {
-                   min-height: 44px; padding: 8px 14px; color: var(--foam);
-                   background: rgba(4,22,29,.85); border: 1px solid var(--mist); border-radius: 6px; font-size: .85rem; }
-  main { overflow-wrap: anywhere; max-width: 1040px; margin: 0 auto; padding: 24px 16px 56px; }
-  .lead { max-width: 62ch; margin: 0 auto 40px; text-align: center; color: var(--mist); text-wrap: balance; }
-  .lead strong { color: var(--foam); font-weight: 400; }
+  .site-nav, .dive, .tag, .chapter, .film-label {
+    text-transform: uppercase; font: 600 .78rem/1.4 system-ui, sans-serif; letter-spacing: .16em;
+  }
+  .site-nav {
+    position: sticky; top: 0; z-index: 3; min-height: 76px; margin-bottom: -76px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    padding: 6px var(--edge); background: #04161ef5;
+  }
+  @supports (animation-timeline: scroll()) {
+    .site-nav { animation: submerge linear both; animation-timeline: scroll(root); animation-range: 0 70px; }
+    @keyframes submerge { from { background: transparent; } to { background: #04161ef5; } }
+  }
+  .ship { width: 54px; margin-right: auto; color: var(--foam); }
+  .site-nav a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 3vw;
+                text-decoration: none; color: var(--foam); }
+  .site-nav a:hover, .dive:hover { color: var(--glow); }
+  #content, #film, #pictures, #about, #status { scroll-margin-top: calc(78px + 3.2rem); }
+  /* End the film in a band of deep water. A viewport-sized background
+     is excluded from Chromium's LCP candidates, hiding poster timing. */
+  .hero { border-bottom: 16px solid var(--deep); display: grid; align-items: center; position: relative; min-height: max(100svh, 420px);
+          padding: 90px var(--edge) 128px; isolation: isolate; overflow: hidden; }
+  .hero video, .hero img, .hero::after { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+  .hero::after { content: ""; z-index: -1;
+    background: linear-gradient(#01141eda, transparent 22%, #01203258 47%, #01192645 62%, var(--deep)),
+                radial-gradient(ellipse at 50% 23%, transparent 30%, #00162073); }
+  .title { text-align: center; text-shadow: 0 2px 14px #001c29; min-width: 0; }
+  h1 { width: min(100%, 96svh, 62rem); margin: auto; }
+  .wordmark { display: block; width: 100%; filter: drop-shadow(0 3px 14px #00223480); }
+  .sub { display: flex; align-items: center; justify-content: center; gap: .65em; margin: 0;
+         font: italic clamp(1.7rem, 3.9vw, 3.8rem)/1.1 var(--serif); letter-spacing: .01em; text-wrap: balance; }
+  .sub::before, .sub::after { content: ""; width: min(10vw, 110px); height: 1px; background: linear-gradient(90deg, transparent, var(--glow)); }
+  .sub::after { transform: rotate(180deg); }
+  .hero-foot { position: absolute; inset: auto var(--edge) 20px; display: grid; align-items: end;
+               grid-template-columns: 1fr auto 1fr; }
+  .tag, .dive { display: flex; align-items: center; gap: 14px; color: var(--foam); text-decoration: none; margin: 0; }
+  .tag { min-height: 44px; letter-spacing: .11em; }
+  .tag svg, .dive svg { flex: none; color: var(--glow); }
+  .dive { flex-direction: column; padding: 5px 8px 0; }
+  .hero-controls { min-width: 0; display: flex; justify-content: end; align-items: center; gap: 12px; }
+  .hero-status { position: absolute; right: 0; bottom: calc(100% + 10px); max-width: 32ch; margin: 0;
+                 padding: 8px 14px; background: var(--deep); font-size: .9rem; }
+  .motion-toggle { display: flex; align-items: center; justify-content: center; flex: none; width: 46px; height: 46px; color: var(--foam);
+                   background: #04233155; border: 1px solid #fff9e98c; border-radius: 50%; font-size: 0; }
+  .motion-toggle::before { content: ""; border-left: 11px solid; border-block: 7px solid transparent; margin-left: 3px; }
+  .motion-toggle[data-action="pause"]::before { width: 6px; height: 14px; border: 0; border-inline: 3px solid; margin: 0; }
+  .motion-toggle[data-action="cancel"]::before { width: 12px; height: 12px; background: currentColor; border: 0; margin: 0; }
+  .motion-toggle:hover { border-color: var(--glow); color: var(--glow); }
+  .hero[data-playback="error"] .motion-toggle { width: auto; max-width: 100%; min-height: 46px; height: auto; font-size: .85rem;
+                                                padding: 8px 16px; border-radius: 24px; background: var(--deep); }
+  .hero[data-playback="error"] .motion-toggle::before { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .title { animation: surface 1.2s ease-out; }
+    @keyframes surface { from { transform: translateY(14px); opacity: .35; } }
+    .dive svg { transition: transform .35s ease; }
+    .dive:hover svg { transform: translateY(6px); }
+  }
+  @media (max-width: 700px) {
+    .site-nav { font-size: .6875rem; letter-spacing: .08em; }
+    .site-nav a { min-width: 44px; margin-left: 0; justify-content: center; padding-inline: 1vw; }
+    .ship { width: 40px; margin-right: 0; }
+    .hero { padding-inline: 4vw; }
+    .hero-foot { bottom: 10px; grid-template-columns: 1fr auto; }
+    .dive { position: absolute; bottom: 72px; justify-self: center; gap: 8px; }
+    .tag { font-size: .72rem; }
+    .hero-status { bottom: 64px; z-index: 1; }
+    .hero:has(.hero-status:not([hidden])) .dive, .hero[data-playback="error"] .tag { display: none; }
+    .hero-controls { grid-column: 2; }
+    .hero[data-playback="error"] .hero-controls { grid-column: 1 / -1; }
+  }
+  @media (max-height: 520px) {
+    .hero { min-height: max(100svh, 330px); padding-block: 75px; }
+    .hero-foot { bottom: 0; }
+    .sub { font-size: 1.5rem; }
+    .dive { flex-direction: row; bottom: 0; min-height: 44px; }
+    .dive svg { height: 20px; }
+    .tag { font-size: .63rem; }
+  }
+  @media (max-height: 520px) and (max-width: 700px) {
+    .tag { font-size: 0; }
+  }
+  main { overflow-wrap: anywhere; max-width: 1440px; margin: 0 auto; padding: 0 min(var(--edge), 72px) 56px; }
   .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0;
                      overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-  .film { position: relative; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #020d12; }
+  .film { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #020d12; }
   .film iframe { display: block; width: 100%; height: 100%; border: 0; }
   .film-preview { position: relative; display: grid; place-items: center; align-content: center; gap: 14px;
                   width: 100%; height: 100%; padding: 16px; border: 0; color: var(--foam);
@@ -76,7 +138,7 @@
     .film-preview img, .film-play { transition: opacity .4s ease, color .2s ease, border-color .2s ease, background-color .2s ease; }
   }
   .film-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: 12px;
-               margin: 6px 0 40px; font-size: .85rem; color: var(--mist); }
+               margin: 6px 0 0; font-size: .85rem; color: var(--mist); }
   .film-status { margin: 0 auto 0 0; }
   .film-status:not(.is-shown) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .film-reload { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--glow);
@@ -85,14 +147,6 @@
   .filmlink a { color: var(--mist); text-decoration-color: rgba(159,198,200,.4); }
   .filmlink a:hover { color: var(--glow); text-decoration-color: currentColor; }
   .filmlink span::before { content: "·"; margin: 0 .6em; opacity: .6; }
-  .filmlink span { opacity: .75; }
-  .shots { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin: 0; padding: 0; list-style: none; }
-  .shots img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; }
-  .shots span { display: block; margin-top: 6px; font-size: .85rem; letter-spacing: .08em; color: var(--mist); }
-  .shots a { display: block; text-decoration: none; cursor: zoom-in; }
-  .shots a:hover img { outline: 1px solid rgba(127,227,212,.7); outline-offset: 3px; }
-  .shots a:hover span { color: var(--foam); }
-  .gallery-hint { margin: 0 0 12px; color: var(--mist); font-size: .9rem; }
   /* Enlarged viewer: full-bleed and calm; no transitions or animation (t139). */
   .gallery { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0;
              border: 0; background: #02090d; color: var(--foam); overflow: hidden; }
@@ -147,19 +201,86 @@
     .gallery-toolbar { padding-top: 2px; padding-bottom: 0; }
     .gallery-bottom { padding-top: 4px; padding-bottom: 8px; }
   }
-  h2 { margin: 56px 0 12px; font-weight: 400; font-size: 1rem; letter-spacing: .3em; text-transform: uppercase; color: var(--glow); }
-  section p { max-width: 68ch; margin: 0 0 12px; color: var(--mist); }
-  .status-head { margin: 20px 0 6px; font-weight: 400; font-size: .8rem; letter-spacing: .16em; text-transform: uppercase; color: var(--mist); opacity: .75; text-wrap: balance; }
-  .status-list { max-width: 68ch; margin: 0 0 12px; padding-left: 1.2em; color: var(--mist); }
-  .status-list li { margin: 0 0 4px; text-wrap: pretty; }
-  footer { border-top: 1px solid var(--water); margin-top: 56px; padding-top: 20px; font-size: .9rem; color: var(--mist); }
-  footer p { margin: 0 0 8px; max-width: 80ch; }
+  h2, h3, p { margin: 0; }
+  h2, .story h3 { font: 400 clamp(2.6rem, 5vw, 4.8rem)/1.02 var(--serif); letter-spacing: -.035em; text-wrap: balance; }
+  h2 em { color: var(--glow); }
+  .chapter { display: flex; align-items: center; gap: 16px; color: var(--glow); margin-bottom: 24px; }
+  .chapter::before { content: ""; height: 1px; width: 42px; background: currentColor; }
+  section { padding-block: clamp(78px, 8vw, 118px); }
+  section + section, footer { border-top: 1px solid var(--line); }
+  section p, footer { color: var(--mist); text-wrap: pretty; }
+  /* A direct #film visit must put the whole hero above the viewport,
+     including when the section title has a generous scroll margin. */
+  .feature { padding-top: max(100px, 6rem); }
+  .lead { max-width: 38ch; margin: 24px 0 32px; }
+  .gallery-hint { margin: 16px 0 30px; font-size: .95rem; }
+  .shots { display: grid; gap: 28px 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0;
+           list-style: none; counter-reset: still; }
+  .shots li { counter-increment: still; }
+  .shots li:nth-child(6n+1), .shots li:nth-child(6n) { grid-column: span 2; }
+  .shots a { display: block; text-decoration: none; cursor: zoom-in; }
+  .shots img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+  .shots span { display: flex; align-items: baseline; gap: 10px; margin-top: 10px; color: var(--foam);
+                font: 1.15rem/1.2 var(--serif); }
+  @media (max-width: 370px) {
+    .shots span { font-size: 1rem; gap: 5px; }
+    .shots span::before { display: none; }
+  }
+  .shots span::before { flex: none; content: counter(still, decimal-leading-zero); font: .7rem system-ui, sans-serif;
+                        font-variant-numeric: tabular-nums; color: var(--glow); letter-spacing: .1em; }
+  .shots a:hover span { color: var(--glow); }
+  .shots a:hover img { outline: 1px solid var(--glow); outline-offset: 3px; }
+  .story h3 { font-size: 2rem; margin-bottom: 18px; }
+  .story p { max-width: 70ch; }
+  .story p + p { margin-top: 1em; }
+  footer, .notes { display: grid; gap: 32px; }
+  .notes { margin-top: 2rem; }
+  .status .lead { margin-bottom: 0; }
+  .status-head { font-size: 1.125rem; font-weight: 500; text-wrap: balance; line-height: 1.4; }
+  .status-list { color: var(--mist); margin: 12px 0 24px; padding: 0; list-style: none; }
+  .status-list li { padding: .5em 0; border-top: 1px solid var(--line); }
+  footer { padding-top: 40px; font-size: .875rem; gap: 20px; }
+  .byline { display: flex; align-items: center; gap: .4em; color: var(--foam); }
+  .byline .ship { color: var(--glow); margin-right: 12px; }
+  @media (min-width: 760px) {
+    .feature, .story, .status { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: min(6vw, 88px); }
+    .feature { align-items: start; }
+    .story h2, .status h2, .feature h2 { font-size: clamp(2.6rem, 4.7vw, 4.6rem); }
+    .gallery-intro { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 44px; gap: 1em; }
+    .gallery-hint { margin: 0; }
+    .shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 24px; }
+    .shots li:nth-child(6n+1), .shots li:nth-child(5), .shots li:nth-child(10) { grid-column: span 2; grid-row: span 2; }
+    .shots li:nth-child(6n) { grid-column: auto; }
+
+    .shots span { font-size: 1.35rem; gap: 16px; }
+    .notes, footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4vw; }
+    .notes { margin-top: 48px; }
+    footer { row-gap: 22px; }
+    footer p:nth-child(3) { grid-column: 2; grid-row: 1 / span 2; }
+  }
+  @media (max-width: 1000px) {
+    .feature, .story, .status { display: block; }
+    .story h2, .status .lead { margin-bottom: 32px; }
+    .feature h2, .story h2, .status h2, .gallery-intro h2 { font-size: clamp(2rem, 10.6vw, 3rem); }
+    .gallery-intro { display: block; }
+    .gallery-hint { margin-top: 12px; }
+  }
+  @media (max-height: 520px) {
+    #content, #film, #pictures, #about, #status { scroll-margin-top: 128px; }
+  }
 </style>
   <script data-goatcounter="https://h0bb3.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
 <nav class="site-nav" aria-label="On this page">
+  <svg class="ship" aria-hidden="true" viewBox="0 0 64 48" fill="currentColor">
+    <g id="ship">
+      <path d="M6 25Q13 35 32 34T58 25Q54 40 32 40T6 25ZM30 2H32V32H30ZM28 6V30Q17 27 10 30Q22 21 28 6ZM34 9Q41 12 49 10Q46 20 53 28Q45 26 34 31Q39 21 34 9Z"/>
+      <path fill="none" stroke="currentColor" stroke-width="1.8" d="M8 29C1 20 9 18 10 23M56 29C63 20 55 18 54 23M10 44Q15 41 21 44T32 44T43 44T54 44"/>
+      <path d="M32 2Q38 5 45 2L38 7L32 5Z"/>
+    </g>
+  </svg>
   <a href="#film">Film</a>
   <a href="#pictures">Pictures</a>
   <a href="#about">About</a>
@@ -171,118 +292,153 @@
     <source data-src="img/hero.mp4?v=bf2d7b694c69" type="video/mp4">
   </video>
   <div class="title" tabindex="-1">
-    <h1>NOATUN</h1>
+    <h1>
+      <span class="visually-hidden">Noatun</span>
+      <svg class="wordmark" aria-hidden="true" viewBox="0 0 756 141" fill="currentColor">
+        <defs>
+          <path id="letter-n" d="M1 4H24L96 91V23Q96 7 81 6V4H115V6Q102 7 102 23V120H100L20 24V98Q20 114 35 115V117H1V115Q14 114 14 98V22Q14 9 1 6Z"/>
+        </defs>
+        <use href="#letter-n"/>
+        <path fill-rule="evenodd" d="M192 1C227 1 251 25 251 59S226 120 191 120C155 120 132 95 132 62S157 1 192 1ZM190 5C164 5 148 27 148 57S164 116 193 116C219 116 235 95 235 64S219 5 190 5Z"/>
+        <path d="M259 117V115Q269 114 275 101L318 0H320L363 102Q368 114 378 115V117H337V115Q351 114 346 103L313 22L281 102Q276 114 290 115V117Z"/>
+        <path d="M256 93C304 35 339 126 411 80C347 143 300 48 256 93Z"/>
+        <path d="M373 1Q378 4 391 4H451Q464 4 469 1L470 26H468Q465 9 451 9H428V100Q428 114 442 115V117H400V115Q414 114 414 100V9H391Q377 9 374 26H372Z"/>
+        <path d="M486 4H528V6Q514 7 514 20V76C514 127 587 127 587 74V21Q587 7 573 6V4H607V6Q593 7 593 21V74C593 135 500 135 500 76V20Q500 7 486 6Z"/>
+        <use href="#letter-n" x="640"/>
+      </svg>
+    </h1>
     <p class="sub">Sunken Gardens</p>
-    <p class="tag">A diving garden in VR, native on Meta Quest 3</p>
   </div>
-  <div class="hero-controls">
-    <p class="hero-status" id="hero-status" role="status" hidden></p>
-    <button class="motion-toggle" type="button" aria-controls="hero-video" aria-describedby="hero-status" hidden>Pause background video</button>
+  <div class="hero-foot">
+    <p class="tag">
+      <svg aria-hidden="true" width="30" height="22" viewBox="0 0 32 22" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M2 9Q3 4 7 4H25Q29 4 30 9L31 15Q31 19 27 19H22C19 19 19 15 16 15S13 19 10 19H5Q1 19 1 15Z"/>
+        <path d="M6 4Q8 1 12 1H20Q24 1 26 4"/>
+      </svg>
+      VR for Meta Quest&nbsp;3
+    </p>
+    <a class="dive" href="#film">Dive in<svg aria-hidden="true" width="20" height="32" viewBox="0 0 20 32" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 0V30M2 22L10 30L18 22"/></svg></a>
+    <div class="hero-controls">
+      <p class="hero-status" id="hero-status" role="status" hidden></p>
+      <button class="motion-toggle" type="button" aria-controls="hero-video" aria-describedby="hero-status" hidden>Pause background video</button>
+    </div>
   </div>
 </header>
 
 <main id="content" tabindex="-1">
-  <p class="lead">
-    <strong>Slip under the surface and swim.</strong> Kelp forests, coral, sunken
-    ruins and the animals that live among them, with nothing to win and
-    nowhere you have to be. You steer by looking where you want to go.
-  </p>
-
-  <section aria-labelledby="film">
-  <h2 id="film" tabindex="-1">Film</h2>
-  <div class="film" id="film-player">
-    <a class="film-preview" href="https://youtu.be/LKpfEWuEbvA">
-      <img src="img/hero.jpg?v=588aaa405df5" width="1600" height="900" loading="lazy" alt="">
-      <span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>
-      <span class="film-label">Play the film</span>
-    </a>
-  </div>
-  <div class="film-meta">
-    <p class="film-status" role="status"></p>
-    <button class="film-reload" type="button" aria-controls="film-player" hidden>Reload player</button>
-    <p class="filmlink"><a href="https://youtu.be/LKpfEWuEbvA">Watch on YouTube</a> <span>4K, 85 seconds</span></p>
-  </div>
+  <section class="feature" aria-labelledby="film">
+    <div>
+      <p class="chapter">01 &nbsp; Film</p>
+      <h2 id="film" tabindex="-1">Swim where <em>you look.</em></h2>
+      <p class="lead">In Noatun, a turn of your head steers you through the water. Slip between the kelp and follow a school of fish over the drop-off.
+        There’s nothing to win and nowhere you have to be.</p>
+    </div>
+    <div>
+      <div class="film" id="film-player">
+        <a class="film-preview" href="https://youtu.be/LKpfEWuEbvA">
+          <img src="img/hero.jpg?v=588aaa405df5" width="1600" height="900" loading="lazy" alt="">
+          <span class="film-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>
+          <span class="film-label">Play the film</span>
+        </a>
+      </div>
+      <div class="film-meta">
+        <p class="film-status" role="status"></p>
+        <button class="film-reload" type="button" aria-controls="film-player" hidden>Reload player</button>
+        <p class="filmlink"><a href="https://youtu.be/LKpfEWuEbvA">Watch on YouTube</a> <span>4K, 85 seconds</span></p>
+      </div>
+    </div>
   </section>
 
   <section aria-labelledby="pictures">
-  <h2 id="pictures" tabindex="-1">Pictures</h2>
-  <p class="gallery-hint">Select a picture to explore it.</p>
-  <ul class="shots" aria-label="Game images">
-    <li><a data-gallery-id="great-white" href="img/great-white.webp" aria-label="View larger: A great white beyond the drop-off"><img src="img/great-white.webp" srcset="img/great-white-640.webp 640w, img/great-white.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A great white shark swimming through blue open water" loading="lazy" decoding="async"><span>A great white beyond the drop-off</span></a></li>
-    <li><a data-gallery-id="hammerheads" href="img/hammerheads.webp" aria-label="View larger: The hammerhead school"><img src="img/hammerheads.webp" srcset="img/hammerheads-640.webp 640w, img/hammerheads.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A school of hammerhead sharks swimming together in open water" loading="lazy" decoding="async"><span>The hammerhead school</span></a></li>
-    <li><a data-gallery-id="longship" href="img/longship.webp" aria-label="View larger: Sand, light and a sunken longship"><img src="img/longship.webp" srcset="img/longship-640.webp 640w, img/longship.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken Viking longship on the sandy seabed, with caustic light across the bottom" loading="lazy" decoding="async"><span>Sand, light and a sunken longship</span></a></li>
-    <li><a data-gallery-id="orca" href="img/orca.webp" aria-label="View larger: Orcas in the open sea"><img src="img/orca.webp" srcset="img/orca-640.webp 640w, img/orca.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="An orca bull in open blue water, a cow and a calf following behind him" loading="lazy" decoding="async"><span>Orcas in the open sea</span></a></li>
-    <li><a data-gallery-id="whale" href="img/whale.webp" aria-label="View larger: Humpback and calf"><img src="img/whale.webp" srcset="img/whale-640.webp 640w, img/whale.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A humpback whale and her calf passing through a kelp forest" loading="lazy" decoding="async"><span>Humpback and calf</span></a></li>
-    <li><a data-gallery-id="shark" href="img/shark.webp" aria-label="View larger: Shark"><img src="img/shark.webp" srcset="img/shark-640.webp 640w, img/shark.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A shark gliding past, a shoal of small fish behind it" loading="lazy" decoding="async"><span>Shark</span></a></li>
-    <li><a data-gallery-id="manta" href="img/manta.webp" aria-label="View larger: Manta"><img src="img/manta.webp" srcset="img/manta-640.webp 640w, img/manta.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A manta ray seen from below, gliding between kelp under a shoal of small fish" loading="lazy" decoding="async"><span>Manta</span></a></li>
-    <li><a data-gallery-id="reef" href="img/reef.webp" aria-label="View larger: Reef fish"><img src="img/reef.webp" srcset="img/reef-640.webp 640w, img/reef.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="Clownfish among kelp above a coral bed" loading="lazy" decoding="async"><span>Reef fish</span></a></li>
-    <li><a data-gallery-id="statue" href="img/statue.webp" aria-label="View larger: Venus de Milo"><img src="img/statue.webp" srcset="img/statue-640.webp 640w, img/statue.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The Venus de Milo standing among coral and fallen column drums" loading="lazy" decoding="async"><span>Venus de Milo</span></a></li>
-    <li><a data-gallery-id="tholos" href="img/tholos.webp" aria-label="View larger: Sunken ruins"><img src="img/tholos.webp" srcset="img/tholos-640.webp 640w, img/tholos.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A ring of sunken columns among kelp and coral" loading="lazy" decoding="async"><span>Sunken ruins</span></a></li>
-    <li><a data-gallery-id="submarine" href="img/submarine.webp" aria-label="View larger: The submarine"><img src="img/submarine.webp" srcset="img/submarine-640.webp 640w, img/submarine.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="A sunken submarine on the seabed, its tower and deck gun before a kelp forest" loading="lazy" decoding="async"><span>The submarine</span></a></li>
-    <li><a data-gallery-id="night" href="img/night.webp" aria-label="View larger: Night dive"><img src="img/night.webp" srcset="img/night-640.webp 640w, img/night.webp 1280w" sizes="(min-width: 1040px) 328px, (min-width: 896px) calc((100vw - 56px) / 3), (min-width: 604px) calc((100vw - 44px) / 2), calc(100vw - 32px)" width="1280" height="720" alt="The seabed at night, lit by drifting points of green light" loading="lazy" decoding="async"><span>Night dive</span></a></li>
-  </ul>
-  </section>
-
-  <section aria-labelledby="about">
-    <h2 id="about" tabindex="-1">What it is</h2>
-    <p>Every dive is a world grown from a seed: its own seabed, rock, gardens
-      and landmarks, by day, at dusk or at night. Ripples run across sandy
-      clearings, and moving patterns of light &mdash; caustics &mdash; play
-      over the bottom. Among the kelp and coral you may find sunken temples,
-      statues or a Viking longship lying on its side in the sand. Small squid
-      or jellyfish drift in the water.</p>
-    <p>Sharks, turtles, mantas or reef fish swim through the garden.
-      Out beyond the drop-off, you can meet a humpback with her calf, a pod
-      of orcas, a solitary great white or a school of hammerheads. The big
-      animals bend through their turns, glide and put on bursts of speed.
-      Some come closer to circle or look at the diver before returning to
-      open water; now and then one makes a fast pass or turns straight at
-      you.</p>
-    <p>Small fish make way for a diver who swims into their school, then
-      drift back together. The orcas and sharks are heard before they are
-      seen: clicks and whistles from the orcas, a low push of water from a
-      passing shark, each coming from where the animal is.</p>
-    <p>It runs natively on the headset, with no computer attached. All
-      pictures on this page are rendered by the app itself.</p>
-  </section>
-
-  <section>
-    <h2>The name</h2>
-    <p>In Norse myth, N&oacute;at&uacute;n is the home of Nj&ouml;r&eth;r, god of the sea,
-      of wind and of those who sail and fish. The name means roughly
-      &ldquo;the place of ships&rdquo;: a harbour by the water. His wife
-      Ska&eth;i, who came from the mountains, could not sleep there for the
-      crying of the gulls.</p>
-  </section>
-
-  <section>
-    <h2>How it is built</h2>
-    <p>Noatun is written in Rust. The <a href="https://bevy.org">Bevy</a>
-      engine runs the app, the sound and the input, and OpenXR
-      (through <a href="https://github.com/awtterpip/bevy_oxr">bevy_mod_openxr</a>)
-      connects it to the headset. The picture comes from a renderer of its
-      own on <a href="https://wgpu.rs">wgpu</a> and Vulkan: the fog, the
-      caustics, the light shafts, the plants and the animals are hand-written
-      WGSL shaders, carried over from the original&rsquo;s WebGPU ones.</p>
-  </section>
-
-  <section aria-labelledby="status">
-    <h2 id="status" tabindex="-1">Status</h2>
-    <p>In development. There is no download yet; progress is written up in
-      <a href="https://h0bb3.github.io/log/2026/11/22/noatun-sunken-gardens.html">the log</a>.</p>
-    <h3 class="status-head">Tried in the headset</h3>
-    <ul class="status-list">
-      <li>The big animals&rsquo; turns and close passes</li>
-      <li>The reef sharks among the rock</li>
+    <p class="chapter">02 &nbsp; Pictures</p>
+    <div class="gallery-intro">
+      <h2 id="pictures" tabindex="-1">Below <em>the surface</em></h2>
+      <p class="gallery-hint">Select a picture to explore it.</p>
+    </div>
+    <ul class="shots" aria-label="Game images">
+      <li><a data-gallery-id="great-white" href="img/great-white.webp" aria-label="View larger: A great white beyond the drop-off"><img src="img/great-white.webp" srcset="img/great-white-640.webp 640w, img/great-white.webp 1280w" sizes="(min-width: 1440px) 856px, (min-width: 760px) calc(60vw - 8px), min(90vw, 100vw - 40px)" width="1280" height="720" alt="A great white shark swimming through blue open water" loading="lazy" decoding="async"><span>A great white beyond the drop-off</span></a></li>
+      <li><a data-gallery-id="hammerheads" href="img/hammerheads.webp" aria-label="View larger: Hammerheads"><img src="img/hammerheads.webp" srcset="img/hammerheads-640.webp 640w, img/hammerheads.webp 1280w" sizes="(min-width: 1440px) 416px, (min-width: 760px) calc(30vw - 16px), min(45vw - 7px, 50vw - 27px)" width="1280" height="720" alt="A school of hammerhead sharks swimming together in open water" loading="lazy" decoding="async"><span>Hammerheads</span></a></li>
+      <li><a data-gallery-id="longship" href="img/longship.webp" aria-label="View larger: Viking longship"><img src="img/longship.webp" srcset="img/longship-640.webp 640w, img/longship.webp 1280w" sizes="(min-width: 1440px) 416px, (min-width: 760px) calc(30vw - 16px), min(45vw - 7px, 50vw - 27px)" width="1280" height="720" alt="A sunken Viking longship on the sandy seabed, with caustic light across the bottom" loading="lazy" decoding="async"><span>Viking longship</span></a></li>
+      <li><a data-gallery-id="orca" href="img/orca.webp" aria-label="View larger: Orcas"><img src="img/orca.webp" srcset="img/orca-640.webp 640w, img/orca.webp 1280w" sizes="(min-width: 1440px) 416px, (min-width: 760px) calc(30vw - 16px), min(45vw - 7px, 50vw - 27px)" width="1280" height="720" alt="Four orcas swimming past a rock pinnacle, a calf between two adults" loading="lazy" decoding="async"><span>Orcas</span></a></li>
+      <li><a data-gallery-id="shark" href="img/shark.webp" aria-label="View larger: Reef shark"><img src="img/shark.webp" srcset="img/shark-640.webp 640w, img/shark.webp 1280w" sizes="(min-width: 1440px) 856px, (min-width: 760px) calc(60vw - 8px), min(45vw - 7px, 50vw - 27px)" width="1280" height="720" alt="A reef shark passing between tall kelp fronds with a second shark in the distance" loading="lazy" decoding="async"><span>Reef shark</span></a></li>
+      <li><a data-gallery-id="whale" href="img/whale.webp" aria-label="View larger: Humpback &amp; calf"><img src="img/whale.webp" srcset="img/whale-640.webp 640w, img/whale.webp 1280w" sizes="(min-width: 1440px) 416px, (min-width: 760px) calc(30vw - 16px), min(90vw, 100vw - 40px)" width="1280" height="720" alt="A humpback whale and her calf silhouetted against the sunlit surface" loading="lazy" decoding="async"><span>Humpback &amp; calf</span></a></li>
+      <li><a data-gallery-id="manta" href="img/manta.webp" aria-label="View larger: Manta"><img src="img/manta.webp" srcset="img/manta-640.webp 640w, img/manta.webp 1280w" sizes="(min-width: 1440px) 856px, (min-width: 760px) calc(60vw - 8px), min(90vw, 100vw - 40px)" width="1280" height="720" alt="A manta ray banking among kelp with a shoal of fish behind it" loading="lazy" decoding="async"><span>Manta</span></a></li>
+      <li><a data-gallery-id="reef" href="img/reef.webp" aria-label="View larger: Reef fish"><img src="img/reef.webp" srcset="img/reef-640.webp 640w, img/reef.webp 1280w" sizes="(min-width: 1440px) 416px, (min-width: 760px) calc(30vw - 16px), min(45vw - 7px, 50vw - 27px)" width="1280" height="720" alt="A school of clownfish in a clearing between tall strands of kelp" loading="lazy" decoding="async"><span>Reef fish</span></a></li>
+      <li><a data-gallery-id="statue" href="img/statue.webp" aria-label="View larger: Venus de Milo"><img src="img/statue.webp" srcset="img/statue-640.webp 640w, img/statue.webp 1280w" sizes="(min-width: 1440px) 416px, (min-width: 760px) calc(30vw - 16px), min(45vw - 7px, 50vw - 27px)" width="1280" height="720" alt="The Venus de Milo standing among coral and fallen column drums" loading="lazy" decoding="async"><span>Venus de Milo</span></a></li>
+      <li><a data-gallery-id="tholos" href="img/tholos.webp" aria-label="View larger: Sunken ruins"><img src="img/tholos.webp" srcset="img/tholos-640.webp 640w, img/tholos.webp 1280w" sizes="(min-width: 1440px) 856px, (min-width: 760px) calc(60vw - 8px), min(45vw - 7px, 50vw - 27px)" width="1280" height="720" alt="A ring of sunken columns among kelp and coral" loading="lazy" decoding="async"><span>Sunken ruins</span></a></li>
+      <li><a data-gallery-id="submarine" href="img/submarine.webp" aria-label="View larger: Submarine"><img src="img/submarine.webp" srcset="img/submarine-640.webp 640w, img/submarine.webp 1280w" sizes="(min-width: 1440px) 416px, (min-width: 760px) calc(30vw - 16px), min(45vw - 7px, 50vw - 27px)" width="1280" height="720" alt="A sunken submarine on the seabed, its tower and deck gun before a kelp forest" loading="lazy" decoding="async"><span>Submarine</span></a></li>
+      <li><a data-gallery-id="night" href="img/night.webp" aria-label="View larger: Night dive"><img src="img/night.webp" srcset="img/night-640.webp 640w, img/night.webp 1280w" sizes="(min-width: 1440px) 416px, (min-width: 760px) calc(30vw - 16px), min(90vw, 100vw - 40px)" width="1280" height="720" alt="The seabed at night, lit by drifting points of green light" loading="lazy" decoding="async"><span>Night dive</span></a></li>
     </ul>
-    <h3 class="status-head">Implemented, not yet tried in the headset</h3>
-    <ul class="status-list">
-      <li>The sound of the orcas and sharks</li>
-      <li>Small fish making way for the diver</li>
-      <li>Reef fish whose school splits around the diver and closes again</li>
-      <li>Orcas and hammerheads swimming as one group behind a leader, with the orca calf at its mother&rsquo;s side</li>
-      <li>Reef sharks that dart away from a diver who comes too close</li>
-    </ul>
+  </section>
+
+  <section class="story" aria-labelledby="about">
+    <div>
+      <p class="chapter">03 &nbsp; About</p>
+      <h2 id="about" tabindex="-1">Every dive <em>is different.</em></h2>
+    </div>
+    <div>
+      <p>Each world grows from a seed, with its own seabed, gardens and landmarks. You might arrive in daylight, at dusk or at night. Ripples run across sandy
+        clearings, and moving patterns of light &mdash; caustics &mdash; play
+        over the bottom. Among the kelp and coral you may find sunken temples,
+        statues or a Viking longship lying on its side in the sand. Small squid
+        or jellyfish drift in the water.</p>
+      <p>Sharks, turtles, mantas or reef fish swim through the garden.
+        Out beyond the drop-off, you can meet a humpback with her calf, a pod
+        of orcas, a solitary great white or a school of hammerheads. The big
+        animals bend through their turns, glide and put on bursts of speed.
+        Some come closer to circle or look at the diver before returning to
+        open water. Now and then one makes a fast pass or turns straight at
+        you.</p>
+      <p>Small fish make way for a diver who swims into their school, then
+        drift back together. The orcas and sharks are heard before they are
+        seen. An orca clicks and whistles. A passing shark makes a low rush of water. Turn towards the sound to find the animal.</p>
+      <p>It runs natively on the headset, with no computer attached. All
+        pictures on this page are rendered by the app itself.</p>
+      <div class="notes">
+        <div>
+          <h3>The name</h3>
+          <p>In Norse myth, N&oacute;at&uacute;n is the home of Nj&ouml;r&eth;r, god of the sea,
+            of wind and of those who sail and fish. The name means roughly
+            &ldquo;the place of ships&rdquo;, a harbour by the water. His wife
+            Ska&eth;i, who came from the mountains, could not sleep there for the
+            crying of the gulls.</p>
+        </div>
+        <div>
+          <h3>How it’s built</h3>
+          <p>Noatun is written in Rust. The <a href="https://bevy.org">Bevy</a>
+            engine runs the app, the sound and the input, and OpenXR
+            (through <a href="https://github.com/awtterpip/bevy_oxr">bevy_mod_openxr</a>)
+            connects it to the headset. The picture comes from a renderer of its
+            own on <a href="https://wgpu.rs">wgpu</a> and Vulkan. The fog, the
+            caustics, the light shafts, the plants and the animals are hand-written
+            WGSL shaders, carried over from the original&rsquo;s WebGPU ones.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="status" aria-labelledby="status">
+    <div>
+      <p class="chapter">04 &nbsp; Status</p>
+      <h2 id="status" tabindex="-1">In <em>development</em></h2>
+      <p class="lead">There’s no download yet. Follow the project in
+        <a href="https://h0bb3.github.io/log/2026/11/22/noatun-sunken-gardens.html">the log</a>.</p>
+    </div>
+    <div class="status-details">
+      <h3 class="status-head">Tried in the headset</h3>
+      <ul class="status-list">
+        <li>The big animals&rsquo; turns and close passes</li>
+        <li>The reef sharks among the rock</li>
+      </ul>
+      <h3 class="status-head">Implemented, not yet tried in the headset</h3>
+      <ul class="status-list">
+        <li>The sound of the orcas and sharks</li>
+        <li>Small fish making way for the diver</li>
+        <li>Reef fish whose school splits around the diver and closes again</li>
+        <li>Orcas and hammerheads swimming as one group behind a leader, with the orca calf at its mother&rsquo;s side</li>
+        <li>Reef sharks that dart away from a diver who comes too close</li>
+      </ul>
+    </div>
   </section>
 
   <footer>
@@ -291,15 +447,18 @@
       water this keeps.</p>
     <p>The manta, the shark, the great white, the hammerheads, the turtle, the whale, the orcas, the reef fish,
       the submarine and one of the statues were generated with <a href="https://studio.tripo3d.ai/?utm_source=creator_invite&amp;utm_medium=linkcopy&amp;utm_campaign=referral_landing_page&amp;invite_code=WGGNL1&amp;uid=10421584" rel="sponsored noopener">Tripo</a>, an AI 3D generator
-      (an invite link: signing up through it supports this project).</p>
+      (signing up through this invite link supports the project).</p>
     <p>The statues from antiquity are 3D scans of plaster casts in the Royal
       Cast Collection of <a href="https://www.smk.dk/">SMK</a>, the National
-      Gallery of Denmark, which publishes them in the public domain: Laocoon
+      Gallery of Denmark, which publishes them in the public domain. They include Laocoon
       and his sons, the Poseidon of Artemision, the Venus de Milo, the
       Discobolus, Michelangelo&rsquo;s Moses and David, the Apollo Belvedere, the
       Belvedere Torso, the horse of Selene, the horse of Marcus Aurelius,
       a wounded warrior from Aphaia and a reclining lion.</p>
-    <p>Made by <a href="https://github.com/h0bb3">h0bb3</a>.</p>
+    <p class="byline">
+      <svg class="ship" aria-hidden="true" viewBox="0 0 64 48" fill="currentColor"><use href="#ship"/></svg>
+      <span>Made by <a href="https://github.com/h0bb3">h0bb3</a>.</span>
+    </p>
   </footer>
 </main>
 <dialog class="gallery" id="gallery" aria-labelledby="gallery-title" aria-describedby="gallery-caption" hidden>

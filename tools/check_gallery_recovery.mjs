@@ -10,8 +10,9 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
     ['landscape', { width: 844, height: 390 }, true],
   ]) {
     async function prepare() {
-      // DPR 1 keeps thumbnails at 640px, isolating all full-size gallery requests.
-      const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: 1 });
+      // Isolate viewer requests. A featured tile is 856 CSS px at desktop,
+      // so DPR 1 there would request the same file before the dialog opens.
+      const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 1 : 0.7 });
       await page.clock.install();
       const requests = [];
       await context.route(/\/img\/[^/]+\.webp(?:\?.*)?$/, route => {

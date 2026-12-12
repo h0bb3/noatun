@@ -79,6 +79,10 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         });
         assert(await page.locator('#hero-video').isVisible());
         assert.equal(await toggle.textContent(), 'Pause background video');
+        assert.equal(await toggle.getAttribute('data-action'), 'pause');
+        const box = await toggle.boundingBox();
+        assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
+        assert(box.y >= 0 && box.y + box.height <= viewport.height, 'Pause must fit in the initial viewport');
       }
       async function activate() { if (touch) await toggle.tap(); else await toggle.press('Enter'); }
       async function hidden(value) {
@@ -102,6 +106,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         assert.equal(await t.page.locator('.hero-status').textContent(), 'Loading background video…');
         assert(await t.page.locator('.hero-status').isVisible());
         assert.equal(await t.toggle.textContent(), 'Cancel background video');
+        assert.equal(await t.toggle.getAttribute('data-action'), 'cancel');
         await t.page.clock.fastForward(11000);
         await t.page.locator('#hero-video').evaluate(v => v.dispatchEvent(new Event('stalled')));
         await t.page.clock.fastForward(1001); // stalled must not reset the deadline.
