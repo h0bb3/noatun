@@ -61,10 +61,12 @@
     // the poster returns only before the first frame, on pause and on failure.
     video.hidden = !(state === 'playing' || (state === 'loading' && active && active.shown));
     toggle.hidden = motion.matches;
-    toggle.textContent = state === 'error' ? 'Retry background video' :
-      // Cancel only accompanies the visible loading line; a quiet load still offers Pause.
-      state === 'loading' && message ? 'Cancel background video' :
-      state === 'loading' || state === 'playing' || awaitingPoster() ? 'Pause background video' : 'Play background video';
+    // The icon and the accessible name must describe the same action, even while waiting.
+    const action = state === 'error' ? 'Retry' :
+      state === 'loading' && message ? 'Cancel' :
+      state === 'loading' || state === 'playing' || awaitingPoster() ? 'Pause' : 'Play';
+    toggle.dataset.action = action.toLowerCase();
+    toggle.title = toggle.textContent = action + ' background video';
     status.textContent = message;
     status.hidden = !message || motion.matches;
   }
