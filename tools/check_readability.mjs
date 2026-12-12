@@ -219,6 +219,36 @@ async function sectionFindings(page, width) {
   return issues;
 }
 
+// Browser chrome around the reading (t369, t370): once the page has
+// scrolled, the sticky navigation must hide the text beneath it, and the
+// page must declare its dark scheme so native scrollbars and controls do
+// not turn white for visitors whose system is light. Contexts here use
+// Playwright's default light scheme, so Canvas resolves dark only when
+// the page itself asks for it.
+async function chromeFindings(page, width) {
+  const { nav, canvas } = await page.evaluate(async () => {
+    const y = scrollY;
+    document.querySelector('#about')?.scrollIntoView();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const bar = document.querySelector('.site-nav');
+    const nav = bar && getComputedStyle(bar).backgroundColor;
+    const probe = document.createElement('div');
+    probe.style.background = 'Canvas';
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    window.scrollTo(0, y);
+    return { nav, canvas };
+  });
+  const channels = color => (color?.match(/[\d.]+/g) || []).map(Number);
+  const issues = [];
+  const [, , , alpha = 1] = channels(nav);
+  if (!nav || alpha < 1) issues.push({ rule: 'nav-translucent', target: '.site-nav', width, value: nav ?? null });
+  const [r, g, b] = channels(canvas);
+  if (!(r + g + b < 3 * 64)) issues.push({ rule: 'light-color-scheme', target: 'html', width, value: canvas });
+  return issues;
+}
+
 function requireClean({ failures, unusedBaseline }) {
   assert.deepEqual(failures, [], 'New or worse readability findings (see readability.json)');
   assert.deepEqual(unusedBaseline, [], 'Remove resolved entries from tools/readability-baseline.json');
@@ -282,6 +312,21 @@ async function checkFixtures(setup, passed) {
       assert.deepEqual((await sectionFindings(page, 320)).map(item => item.rule), expected, name);
     }
     passed(`About/Status check rejects ${sections.slice(1).map(([name]) => name).join(', ')}`);
+
+    const page2 = (meta, nav) => `<!doctype html>${meta}<style>body{margin:0;height:3000px}.site-nav{position:sticky;top:0;height:60px;background:${nav}}</style>
+      <nav class="site-nav"></nav><h2 id="about" style="margin-top:1500px">About</h2>`;
+    const dark = '<meta name="color-scheme" content="dark">';
+    for (const [name, html, expected] of [
+      ['dark page with opaque nav', page2(dark, '#04161e'), []],
+      ['translucent nav', page2(dark, '#04161ef5'), ['nav-translucent']],
+      ['no color scheme', page2('', '#04161e'), ['light-color-scheme']],
+    ]) {
+      // setContent reuses the document, which keeps an earlier color-scheme.
+      await page.goto('about:blank');
+      await page.setContent(html);
+      assert.deepEqual((await chromeFindings(page, 320)).map(item => item.rule), expected, name);
+    }
+    passed('page chrome check rejects a translucent sticky nav and a missing dark color scheme');
   } finally {
     await context.close();
   }
@@ -313,7 +358,7 @@ export async function checkReadability({ setup, origin, root, output, passed, lo
           });
           const run = await page.evaluate(measure, { width, state });
           report.runs.push(run);
-          if (state === 'page') report.sections.push(...await sectionFindings(page, width));
+          if (state === 'page') report.sections.push(...await sectionFindings(page, width), ...await chromeFindings(page, width));
           assert(run.copy.length && run.controls.length, `No ${state} copy or controls at ${width}`);
           await page.screenshot({ path: resolve(output, `readability-${width}-${state}.jpg`),
             fullPage: state === 'page', scale: 'css', quality: 90 });
@@ -340,9 +385,10 @@ export async function checkReadability({ setup, origin, root, output, passed, lo
     }
     Object.assign(report, compare(report.runs, accepted, report.font));
     requireClean(report);
-    assert.deepEqual(report.sections, [], 'About/Status scroll, type size or Status group headings (see readability.json)');
+    assert.deepEqual(report.sections, [], 'About/Status layout, Status headings, navigation or color scheme (see readability.json)');
     passed(`readability at ${SCREENS.map(([w]) => w).join('/')}: ${report.baselined.length} known findings, no new or stale entries`);
     passed('About and Status: no sideways scroll on phones, text at least 16px, each Status list named by its heading');
+    passed('page chrome: opaque navigation over scrolled text and a dark color scheme at every width');
   } catch (error) {
     report.error = error.message;
     throw error;

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Noatun: Sunken Gardens</title>
 <meta name="description" content="An underwater world to explore in VR, native on Meta Quest 3. Explore kelp forests and sunken ruins, with great whites, schools of hammerheads and caustic light over rippled sand.">
 <link rel="canonical" href="https://h0bb3.github.io/noatun/">
@@ -20,7 +21,7 @@
 <style>
   :root {
     --deep: #04161e; --water: #153740; --foam: #fff9e9; --mist: #b6cfd1;
-    --glow: #efcf97; --line: #ffffff30;
+    --glow: #efcf97; --line: #ffffff30; --quiet: #8fa9ab;
     --serif: Georgia, "Times New Roman", serif;
     --edge: clamp(16px, 5vw, 90px);
   }
@@ -41,11 +42,11 @@
   .site-nav {
     position: sticky; top: 0; z-index: 3; min-height: 76px; margin-bottom: -76px;
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    padding: 6px var(--edge); background: #04161ef5;
+    padding: 6px var(--edge); background: var(--deep);
   }
   @supports (animation-timeline: scroll()) {
     .site-nav { animation: submerge linear both; animation-timeline: scroll(root); animation-range: 0 70px; }
-    @keyframes submerge { from { background: transparent; } to { background: #04161ef5; } }
+    @keyframes submerge { from { background: transparent; } to { background: var(--deep); } }
   }
   .ship { width: 54px; margin-right: auto; color: var(--foam); }
   .site-nav a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 3vw;
@@ -267,7 +268,10 @@
   .status-list { margin: 12px 0 0; padding: 0; list-style: none; color: var(--mist); }
   .status-list li { padding: .6em 0; border-top: 1px solid var(--line); font-size: 1rem; }
   .status-list.is-tried li { color: var(--foam); }
-  footer { padding-top: 40px; font-size: 1rem; gap: 20px; }
+  /* A quiet colophon after chapter 04 (t368): a label, a lower tone and
+     tighter lines keep it from reading as a fifth section. */
+  footer { padding-top: 40px; font-size: 1rem; line-height: 1.5; gap: 14px; color: var(--quiet); }
+  footer .chapter { margin-bottom: 6px; }
   .byline { display: flex; align-items: center; gap: .4em; color: var(--foam); }
   .byline .ship { color: var(--glow); margin-right: 12px; }
   @media (min-width: 760px) {
@@ -281,8 +285,9 @@
     .shots li:nth-child(6n) { grid-column: auto; }
 
     .shots span { font-size: 1.35rem; gap: 16px; }
-    footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 4vw; }
-    footer p:nth-child(3) { grid-column: 2; grid-row: 1 / span 2; }
+    footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 4vw; }
+    footer .chapter { grid-column: 1 / -1; }
+    footer p:nth-child(4) { grid-column: 2; grid-row: 2 / span 2; }
   }
   @media (max-width: 1000px) {
     .feature, .story, .status { display: block; }
@@ -469,6 +474,7 @@
   </section>
 
   <footer>
+    <p class="chapter">Credits</p>
     <p>Based on <a href="https://github.com/Noniv/abyssal-garden">Abyssal Garden</a>
       by Maksymilian Dendura / Noniv (MIT licence), whose look, light and
       water this keeps.</p>
