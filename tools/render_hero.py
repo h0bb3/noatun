@@ -21,7 +21,7 @@ from pathlib import Path
 
 
 RENDER_OPTIONS = [
-    "--headless", "--size=2560", "--preset=high", "--q:world=26",
+    "--headless", "--size=2560", "--preset=high", "--q:world=26", "--q:feature_creature=shark",
     "--q:foveation=false", "--q:dynamic_resolution=false", "--q:dynamic_detail=false",
 ]
 CLEARANCE = {"minimum_metres": 0.4, "unsafe_frames": 0, "frames": 270}

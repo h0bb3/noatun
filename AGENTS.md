@@ -50,8 +50,8 @@ The film is silent H.264 High, yuv420p, 1280 × 720, 30 fps, 270 frames / 9 s,
 with MP4 metadata at the front for progressive playback. There is no WebM
 alternative. Since t287 a second encode, `img/hero-540.mp4` (960 × 540,
 CRF 30, otherwise the same contract), is served to windows up to
-1000 × 1000 px (phones either way round); see t287 below. The camera travels forward and cuts back on looping, as in
-the original; this is not a seamless circular camera path.
+1000 × 1000 px (phones either way round); see t287 and t291 below. The t316
+camera tracks a reef shark and cuts back to the opening angle at the loop.
 
 The video source is deliberately stored in `data-src`, with `preload="none"`.
 JavaScript attaches it only when reduced motion is off. CSS alone cannot
@@ -73,8 +73,8 @@ added to the camera and target heights, fov 0.85, animation starting at
 right, the first camera key and its target were shifted 3 m to camera-left
 in the horizontal plane. The final key stays in its original position,
 so the offset smoothly disappears during the shot. Moving the whole path
-left instead brings other leaves too close later. `tools/hero-shot.json`
-saves the adjusted coordinates explicitly.
+left instead brings other leaves too close later. The previous version of
+`tools/hero-shot.json` at 8758d72 preserves those coordinates.
 Do not silently regenerate the coordinates when the world generator changes;
 inspect the resulting path for obstructions and composition.
 
@@ -99,8 +99,8 @@ python3 tools/render_hero.py /absolute/path/to/noatun-impl
 ```
 
 The script builds from `native/` to select the pinned toolchain. It renders
-the saved shot at `--size=2560 --preset=high --q:world=26`, with foveation,
-dynamic resolution and dynamic detail disabled. The renderer averages two
+the saved shot at `--size=2560 --preset=high --q:world=26 --q:feature_creature=shark`,
+with foveation, dynamic resolution and dynamic detail disabled. The renderer averages two
 subpixel samples and crops its square render to a 2560 × 1440 master.
 The web encode uses Lanczos downsampling and libx264 slow / CRF 25; the
 phone encode the same at 960 × 540 / CRF 30. The
@@ -725,7 +725,7 @@ make an automated link check pass.
 
 ## Slow connections pick the small film (t291)
 
-- hero.mp4 averages 3.4 Mbit/s and froze 20 times (8.8 s of 20 s) at
+- At t291 hero.mp4 averaged 3.4 Mbit/s and froze 20 times (8.8 s of 20 s) at
   1440 px on the Slow 4G profile, whose `effectiveType` is still `4g`.
   `hero-playback.js` now takes the first (smallest) source, hero-540.mp4,
   at any window size when the hero poster (which loads before the film
@@ -798,11 +798,37 @@ make an automated link check pass.
 | tholos | 26 | — | around¹ | 18, 2, 146, 6.4 | 0.74 | 12 |
 
 ¹ Use `"around":[10.599292755126953,-39.75,10.285308837890625]` instead of
-follow. The longship, statue, submarine, night view, hero encodes and
-poster are unchanged.
+follow. The longship, statue, submarine and night view are unchanged.
 
 The t185/t206 controlled network cases run desktop at DPR 0.7 so even
 856px tiles use the 640w candidate and the tests can stall every viewer
 request independently. At DPR 1 Chromium had already fetched or joined
 those exact URLs for the large tiles. The normal gallery suite verifies
 the real first group at desktop DPR 1 and both phone orientations at DPR 2.
+
+## Reef shark hero (t316, 2026-12-12)
+
+- `tools/hero-shot.json` follows creature 0 in world 26. The four keys
+  move from a three-quarter view to a broadside view and fall behind
+  the shark over 9 s. Start at animation time 5 s with fov 0.79 and no
+  easing. Keep `--q:feature_creature=shark` in the certified render options
+  so the renderer selects the intended subject.
+- Fresh `tools/render_hero.py` run on homarchy from the same clean
+  c827fd324a93f9475ce51305dcb71e57b890020d worktree as the stills above.
+  The local site worktree noatun-site-t316 holds run
+  `20261212T124129Z-869344-7886c6` under `.local/hero/runs/` with v2
+  provenance and 0/270 unsafe frames. Master SHA-256
+  `58dcc7fe5a75eaa2813711b39e676e99012d95cccd124b38f7226e457e977f94`.
+  Final encode run `20261212T124918Z-929679-c8a681` reverified the master
+  and records the hashes of both films, the poster and the finished HTML.
+  Both MP4s came directly from that 2560 × 1440 master. The 720p encode
+  is 2,330,474 bytes, 540p is 775,053 bytes and frame zero supplies
+  the 181,596-byte poster, Film preview and social image. Keep the
+  t291 threshold at 5 Mbit/s and the existing Save-Data and 2G behaviour.
+- In portrait, align the poster and video at 43% horizontally so the nose
+  stays in view as the shark turns. Keep the wordmark below the eye
+  and allow the controls to flow below it on short screens and text zoom.
+  Place the Film play symbol and label together at lower left. A centred
+  play symbol covers the shark's head on the shared preview.
+  For browser comparisons wait for playback to reach the sample time.
+  Seeking on a local server that ignores Range can return frame zero.
