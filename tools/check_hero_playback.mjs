@@ -11,11 +11,17 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     // t287: windows up to 1000 x 1000 px (phones, either way round) get the 960x540 encode.
     let film = viewport.width <= 1000 && viewport.height <= 1000 ? '/img/hero-540.mp4' : '/img/hero.mp4';
     let heldPosters = [];
-    async function prepare(mode = 'success', { holdPoster = false, ...options } = {}, connection = null) {
+    async function prepare(mode = 'success', { holdPoster = false, slowPoster = false, ...options } = {}, connection = null) {
       const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, ...options });
+      if (slowPoster) {
+        // Throttles real server responses (the poster); routed MP4 fixtures are fulfilled directly.
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Network.enable');
+        await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+        await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 });
+      }
       await page.clock.install();
-      // A fixed fast connection keeps the film choice independent of the runner's network estimate.
-      connection = { effectiveType: '4g', downlink: 10, ...connection };
+      connection = { effectiveType: '4g', ...connection };
       await page.addInitScript(value => {
         Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => value });
       }, connection);
@@ -241,14 +247,22 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     }
 
     {
-      // t291: a slow estimated downlink selects the smallest film at any window size.
+      // t291: a poster that arrived at Slow 4G speed selects the smallest film at any
+      // window size; navigator.connection.downlink must not matter.
       const wanted = film;
       film = '/img/hero-540.mp4';
-      const t = await prepare('success', {}, { downlink: 1.6 });
+      const t = await prepare('success', { slowPoster: true }, { downlink: 10 });
       await t.poster(); await t.state('playing'); await t.requestCount(1);
       await t.finish();
       film = wanted;
-      passed(`${name}: downlink 1.6 Mbit/s plays /img/hero-540.mp4`);
+      passed(`${name}: a poster measured under 5 Mbit/s plays /img/hero-540.mp4`);
+    }
+
+    {
+      const t = await prepare('success', {}, { downlink: 1.5 });
+      await t.poster(); await t.state('playing'); await t.requestCount(1);
+      await t.finish();
+      passed(`${name}: a fast poster keeps ${film} even when downlink claims 1.5 Mbit/s`);
     }
 
     for (const connection of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {

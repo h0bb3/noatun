@@ -25,13 +25,20 @@
   const sources = [...template.querySelectorAll('source')];
   // Save-Data or a 2G-class connection keeps the poster until the visitor asks.
   const connection = navigator.connection;
-  // t291: hero.mp4 averages 3.4 Mbit/s. Below 5 Mbit/s of estimated downlink
-  // (Chromium's Network Information API) the smallest film, listed first, is
-  // used at any window size; without the API the media queries decide.
-  const LOW_DOWNLINK = 5;
+  // t291: hero.mp4 averages 3.4 Mbit/s. When the poster, which loads before the
+  // film, arrived at under 5 Mbit/s, the smallest film (listed first) is used at
+  // any window size. navigator.connection.downlink is not used: headed Chromium
+  // reports about 1.5 Mbit/s on any network until it has measured one itself.
+  // A cached poster gives no estimate, and the media queries decide.
+  const LOW_MBPS = 5;
+  function posterMbps() {
+    const entry = performance.getEntriesByName(poster.src).find(e => e.transferSize > 0 && e.encodedBodySize > 0);
+    if (!entry) return NaN;
+    const ms = entry.responseEnd - entry.responseStart;
+    return ms > 0 ? entry.encodedBodySize * 8 / ms / 1000 : Infinity;
+  }
   const choose = () => {
-    const downlink = connection && connection.downlink;
-    if (Number.isFinite(downlink) && downlink > 0 && downlink < LOW_DOWNLINK) return 0;
+    if (posterMbps() < LOW_MBPS) return 0;
     return Math.max(0, sources.findIndex(s => !s.media || matchMedia(s.media).matches));
   };
   let held = !!connection && (connection.saveData === true || /2g$/.test(connection.effectiveType || ''));
