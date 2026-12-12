@@ -84,7 +84,27 @@ class SiteChecks(unittest.TestCase):
             result = check_site.check_site(self.root)
         self.assertTrue(result['ok'], result['errors'])
         self.assertIn('https://offline.invalid/unavailable', result['external_urls_not_requested'])
-        self.assertEqual(verify.call_args_list, [mock.call(self.root / 'img/hero.mp4', 'video'), mock.call(self.root / 'img/hero.jpg', 'poster')])
+        self.assertEqual(verify.call_args_list, [mock.call(self.root / 'img/hero.mp4', 'video'), mock.call(self.root / 'img/hero.jpg', 'poster'),
+                                                 mock.call(self.root / 'img/hero-540.mp4', 'mobile')])
+
+    # t287: the phone film must come first, behind its media query, and be versioned.
+    def test_phone_film_source_order_and_media(self):
+        html = self.html.read_text()
+        phone = re.search(r'<source data-src="img/hero-540\.mp4[^>]*>\n?\s*', html).group(0)
+        for label, before, after, error in [
+            ('missing media', f'media="{check_site.MOBILE_MEDIA}"', '', 'img/hero-540.mp4 (media='),
+            ('reordered', phone, '', 'Expected two hero sources'),
+            ('stale hash', 'hero-540.mp4?v=', 'hero-540.mp4?v=0', 'current content hashes'),
+        ]:
+            with self.subTest(label):
+                self.html.write_text(html)
+                if label == 'reordered':
+                    self.replace(phone, '')
+                    self.replace('</video>', phone + '</video>')
+                    error = 'img/hero-540.mp4 (media='
+                else:
+                    self.replace(before, after)
+                self.cli(error)
 
     # t261: decoded gallery images, srcset widths and proportions.
     def encode(self, source, target, size):

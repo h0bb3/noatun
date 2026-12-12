@@ -32,6 +32,8 @@ REGENERATE = ("Run python3 tools/render_hero.py /absolute/path/to/noatun-impl "
 
 # Upper bounds in seconds per child process, overridable on the command line.
 # They bound a stuck child; they are not performance targets.
+# Delivery media published together with index.html (t287 added the phone film).
+SITE_MEDIA = ("img/hero.mp4", "img/hero.jpg", "img/hero-540.mp4")
 DEFAULT_TIMEOUTS = {"git": 60, "build": 3600, "render": 7200, "ffprobe": 600, "ffmpeg": 1800}
 TIMEOUTS = dict(DEFAULT_TIMEOUTS)
 DEFAULT_LOCK_TIMEOUT = 600
@@ -246,7 +248,8 @@ def verify_media(path, kind):
         if len(videos) != 1:
             raise ValueError("expected exactly one video/image stream")
         stream = videos[0]
-        dimensions = {"master": (2560, 1440), "video": (1280, 720), "poster": (1600, 900)}[kind]
+        dimensions = {"master": (2560, 1440), "video": (1280, 720), "mobile": (960, 540),
+                      "poster": (1600, 900)}[kind]
         if (stream["width"], stream["height"]) != dimensions:
             raise ValueError(f"expected dimensions {dimensions[0]} x {dimensions[1]}")
         if kind == "poster":
@@ -262,9 +265,9 @@ def verify_media(path, kind):
             for duration in (stream["duration"], data["format"]["duration"]):
                 if not math.isclose(float(duration), 9, rel_tol=0, abs_tol=1 / 60):
                     raise ValueError("expected 9 seconds (tolerance half a frame)")
-        if kind in ("video", "poster") and len(streams) != 1:
+        if kind in ("video", "mobile", "poster") and len(streams) != 1:
             raise ValueError("delivery files must contain only the image/video, without audio")
-        if kind == "video":
+        if kind in ("video", "mobile"):
             if (stream["codec_name"], stream["profile"], stream["pix_fmt"]) != ("h264", "High", "yuv420p"):
                 raise ValueError("expected H.264 High with yuv420p")
             check_faststart(path)
@@ -338,9 +341,9 @@ def render_master(site, native, work, recipe):
     save_provenance(work, recipe, commit, command)
 
 
-def versioned_html(original, video, poster):
+def versioned_html(original, video, poster, mobile):
     html = original.decode("utf-8")
-    for asset, expected in ((video, 1), (poster, 3)):
+    for asset, expected in ((video, 1), (mobile, 1), (poster, 3)):
         relative = f"img/{asset.name}"
         html, count = re.subn(re.escape(relative) + r"(?:\?v=[0-9a-f]+)?",
                               f"{relative}?v={digest(asset)[:12]}", html)
@@ -352,7 +355,7 @@ def versioned_html(original, video, poster):
 def install_products(site, work, products, original_html):
     """Stage and back up everything before replacing; roll back caught failures.
 
-    Each rename is atomic, but the set of three renames is not. Backups are
+    Each rename is atomic, but the set of four renames is not. Backups are
     deliberately retained if rollback itself fails. SIGKILL/power loss cannot
     run this handler; see docs/t207-hero-validation.md for manual recovery.
     """
@@ -396,7 +399,7 @@ def install_products(site, work, products, original_html):
 
 
 def site_snapshot(site):
-    return {name: digest(site / name) for name in ("img/hero.mp4", "img/hero.jpg", "index.html")}
+    return {name: digest(site / name) for name in (*SITE_MEDIA, "index.html")}
 
 
 def encode_master(site, work, recipe, attempt=None, lock_timeout=DEFAULT_LOCK_TIMEOUT):
@@ -414,6 +417,7 @@ def encode_master(site, work, recipe, attempt=None, lock_timeout=DEFAULT_LOCK_TI
     with tempfile.TemporaryDirectory(prefix="encode-", dir=scratch) as temporary:
         staging = Path(temporary)
         video, poster, page = staging / "hero.mp4", staging / "hero.jpg", staging / "index.html"
+        mobile = staging / "hero-540.mp4"
         run([
             "ffmpeg", "-hide_banner", "-loglevel", "error", "-xerror", "-y", "-i", master,
             "-map", "0:v:0", "-an", "-vf", "scale=1280:720:flags=lanczos,setsar=1",
@@ -425,12 +429,21 @@ def encode_master(site, work, recipe, attempt=None, lock_timeout=DEFAULT_LOCK_TI
             "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=1600:900:flags=lanczos,setsar=1",
             "-q:v", "2", "-update", "1", poster,
         ], step="ffmpeg")
+        # Phones and narrow windows (t287): same master, 960 x 540, about a third of the bytes.
+        run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-xerror", "-y", "-i", master,
+            "-map", "0:v:0", "-an", "-vf", "scale=960:540:flags=lanczos,setsar=1",
+            "-c:v", "libx264", "-preset", "slow", "-crf", "30", "-profile:v", "high",
+            "-level:v", "3.1", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-map_metadata", "-1", mobile,
+        ], step="ffmpeg")
         verify_media(video, "video")
         verify_media(poster, "poster")
-        page.write_bytes(versioned_html(original_html, video, poster))
+        verify_media(mobile, "mobile")
+        page.write_bytes(versioned_html(original_html, video, poster, mobile))
         if recipe_for(site) != recipe or verify_provenance(work, recipe) != record:
             raise HeroError("Master, provenance or recipe changed during encoding; retry")
-        products = [(video, site / "img" / "hero.mp4"), (poster, site / "img" / "hero.jpg"), (page, site / "index.html")]
+        products = [(video, site / "img" / "hero.mp4"), (poster, site / "img" / "hero.jpg"),
+                    (mobile, site / "img" / "hero-540.mp4"), (page, site / "index.html")]
         with publication_lock(site, lock_timeout, f"run {attempt.id}" if attempt else ""):
             if site_snapshot(site) != before:
                 raise HeroError("Published hero files changed during encoding (another publication?); "
@@ -438,7 +451,7 @@ def encode_master(site, work, recipe, attempt=None, lock_timeout=DEFAULT_LOCK_TI
             install_products(site, scratch, products, original_html)
             if attempt:
                 attempt.update(published=site_snapshot(site))
-    print(f"Updated hero.mp4, hero.jpg and index.html from renderer {record['renderer_commit']}")
+    print(f"Updated hero.mp4, hero.jpg, hero-540.mp4 and index.html from renderer {record['renderer_commit']}")
     return record
 
 
