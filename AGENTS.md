@@ -717,5 +717,11 @@ make an automated link check pass.
 - `check_hero_playback.mjs`: a CDP-throttled poster (Slow 4G) must give
   hero-540 at all three viewports, and a fast poster must keep the
   viewport's film even when a stubbed `downlink` claims 1.5 Mbit/s.
+  Both cases assert a real estimate (CI: about 1.2-1.3 Mbit/s throttled,
+  hundreds or thousands unthrottled) and run **without**
+  `page.clock.install()`: Playwright's fake clock also replaces
+  `performance.getEntries*` with functions returning `[]`, which silently
+  removes the estimate. Without the fake clock the film may start before
+  a poster-visible assertion, so those cases wait for `playing` instead.
   Screenshots of the frozen frame under the loading line (390/1440 px)
   were reviewed per m45.
