@@ -689,3 +689,23 @@ make an automated link check pass.
   and repeated short rebuffers at all three viewports. The probe in the
   task's report (Slow 4G, 20 s) went from 18 to 0 status-line showings at
   1440 px and from 1 to 0 at 390 px.
+
+## Slow connections pick the small film (t291)
+
+- hero.mp4 averages 3.4 Mbit/s and froze 20 times (8.8 s of 20 s) at
+  1440 px on the Slow 4G profile, whose `effectiveType` is still `4g`.
+  `hero-playback.js` now takes the first (smallest) source, hero-540.mp4,
+  at any window size when `navigator.connection.downlink` is a positive
+  number below 5 Mbit/s. Chromium reports the emulated 1.6 Mbit/s there;
+  browsers without the API (Safari, Firefox) keep the media-query choice.
+  Result at 1440 px: 1 wait, 0.0 s frozen. Fast connections still get 720p.
+- The kept `<source>` loses its `media` attribute in the clone: the
+  browser evaluates `media` itself and otherwise rejects the phone film
+  on a desktop (NETWORK_NO_SOURCE, shown as "could not load").
+- A rebuffer longer than 3 s now keeps the frozen film frame under the
+  loading line (`video.hidden` is false for `loading` once the attempt has
+  played, `attempt.shown`); the poster (frame 0) returns only before the
+  first frame, on pause and on failure, so resuming does not jump twice.
+- `check_hero_playback.mjs` stubs `navigator.connection` (default 4g,
+  10 Mbit/s) in every case so the runner's own estimate cannot change the
+  film; a 1.6 Mbit/s case checks hero-540 at all three viewports.

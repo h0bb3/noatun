@@ -23,9 +23,17 @@
   // t287: sources are listed phone-first, each behind its media query; the
   // first match wins and the last one is the fallback. Only that one gets a src.
   const sources = [...template.querySelectorAll('source')];
-  const choose = () => Math.max(0, sources.findIndex(s => !s.media || matchMedia(s.media).matches));
   // Save-Data or a 2G-class connection keeps the poster until the visitor asks.
   const connection = navigator.connection;
+  // t291: hero.mp4 averages 3.4 Mbit/s. Below 5 Mbit/s of estimated downlink
+  // (Chromium's Network Information API) the smallest film, listed first, is
+  // used at any window size; without the API the media queries decide.
+  const LOW_DOWNLINK = 5;
+  const choose = () => {
+    const downlink = connection && connection.downlink;
+    if (Number.isFinite(downlink) && downlink > 0 && downlink < LOW_DOWNLINK) return 0;
+    return Math.max(0, sources.findIndex(s => !s.media || matchMedia(s.media).matches));
+  };
   let held = !!connection && (connection.saveData === true || /2g$/.test(connection.effectiveType || ''));
   // The poster is the page's LCP: let it load and paint before the film competes for bandwidth.
   let posterReady = false;
@@ -42,7 +50,9 @@
 
   function render() {
     hero.dataset.playback = state;
-    video.hidden = state !== 'playing';
+    // t291: a long rebuffer keeps the frozen film frame under the loading line;
+    // the poster returns only before the first frame, on pause and on failure.
+    video.hidden = !(state === 'playing' || (state === 'loading' && active && active.shown));
     toggle.hidden = motion.matches;
     toggle.textContent = state === 'error' ? 'Retry background video' :
       // Cancel only accompanies the visible loading line; a quiet load still offers Pause.
@@ -89,6 +99,7 @@
     clearTimeout(attempt.deadline);
     clearTimeout(attempt.slow);
     attempt.deadline = attempt.slow = null;
+    attempt.shown = true;
     setState('playing');
   }
   function start() {
@@ -97,6 +108,8 @@
     const next = template.cloneNode(true);
     const chosen = choose();
     next.querySelectorAll('source').forEach((source, index) => { if (index !== chosen) source.remove(); });
+    // The browser also evaluates media on <source>: the choice is already made (t291).
+    next.querySelector('source').removeAttribute('media');
     next.muted = true;
     video.replaceWith(next);
     video = next;

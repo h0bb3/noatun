@@ -9,12 +9,14 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     ['landscape', { width: 844, height: 390 }, true],
   ]) {
     // t287: windows up to 1000 x 1000 px (phones, either way round) get the 960x540 encode.
-    const film = viewport.width <= 1000 && viewport.height <= 1000 ? '/img/hero-540.mp4' : '/img/hero.mp4';
+    let film = viewport.width <= 1000 && viewport.height <= 1000 ? '/img/hero-540.mp4' : '/img/hero.mp4';
     let heldPosters = [];
     async function prepare(mode = 'success', { holdPoster = false, ...options } = {}, connection = null) {
       const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, ...options });
       await page.clock.install();
-      if (connection) await page.addInitScript(value => {
+      // A fixed fast connection keeps the film choice independent of the runner's network estimate.
+      connection = { effectiveType: '4g', downlink: 10, ...connection };
+      await page.addInitScript(value => {
         Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => value });
       }, connection);
       await page.addInitScript(mode => {
@@ -209,9 +211,12 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.state('loading');
       assert(await t.page.locator('.hero-status').isVisible());
       assert.equal(await t.toggle.textContent(), 'Cancel background video');
+      // t291: the frozen film frame stays under the loading line instead of the poster.
+      assert(await t.page.locator('#hero-video').isVisible());
       await media('playing'); await t.state('playing'); await quiet();
       await media('waiting'); await t.page.clock.fastForward(15001);
       await t.state('error'); await t.poster(); await t.requestCount(1);
+      assert(await t.page.locator('#hero-video').isHidden());
       await t.finish();
       passed(`${name}: short rebuffers stay quiet on the film frame; 3 s shows loading, 15 s still fails`);
     }
@@ -233,6 +238,17 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.requestCount(1);
       await t.finish();
       passed(`${name}: ${cancel} during a short rebuffer leaves no late loading line or error`);
+    }
+
+    {
+      // t291: a slow estimated downlink selects the smallest film at any window size.
+      const wanted = film;
+      film = '/img/hero-540.mp4';
+      const t = await prepare('success', {}, { downlink: 1.6 });
+      await t.poster(); await t.state('playing'); await t.requestCount(1);
+      await t.finish();
+      film = wanted;
+      passed(`${name}: downlink 1.6 Mbit/s plays /img/hero-540.mp4`);
     }
 
     for (const connection of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {
