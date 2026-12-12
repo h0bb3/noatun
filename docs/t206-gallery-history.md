@@ -47,3 +47,31 @@ En sen kopieringsnekning får inte visa en äldre bilds länk.
 Resultat och granskade vyer skrivs under `.local/gallery-qa/`, inklusive
 `{desktop,phone,landscape}-gallery-copy-fallback.png`. Analytics blockeras i
 alla automatiska browserprov för att inte påverka sajtens besöksstatistik.
+
+## Bakgrundsfilmen bakom en bild (t321)
+
+På `535acd6` hämtade ett nytt besök på `#image-shark` en film trots att
+bilden täckte hela fönstret. Filmen fortsatte spela vid bildbyte. Tabellen
+visar det sammanlagda antalet MP4-anrop i Chromium 158 från före navigation
+med tom cache och rörelse tillåten. Provet väntade 11,5 sekunder efter
+öppning och omladdning på en lokal server.
+
+| Fönster | Version | Haj | Byte till val | Omladdning | Stäng vid toppen |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 390 × 844 | 535acd6 | 1 | 1 | 2 | 2 |
+| 390 × 844 | t321 | 0 | 0 | 0 | 1 |
+| 1440 × 1000 | 535acd6 | 1 | 1 | 2 | 2 |
+| 1440 × 1000 | t321 | 0 | 0 | 0 | 1 |
+
+Galleriets skript körs nu först bland de tre skripten med `defer`.
+Även om det hämtas långsamt hinner det öppna bilden före filmstart.
+Filmspelaren läser dialogens `open` och kontrollerar toppytans läge efter
+att galleriet återställt rullningen. Okända bild-ID:n och webbläsare utan
+dialogstöd lämnar filmens vanliga villkor i kraft.
+
+`npm test` kontrollerar även en skadad bild och nytt försök, fördröjt
+galleriskript, Bakåt/Framåt under uppspelning och stängning utanför toppen.
+Provet av sparad filmtid svarar med HTTP 206 som Pages. Den vanliga lokala
+servern svarar med 200 och Chromium kan då bara söka till sekund noll när
+metadata blir tillgängliga. [Laddbudgeten](t230-site-checks.md) kräver
+fortfarande hela mobilfilmen vid ett vanligt besök.

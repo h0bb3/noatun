@@ -88,11 +88,20 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       async function hidden(value) {
         await page.evaluate(value => { window.testHidden = value; document.dispatchEvent(new Event('visibilitychange')); }, value);
       }
+      async function gallery(expected) {
+        const before = requests.length;
+        await page.evaluate(() => { location.hash = 'image-shark'; });
+        await page.locator('#gallery[open]').waitFor();
+        await page.keyboard.press('Escape');
+        await page.waitForURL(origin + '/');
+        await page.clock.fastForward(16000);
+        await state(expected); await requestCount(before);
+      }
       async function finish() {
         assert.deepEqual(errors.filter(error => /Failed to load resource|ERR_ABORTED/.test(error) === false), []);
         await context.close();
       }
-      return { context, page, toggle, requests, state, requestCount, poster, play, activate, hidden, finish };
+      return { context, page, toggle, requests, state, requestCount, poster, play, activate, hidden, gallery, finish };
     }
 
     for (const mode of ['404', 'decode', 'hold']) {
@@ -112,6 +121,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         await t.page.clock.fastForward(1001); // stalled must not reset the deadline.
       }
       await t.state('error'); await t.poster(); await t.requestCount(1);
+      await t.gallery('error');
       assert.equal(await t.toggle.textContent(), 'Retry background video');
       const box = await t.toggle.boundingBox();
       assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
@@ -138,6 +148,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     {
       const t = await prepare('denied');
       await t.state('blocked'); await t.poster();
+      await t.gallery('blocked');
       assert.equal(await t.toggle.textContent(), 'Play background video');
       assert.match(await t.page.locator('.hero-status').textContent(), /Select Play/);
       await t.hidden(true); await t.hidden(false);
@@ -146,6 +157,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.activate(); await t.play(); await t.requestCount(before + 1);
       assert(!new URL(t.requests.at(-1).request().url()).searchParams.has('hero-retry'));
       await t.activate(); await t.state('paused'); await t.poster();
+      await t.gallery('paused');
       await t.hidden(true); await t.hidden(false);
       await t.page.locator('.shots').scrollIntoViewIfNeeded();
       await t.page.evaluate(() => window.scrollTo(0, 0));
@@ -158,7 +170,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       passed(`${name}: autoplay denial differs from file failure; user pause survives scroll and visibility`);
     }
 
-    for (const cancel of ['pause', 'motion', 'visibility']) {
+    for (const cancel of ['pause', 'motion', 'visibility', 'gallery']) {
       const t = await prepare('late');
       await t.state('loading'); await t.requestCount(1);
       if (cancel === 'pause') await t.activate();
@@ -169,6 +181,10 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         assert(await t.toggle.isHidden());
       }
       if (cancel === 'visibility') await t.hidden(true);
+      if (cancel === 'gallery') {
+        await t.page.evaluate(() => { location.hash = 'image-shark'; });
+        await t.page.locator('#gallery[open]').waitFor();
+      }
       await t.poster();
       await t.page.evaluate(cancel => {
         if (cancel !== 'visibility') window.finishOldPlay();
@@ -179,6 +195,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       if (cancel === 'pause') await t.activate();
       if (cancel === 'motion') await t.page.emulateMedia({ reducedMotion: 'no-preference' });
       if (cancel === 'visibility') await t.hidden(false);
+      if (cancel === 'gallery') await t.page.keyboard.press('Escape');
       await t.play(); await t.requestCount(2);
       await t.requests[0].fulfill({ path: resolve(root, 'tools/fixtures/hero.mp4'), contentType: 'video/mp4' });
       await t.page.evaluate(() => {
@@ -288,6 +305,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     for (const connection of [{ saveData: true, effectiveType: '4g' }, { saveData: false, effectiveType: '2g' }]) {
       const t = await prepare('success', {}, connection);
       await t.poster();
+      await t.gallery('poster');
       await t.page.clock.fastForward(60000); await t.requestCount(0);
       assert.equal(await t.page.locator('.hero').getAttribute('data-playback'), 'poster');
       assert.equal(await t.toggle.textContent(), 'Play background video');
@@ -300,6 +318,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     {
       const t = await prepare('success', { reducedMotion: 'reduce' });
       await t.poster(); await t.requestCount(0);
+      await t.gallery('poster');
       assert(await t.toggle.isHidden());
       await t.page.locator('.shots').scrollIntoViewIfNeeded();
       await t.page.evaluate(() => window.scrollTo(0, 0));
