@@ -11,7 +11,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     // t287: windows up to 1000 x 1000 px (phones, either way round) get the 960x540 encode.
     let film = viewport.width <= 1000 && viewport.height <= 1000 ? '/img/hero-540.mp4' : '/img/hero.mp4';
     let heldPosters = [];
-    async function prepare(mode = 'success', { holdPoster = false, slowPoster = false, ...options } = {}, connection = null) {
+    async function prepare(mode = 'success', { holdPoster = false, slowPoster = false, clock = true, ...options } = {}, connection = null) {
       const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, ...options });
       if (slowPoster) {
         // Throttles real server responses (the poster); routed MP4 fixtures are fulfilled directly.
@@ -20,7 +20,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
         await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 });
       }
-      await page.clock.install();
+      // Playwright's fake clock also replaces performance entry lookups with empty lists.
+      if (clock) await page.clock.install();
       connection = { effectiveType: '4g', ...connection };
       await page.addInitScript(value => {
         Object.defineProperty(Navigator.prototype, 'connection', { configurable: true, get: () => value });
@@ -251,7 +252,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       // window size; navigator.connection.downlink must not matter.
       const wanted = film;
       film = '/img/hero-540.mp4';
-      const t = await prepare('success', { slowPoster: true }, { downlink: 10 });
+      const t = await prepare('success', { slowPoster: true, clock: false }, { downlink: 10 });
       await t.poster(); await t.state('playing'); await t.requestCount(1);
       await t.finish();
       film = wanted;
@@ -259,7 +260,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     }
 
     {
-      const t = await prepare('success', {}, { downlink: 1.5 });
+      const t = await prepare('success', { clock: false }, { downlink: 1.5 });
       await t.poster(); await t.state('playing'); await t.requestCount(1);
       await t.finish();
       passed(`${name}: a fast poster keeps ${film} even when downlink claims 1.5 Mbit/s`);
