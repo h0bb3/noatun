@@ -1032,3 +1032,9 @@ the other samples.
 - Playwright's installed clock advances between calls until paused. Freeze
   it after playback starts to test the exact 2999/3000 ms status boundary.
   The real Resource Timing cases still need an unmodified clock (t291).
+- In the blocked-player test, stay at the film for the fallback click.
+  Returning to the hero and immediately scrolling back lost the pointer
+  events entirely in 11 of 25 desktop probes with CI Chromium 159. The
+  document saw both scrolls and no click. Staying at the film passed
+  25/25, including the content of the stubbed destination. Only the
+  manual pause scenario needs to return to the hero.

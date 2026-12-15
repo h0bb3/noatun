@@ -61,14 +61,21 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
         assert(await page.locator('.film iframe').evaluate(el => document.activeElement === el), 'Play moves focus into the player');
       }
       async function finish(checkExternal = false) {
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await page.clock.runFor(100);
-        if (!options.reducedMotion) assert(await page.locator('#hero-video').evaluate(video => video.paused));
+        // Only the manual pause case needs to return to the hero. Scrolling
+        // away from a blocked iframe and straight back can swallow the click.
+        if (!options.reducedMotion) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          await page.waitForFunction(() => window.scrollY === 0);
+          assert.equal(await page.locator('.hero').getAttribute('data-playback'), 'paused');
+          assert(await page.locator('#hero-video').evaluate(video => video.paused));
+        }
         assert.deepEqual(errors.filter(error => !/ERR_BLOCKED_BY_CLIENT/.test(error)), []);
         if (checkExternal) {
           await context.route('https://youtu.be/LKpfEWuEbvA', route => route.fulfill({ contentType: 'text/html', body: 'External film destination' }));
+          await external.scrollIntoViewIfNeeded();
           await external.click();
           await page.waitForURL('https://youtu.be/LKpfEWuEbvA');
+          assert.equal(await page.locator('body').textContent(), 'External film destination');
         }
         await context.close();
       }
