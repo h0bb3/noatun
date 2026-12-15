@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { routeLog } from './route_log.mjs';
 
 // A real 160x90 H.264 fixture, independent of the site's large delivery film.
 export async function checkHeroPlayback({ setup, origin, root, output, passed }) {
@@ -10,7 +11,6 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
   ]) {
     // t287: windows up to 1000 x 1000 px (phones, either way round) get the 960x540 encode.
     let film = viewport.width <= 1000 && viewport.height <= 1000 ? '/img/hero-540.mp4' : '/img/hero.mp4';
-    let heldPosters = [];
     async function prepare(mode = 'success', { holdPoster = false, slowPoster = false, clock = true, ...options } = {}, connection = null) {
       const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, ...options });
       if (slowPoster) {
@@ -43,11 +43,17 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
           return nativePlay.call(this);
         };
       }, mode);
-      const requests = [];
-      heldPosters = [];
-      if (holdPoster) await context.route(/\/img\/hero\.jpg(?:\?.*)?$/, route => { heldPosters.push(route); });
+      const { requests, record, requested } = routeLog('Expected exactly one request per explicit load attempt');
+      let releasePoster;
+      if (holdPoster) {
+        const gate = new Promise(resolve => { releasePoster = resolve; });
+        await context.route(/\/img\/hero\.jpg(?:\?.*)?$/, async route => {
+          await gate;
+          await route.continue();
+        });
+      }
       await context.route(/\/img\/hero(?:-540)?\.mp4(?:\?.*)?$/, async route => {
-        requests.push(route);
+        record(route);
         if (requests.length > 1 || ['success', 'denied'].includes(mode)) {
           await route.fulfill({ path: resolve(root, 'tools/fixtures/hero.mp4'), contentType: 'video/mp4' });
         } else if (mode === '404') {
@@ -62,8 +68,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         await page.waitForFunction(value => document.querySelector('.hero').dataset.playback === value, value);
       }
       async function requestCount(value) {
-        await page.waitForTimeout(100);
-        assert.equal(requests.length, value, 'Expected exactly one request per explicit load attempt');
+        await requested(value);
+        if (value === 0) assert.equal(await page.locator('#hero-video source[src]').count(), 0);
         for (const route of requests) assert.equal(new URL(route.request().url()).pathname, film, 'Expected the film for this viewport width');
       }
       async function poster() {
@@ -101,7 +107,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         assert.deepEqual(errors.filter(error => /Failed to load resource|ERR_ABORTED/.test(error) === false), []);
         await context.close();
       }
-      return { context, page, toggle, requests, state, requestCount, poster, play, activate, hidden, gallery, finish };
+      return { context, page, toggle, requests, releasePoster, state, requestCount, poster, play, activate, hidden, gallery, finish };
     }
 
     for (const mode of ['404', 'decode', 'hold']) {
@@ -130,7 +136,9 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.page.locator('.shots').scrollIntoViewIfNeeded();
       await t.page.evaluate(() => window.scrollTo(0, 0));
       await t.page.emulateMedia({ reducedMotion: 'reduce' });
+      await t.toggle.waitFor({ state: 'hidden' });
       await t.page.emulateMedia({ reducedMotion: 'no-preference' });
+      await t.toggle.waitFor();
       await t.state('error'); await t.requestCount(1);
       await t.page.evaluate(() => { window.staleVideo = document.querySelector('#hero-video'); });
       if (mode === 'hold') await t.page.screenshot({ path: resolve(output, `${name}-hero-timeout.png`) });
@@ -215,7 +223,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.page.clock.fastForward(5000); await t.requestCount(0);
       await t.activate(); await t.state('paused'); await t.requestCount(0);
       assert.equal(await t.toggle.textContent(), 'Play background video');
-      for (const route of heldPosters) await route.fulfill({ path: resolve(root, 'img/hero.jpg'), contentType: 'image/jpeg' });
+      t.releasePoster();
       await t.poster(); await t.page.clock.fastForward(5000); await t.requestCount(0);
       await t.activate(); await t.play(); await t.requestCount(1);
       await t.finish();
@@ -227,6 +235,9 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       // only 3 s of continuous waiting shows the loading line, and 15 s still fails.
       const t = await prepare('success', {}, { saveData: true, effectiveType: '4g' });
       await t.poster(); await t.activate(); await t.play();
+      // An installed clock still advances between commands. Freeze it after
+      // real playback starts so a busy runner cannot cross the 3 s boundary.
+      await t.page.clock.pauseAt(new Date(Date.now() + 60000));
       const quiet = async () => {
         assert.equal(await t.page.locator('.hero').getAttribute('data-playback'), 'playing');
         assert(await t.page.locator('.hero-status').isHidden());
@@ -235,8 +246,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       };
       const media = event => t.page.locator('#hero-video').evaluate((v, event) => v.dispatchEvent(new Event(event)), event);
       for (let i = 0; i < 5; i++) { await media('waiting'); await t.page.clock.fastForward(800); await quiet(); await media('playing'); await quiet(); }
-      await media('waiting'); await t.page.clock.fastForward(2900); await quiet();
-      await t.page.clock.fastForward(200);
+      await media('waiting'); await t.page.clock.fastForward(2999); await quiet();
+      await t.page.clock.fastForward(1);
       await t.state('loading');
       assert(await t.page.locator('.hero-status').isVisible());
       assert.equal(await t.toggle.textContent(), 'Cancel background video');

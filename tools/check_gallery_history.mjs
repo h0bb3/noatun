@@ -1,6 +1,7 @@
 // Run by npm test, using the same browser and server as the original gallery suites.
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { routeLog } from './route_log.mjs';
 
 export async function checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed }) {
   const ids = ['great-white', 'hammerheads', 'longship', 'orca', 'shark', 'whale',
@@ -238,15 +239,11 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       // candidate while holding every full-size viewer request.
       const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce', deviceScaleFactor: touch ? 1 : 0.7 });
       await page.clock.install();
-      const requests = [];
+      const { requests, record, requested } = routeLog('No neighbour preload or duplicate popstate/hashchange request');
       await context.route(/\/img\/[^/]+\.webp(?:\?.*)?$/, route => {
         if (new URL(route.request().url()).pathname.endsWith('-640.webp')) return route.continue();
-        requests.push(route);
+        record(route);
       });
-      async function requested(n) {
-        for (let i = 0; requests.length < n && i < 100; i++) await new Promise(resolve => setTimeout(resolve, 20));
-        assert.equal(requests.length, n, 'No neighbour preload or duplicate popstate/hashchange request');
-      }
       async function respond(n, status = 200) {
         const path = new URL(requests[n].request().url()).pathname;
         await requests[n].fulfill(status === 200 ? {path: resolve(root, path.slice(1)), contentType: 'image/webp'} : {status, body: 'Missing'});

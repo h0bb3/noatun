@@ -117,8 +117,11 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
       // Native history restores saved focus/scroll, not a fresh anchor activation.
       t.mark('Back to About');
       await t.page.goBack(); await t.page.waitForURL(`${origin}/#about`);
-      const about = await t.page.locator('#about').boundingBox();
-      assert(about.y >= 0 && about.y + about.height <= viewport.height);
+      // The URL can change before Chromium restores the saved viewport.
+      await t.page.waitForFunction(() => {
+        const about = document.querySelector('#about').getBoundingClientRect();
+        return about.top >= 0 && about.bottom <= innerHeight;
+      });
       t.mark('Forward to Pictures');
       await t.page.goForward(); await t.page.waitForURL(`${origin}/#pictures`);
       await t.page.waitForFunction(scroll => window.scrollY === scroll, scroll);

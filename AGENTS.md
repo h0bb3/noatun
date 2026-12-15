@@ -984,3 +984,57 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   wording, 16px, 62ch and tone. Phone (390) and tablet (820) are
   unchanged pixel for pixel in layout.
 
+
+## Repeating the browser suites (t484)
+
+The historical Circus names refer to stages of the same Chromium run.
+The December 11 counts include development runs before the current main.
+They do not give a failure rate for a single revision. Record the tested
+commit and keep deliberately broken probes separate from ordinary runs.
+
+| Circus name | Coverage in the current runner |
+| --- | --- |
+| `noatun-site/t139-gallery` | `check_gallery.mjs` opening, controls, touch, focus, fallback and resource use |
+| `noatun-browser-t227` | `check_navigation.mjs` section links, history, text zoom, JS on and off |
+| `noatun-browser-t228` | `check_hero_playback.mjs` playback, errors, cancellations and connection policy |
+| `noatun-gallery` | Combined functional run including the above, embedded film (t229/t234), gallery recovery (t185) and history (t206) |
+
+After `npm ci`, run all four together with
+`CHROMIUM=/usr/bin/chromium npm test -- --functional`. A clean streak
+requires a new process each time. This loop stops at the first failure
+and saves each result in its own directory.
+
+```sh
+set -e
+series=$(mktemp -d)
+for i in $(seq 1 10); do
+  CHROMIUM=/usr/bin/chromium npm test -- --functional
+  cp .local/gallery-qa/results.json "$series/$i.json"
+done
+```
+
+For release validation keep using `CHROMIUM=/usr/bin/chromium npm test`.
+It also runs the load budget, negative delivery fixtures, readability and
+axe. Keep the timed load budget away from concurrent local stress runs.
+Site checks runs the full set once per push or PR. For ten independent
+jobs on one commit, manually dispatch Site checks with `repeat` checked.
+Each job keeps its own artifact and a failure never retries or cancels
+the other samples.
+
+- The phone network comparison must let playback start before scrolling.
+  Delaying the idle callback by 900 ms made both motion-enabled rows
+  silently omit the film. Reduced motion must still fetch no film.
+- A held Playwright route has no response. Count arrivals in the route
+  handler, including those before the triggering action returns. Delaying
+  the player route by 220 ms reproduced a false zero with the old 100 ms
+  wait. The YouTube and analytics fixtures take precedence over a final
+  guard that blocks unexpected external requests.
+- Playwright's installed clock advances between calls until paused. Freeze
+  it after playback starts to test the exact 2999/3000 ms status boundary.
+  The real Resource Timing cases still need an unmodified clock (t291).
+- In the blocked-player test, stay at the film for the fallback click.
+  Returning to the hero and immediately scrolling back lost the pointer
+  events entirely in 11 of 25 desktop probes with CI Chromium 159. The
+  document saw both scrolls and no click. Staying at the film passed
+  25/25, including the content of the stubbed destination. Only the
+  manual pause scenario needs to return to the hero.
