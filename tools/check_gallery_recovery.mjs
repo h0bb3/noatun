@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { routeLog } from './route_log.mjs';
 
 export async function checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed }) {
   for (const [name, viewport, touch] of [
@@ -14,10 +15,10 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       // so DPR 1 there would request the same file before the dialog opens.
       const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 1 : 0.7 });
       await page.clock.install();
-      const requests = [];
+      const { requests, record, requested } = routeLog('Only the requested delivery images may be fetched');
       await context.route(/\/img\/[^/]+\.webp(?:\?.*)?$/, route => {
         if (new URL(route.request().url()).pathname.endsWith('-640.webp')) return route.continue();
-        requests.push(route); // Deliberately pending until the scenario supplies a response.
+        record(route); // Deliberately pending until the scenario supplies a response.
       });
       await page.goto(origin);
       await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
@@ -33,11 +34,6 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       async function zoom() {
         if (touch) await page.locator('.gallery-stage img').tap(); else await stage.press('Enter');
         assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
-      }
-      async function requested(total) {
-        const deadline = Date.now() + 5000;
-        while (requests.length < total && Date.now() < deadline) await new Promise(done => setTimeout(done, 10));
-        assert.equal(requests.length, total, 'Only the requested delivery images may be fetched');
       }
       async function respond(request, status = 200) {
         const path = new URL(requests[request].request().url()).pathname;

@@ -41,16 +41,22 @@ const server = createServer(async (req, res) => {
 });
 let browser, origin;
 const results = { checks: [], network: [] };
-const pause = ms => new Promise(done => setTimeout(done, ms));
 
 async function setup(options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...options });
   context.setDefaultTimeout(10000);
   context.setDefaultNavigationTimeout(20000);
+  // More specific player fixtures registered later take precedence. No
+  // unexpected third-party request should reach the network, even on failure.
+  const errors = [];
+  const site = new URL(origin).origin;
+  await context.route(url => url.origin !== site, route => {
+    errors.push('Unexpected external request: ' + route.request().url());
+    return route.abort('blockedbyclient');
+  });
   // Avoid recording synthetic test visits in the owner's analytics.
   await context.route('https://gc.zgo.at/**', route => route.fulfill({ contentType: 'application/javascript', body: '' }));
   const page = await context.newPage();
-  const errors = [];
   page.on('pageerror', error => { errors.push(error.message); console.error(error); });
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   return { context, page, errors };
@@ -72,10 +78,7 @@ async function closed(page, index) {
   assert.equal(await page.evaluate(() => document.documentElement.style.overflow), '');
 }
 async function scrollGallery(page) {
-  for (const link of await page.locator('.shots li').all()) {
-    await link.scrollIntoViewIfNeeded();
-    await pause(40);
-  }
+  for (const image of await page.locator('.shots img').all()) await image.scrollIntoViewIfNeeded();
   await page.waitForFunction(() => [...document.querySelectorAll('.shots img')].every(img => img.complete && img.naturalWidth));
 }
 function passed(name) { results.checks.push(name); console.log(`PASS ${name}`); }
@@ -137,7 +140,7 @@ function readability() {
   return checkReadability({ setup, origin, root, output, passed, loaded, scrollGallery });
 }
 
-async function checkAll() {
+async function checkReports() {
   // Run all reports before any playback assertions can fail on a missing film.
   // Sequential (the budget is timed), with independent results even on failure.
   const failed = [];
@@ -148,6 +151,10 @@ async function checkAll() {
   ]) await check().catch(error => { console.error(error); failed.push(error); });
   if (failed.length) throw failed.length === 1 ? failed[0] : new AggregateError(failed, failed.map(error => error.message).join('; '));
   await checkLoadBudgetFailures({ setup, origin, root, output, passed });
+}
+
+async function checkAll() {
+  if (process.argv[2] !== '--functional') await checkReports();
 
   for (const [name, viewport, touch] of [
     ['desktop', { width: 1440, height: 1000 }, false],
@@ -214,13 +221,20 @@ async function checkAll() {
       const cdp = await context.newCDPSession(page);
       const box = await stage.boundingBox();
       const x = box.x + box.width * .65, y = box.y + box.height * .5;
+      // A tap during inertial scrolling can just stop the pan instead of fitting.
+      await stage.evaluate(el => {
+        el.addEventListener('scrollend', () => { el.dataset.panEnded = 'true'; }, { once: true });
+      });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] });
       for (let i = 1; i <= 6; i++) {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - i * 12, y, id: 0 }] });
-        await pause(20);
+        await page.evaluate(() => new Promise(requestAnimationFrame));
       }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await page.waitForFunction(left => document.querySelector('.gallery-stage').scrollLeft > left, zoomed.left);
+      await page.waitForFunction(left => {
+        const stage = document.querySelector('.gallery-stage');
+        return stage.dataset.panEnded && stage.scrollLeft > left;
+      }, zoomed.left);
     } else {
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(left => document.querySelector('.gallery-stage').scrollLeft > left, zoomed.left);
@@ -239,7 +253,7 @@ async function checkAll() {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y, id: 0 }] });
         for (let i = 1; i <= 6; i++) {
           await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from + (to - from) * i / 6, y: y + i, id: 0 }] });
-          await pause(16);
+          await page.evaluate(() => new Promise(requestAnimationFrame));
         }
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       }
@@ -284,7 +298,15 @@ async function checkAll() {
     await page.locator('.shots a').first().click(); await loaded(page);
     await page.keyboard.press('Escape'); await closed(page, 0);
     await page.evaluate(() => window.scrollTo(0, 0));
-    await pause(150);
+    // Wait for the hero to intersect again before testing persistent pause.
+    await page.waitForFunction(() => new Promise(resolve => {
+      const observer = new IntersectionObserver(([entry]) => {
+        observer.disconnect();
+        resolve(entry.isIntersecting);
+      });
+      observer.observe(document.querySelector('.hero'));
+    }));
+    assert.equal(await page.locator('.hero').getAttribute('data-playback'), 'paused');
     assert(await page.locator('#hero-video').evaluate(video => video.paused));
     await page.getByRole('button', { name: 'Play background video' }).click();
     await page.waitForFunction(() => { const video = document.querySelector('#hero-video'); return !video.paused && video.readyState >= 3; });
@@ -346,9 +368,14 @@ async function checkAll() {
         requested.set(path, Number(response.headers()['content-length'] || 0));
       });
       await page.goto(version === 'before' ? `${origin}/before/` : origin);
+      // Scrolling can cancel the idle start before the first film request.
+      // Measure the same visit even when the poster or idle callback is late.
+      if (motion !== 'reduce') await page.waitForFunction(() => {
+        const video = document.querySelector('#hero-video');
+        return !video.paused && video.readyState >= 3;
+      });
       await scrollGallery(page);
-      await pause(150);
-      if (motion === 'reduce') assert.equal([...requested.keys()].some(path => path.endsWith('.mp4')), false);
+      assert.equal([...requested.keys()].some(path => path.endsWith('.mp4')), motion !== 'reduce');
       const row = { version, dpr, motion, bodies: Object.fromEntries([...requested].sort()),
         requestedBodyBytes: [...requested.values()].reduce((a, b) => a + b, 0) };
       results.network.push(row); measurements.push(row);

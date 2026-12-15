@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { routeLog } from './route_log.mjs';
 
 export async function checkFilmPlayer({ setup, origin, output, passed }) {
   for (const [name, viewport, touch] of [
@@ -16,11 +17,11 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
           if (event.origin === 'https://www.youtube-nocookie.com' && event.data === 'fixture-tick') window.playerTicks++;
         });
       });
-      const requests = [];
+      const { requests, record, requested } = routeLog('Only explicit Play/Reload may request YouTube');
       const fixture = '<!doctype html><title>Player fixture</title><button>Play fixture</button>' +
         '<script>setInterval(() => parent.postMessage("fixture-tick", "*"), 100)</script>';
       await context.route(/https:\/\/(?:[^/]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be|ytimg\.com|googlevideo\.com)\//, route => {
-        requests.push(route);
+        record(route);
         if (mode === 'loaded') return route.fulfill({ contentType: 'text/html', body: fixture });
         if (mode === 'blocked') return route.abort('blockedbyclient');
         // A held request stays pending until the scenario answers it.
@@ -35,8 +36,7 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       const external = page.locator('.filmlink a');
       async function activate(button) { if (touch) await button.tap(); else await button.press('Enter'); }
       async function count(expected) {
-        await page.waitForTimeout(100);
-        assert.equal(requests.length, expected, 'Only explicit Play/Reload may request YouTube');
+        await requested(expected);
         assert.equal(await external.getAttribute('href'), 'https://youtu.be/LKpfEWuEbvA');
         assert(await external.isVisible());
       }
