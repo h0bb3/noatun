@@ -16,6 +16,7 @@ import { checkAccessibility } from './check_accessibility.mjs';
 import { checkLoadBudget } from './check_load_budget.mjs';
 import { checkReadability } from './check_readability.mjs';
 import { checkLoadBudgetFailures } from './check_load_budget_failures.mjs';
+import { denyClipboard } from './recovery_fixtures.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const live = process.argv[2] === '--readability-live';
@@ -40,7 +41,7 @@ const server = createServer(async (req, res) => {
   } catch { res.writeHead(404).end(); }
 });
 let browser, origin;
-const results = { checks: [], network: [] };
+const results = { checks: [], network: [], zoomResize: [] };
 
 async function setup(options = {}) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...options });
@@ -153,8 +154,123 @@ async function checkReports() {
   await checkLoadBudgetFailures({ setup, origin, root, output, passed });
 }
 
+async function checkZoomResize(phone) {
+  const start = phone ? { width: 390, height: 844 } : { width: 1000, height: 760 };
+  const large = phone ? { width: 844, height: 390 } : { width: 1920, height: 1060 };
+  const name = phone ? 'phone' : 'desktop';
+  const { context, page, errors } = await setup({ viewport: start, isMobile: phone, hasTouch: phone,
+    deviceScaleFactor: phone ? 2 : 1, reducedMotion: 'reduce' });
+  await page.addInitScript(denyClipboard);
+  await page.goto(origin + '/#image-orca');
+  await loaded(page);
+  const stage = page.locator('.gallery-stage');
+  const picture = stage.locator('img');
+  const entry = () => page.evaluate(() => [location.href, history.length, history.state]);
+  const original = await entry();
+  if (phone) await picture.tap(); else await stage.press('Enter');
+
+  // Measure the rendered image, independently of the viewer's zoom/scroll math.
+  async function measure(step) {
+    const sample = await stage.evaluate(async el => {
+      // Allow layout, ResizeObserver and any resulting scroll event to run.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const view = el.getBoundingClientRect(), img = el.querySelector('img').getBoundingClientRect();
+      return { x: (view.left + view.width / 2 - img.left) / img.width,
+        y: (view.top + view.height / 2 - img.top) / img.height,
+        width: img.width, height: img.height, viewWidth: view.width, viewHeight: view.height,
+        zoomed: el.classList.contains('is-zoomed'), focused: document.activeElement === el };
+    });
+    results.zoomResize.push({ name, step, ...sample });
+    assert(sample.zoomed);
+    return sample;
+  }
+  function centred(before, after) {
+    const dx = (after.x - before.x) * after.width, dy = (after.y - before.y) * after.height;
+    assert(Math.hypot(dx, dy) <= 2, `${name}: centre moved by (${dx}, ${dy}) CSS px`);
+  }
+  if (phone) {
+    await stage.evaluate(el => el.scrollBy(el.scrollWidth * .09, -el.scrollHeight * .05));
+  } else {
+    await page.mouse.move(640, 350);
+    await page.mouse.down();
+    await page.mouse.move(460, 405, { steps: 5 });
+  }
+  const panned = await measure('panned');
+  assert(panned.x > .55, 'Start away from the image centre');
+  const requests = [];
+  if (phone) page.on('request', request => { if (request.resourceType() === 'image') requests.push(request.url()); });
+  await page.setViewportSize(large);
+  const resized = await measure('resized');
+  centred(panned, resized);
+  assert(resized.width > resized.viewWidth && resized.height > resized.viewHeight);
+  await page.screenshot({ path: resolve(output, `${name}-zoom-resized.png`), scale: 'css' });
+  if (!phone) {
+    // Continue the same drag in the new window, then undo just this movement.
+    const scroll = () => stage.evaluate(el => [el.scrollLeft, el.scrollTop]);
+    const [left, top] = await scroll();
+    await page.mouse.move(435, 420);
+    assert.deepEqual(await scroll(), [left + 25, top - 15]);
+    await page.mouse.move(460, 405);
+    await page.mouse.up();
+  }
+  await page.setViewportSize(start);
+  const back = await measure('back');
+  centred(resized, back);
+  centred(panned, back);
+  assert(resized.focused && back.focused);
+  assert.deepEqual(await entry(), original);
+
+  if (phone) {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
+    assert.equal(await page.evaluate(() => visualViewport.scale), 2);
+    assert.deepEqual(await measure('browser zoom'), back);
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+    await stage.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    const edge = await measure('right edge');
+    await page.setViewportSize(large);
+    const clamped = await measure('edge rotated');
+    const limit = clamped.width - clamped.viewWidth / 2;
+    assert(edge.x * clamped.width > limit, 'Rotation must make exact centring impossible');
+    assert(Math.abs(clamped.x * clamped.width - limit) <= 1, 'Stop at the right edge');
+    assert(Math.abs((clamped.y - edge.y) * clamped.height) <= 2);
+    await page.setViewportSize(start);
+    centred(edge, await measure('edge back'));
+    assert.deepEqual(requests, [], 'Rotating must not fetch any more images');
+  } else {
+    // The manual copy field resizes only the stage. Do not steal its focus.
+    await page.locator('.gallery-copy').click();
+    const field = page.locator('#gallery-link-value');
+    await field.waitFor();
+    const shorter = await measure('manual link');
+    assert(shorter.viewHeight < back.viewHeight);
+    centred(back, shorter);
+    assert(await field.evaluate(el => el === document.activeElement));
+    assert.equal(await field.inputValue(), original[0]);
+  }
+  assert.deepEqual(await entry(), original);
+  await page.locator('.gallery-next').click();
+  await count(page, 5);
+  assert.equal(page.url(), origin + '/#image-shark');
+  await page.setViewportSize(start);
+  assert(await stage.evaluate(el => !el.classList.contains('is-zoomed') && !el.scrollLeft && !el.scrollTop));
+  await stage.press('Enter');
+  const fresh = await measure('next');
+  centred({ x: .5, y: .5 }, fresh);
+  await page.keyboard.press('Escape');
+  await closed(page, 3);
+  assert.equal(page.url(), origin + '/');
+  assert.equal(await picture.getAttribute('src'), null);
+  assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+  assert.deepEqual(errors, []);
+  await context.close();
+  passed(`${name}: zoom centre through resize and back, focus, history, Next and Escape`);
+}
+
 async function checkAll() {
   if (process.argv[2] !== '--functional') await checkReports();
+  await checkZoomResize(true);
+  await checkZoomResize(false);
 
   for (const [name, viewport, touch] of [
     ['desktop', { width: 1440, height: 1000 }, false],
