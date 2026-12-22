@@ -602,7 +602,7 @@ make an automated link check pass.
 - Everything lively is off in the `original` preset; the copy describes
   the default experience and does not mention presets.
 
-## Accessibility and load budget (t283, t311)
+## Accessibility and load budget (t283, t311, t755)
 
 - `npm test` also runs `tools/check_accessibility.mjs` and
   `tools/check_load_budget.mjs` (called from check_gallery.mjs). Both always
@@ -610,15 +610,26 @@ make an automated link check pass.
   `.local/gallery-qa/load-budget.json`) before either fails the run; CI's
   existing always-uploaded artifact carries them. No continue-on-error.
 - axe-core is an exact devDependency (4.14.1) injected from node_modules, no
-  CDN. It runs with the page at rest, with the enlarged gallery open and with
-  the film player running (YouTube answered by a local fixture, `iframes:
-  false`: the player's own document is not ours), at 390 and 1440 px.
+  CDN. At 390 and 1440 px it checks rest, the open gallery, the loaded
+  player and the three recovery states below. Keep `iframes: false` so axe
+  checks the iframe element and leaves its third-party document out.
   serious/critical fail unless `tools/a11y-baseline.json` lists rule +
   target with a reason. The baseline is for findings whose fix would change
   how the page looks (proposals for a Claude design pass); invisible fixes
   (labels, roles, landmarks) are made instead. A baseline entry that no
   longer occurs fails too, so the list stays current. At t283 the page had
   no axe violations of any impact, so the baseline is empty.
+- For the six recovery runs, reuse `tools/recovery_fixtures.mjs` with
+  the functional checks. The hammerheads tile uses 640w at both normal
+  DPRs (2 and 1), leaving its 1280w viewer request available for a local
+  404. A featured tile can reuse an already loaded image. Wait for the
+  held iframe request before advancing the browser clock past 12 s.
+  The denied clipboard field receives focus from the page, so Shift+Tab
+  out before testing Tab back in. Never focus the target in the test.
+  Record role, name and keyboard checks separately and let axe finish
+  both widths before failing a name mismatch. Removing the text from
+  Retry in a temporary copy must give two critical `button-name` findings.
+  See [the report guide](docs/t230-site-checks.md).
 - Load budget: 390x844, DPR 2, CDP Slow 4G (150 ms RTT, 1.6 Mbit/s down,
   750 kbit/s up) and 4x CPU slowdown, cache disabled, no input. It counts
   every request (analytics is stubbed but counted) until the network has

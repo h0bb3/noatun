@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
+import { missingImage } from './recovery_fixtures.mjs';
 
 export async function checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed }) {
   for (const [name, viewport, touch] of [
@@ -35,10 +36,10 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         if (touch) await page.locator('.gallery-stage img').tap(); else await stage.press('Enter');
         assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
       }
-      async function respond(request, status = 200) {
+      async function respond(request, failure) {
+        if (failure) return requests[request].fulfill(failure);
         const path = new URL(requests[request].request().url()).pathname;
-        if (status === 200) await requests[request].fulfill({ path: resolve(root, path.slice(1)), contentType: 'image/webp' });
-        else await requests[request].fulfill({ status, body: 'Missing image', headers: { 'Cache-Control': 'max-age=3600' } });
+        await requests[request].fulfill({ path: resolve(root, path.slice(1)), contentType: 'image/webp' });
       }
       async function metadata(index) {
         assert.equal(await page.locator('.gallery-stage img').getAttribute('alt'), shots[index].alt);
@@ -135,7 +136,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
     {
       const t = await prepare();
       const scroll = await t.open(); await t.requested(1);
-      await t.respond(0, 404); await t.failed(0, /could not load/);
+      await t.respond(0, missingImage); await t.failed(0, /could not load/);
       // Keyboard can reach retry, and the modal still wraps in both directions.
       await t.page.locator('.gallery-copy').focus();
       await t.page.keyboard.press('Shift+Tab');
@@ -161,7 +162,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       await t.activate(t.page.locator('.gallery-next')); await t.requested(3);
       await t.respond(2); await t.visible(2);
       await t.zoom();
-      await t.respond(1, 404); await t.respond(0);
+      await t.respond(1, missingImage); await t.respond(0);
       await t.page.clock.fastForward(16000); await t.visible(2, true);
       await t.activate(t.page.locator('.gallery-next')); await t.requested(4);
       assert.equal(await t.stage.evaluate(el => el.classList.contains('is-zoomed')), false);
