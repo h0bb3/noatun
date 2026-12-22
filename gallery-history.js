@@ -80,8 +80,8 @@
   function fitImage() {
     stageResize?.disconnect();
     zoom = null;
-    gesture = null;
-    stage.classList.remove('is-zoomed', 'is-dragging');
+    endGesture();
+    stage.classList.remove('is-zoomed');
     stage.style.removeProperty('--zoom-width');
     stage.scrollTo(0, 0);
     stage.setAttribute('aria-label', 'Enlarged image. Select it or press Enter to zoom in.');
@@ -287,14 +287,21 @@
   gallery.querySelector('.gallery-next').addEventListener('click', () => navigate(current + 1));
   // Pointer gestures on the picture: tap/click zooms, a horizontal swipe browses
   // when fitted, and a mouse drag pans a zoomed picture (touch pans natively).
+  function endGesture() {
+    gesture = null;
+    stage.classList.remove('is-dragging');
+  }
+  gallery.addEventListener('pointerdown', () => { suppressClick = false; });
   stage.addEventListener('pointerdown', event => {
-    suppressClick = false;
     if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
+    // Keep the release on the image even over the toolbar or outside the window.
+    if (zoom && event.pointerType === 'mouse') stage.setPointerCapture(event.pointerId);
     gesture = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY,
       left: stage.scrollLeft, top: stage.scrollTop, moved: false };
   });
   stage.addEventListener('pointermove', event => {
     if (gesture?.id !== event.pointerId) return;
+    if (gesture.type === 'mouse' && !(event.buttons & 1)) return endGesture();
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
     if (Math.hypot(dx, dy) > 8) gesture.moved = true;
     if (gesture.moved && gesture.type === 'mouse' && stage.classList.contains('is-zoomed')) {
@@ -305,15 +312,17 @@
   stage.addEventListener('pointerup', event => {
     if (gesture?.id !== event.pointerId) return;
     const done = gesture;
-    gesture = null;
-    stage.classList.remove('is-dragging');
+    endGesture();
     if (!done.moved) return;
     suppressClick = true; // A drag or swipe is not a click on the picture or the background.
     const dx = event.clientX - done.x, dy = event.clientY - done.y;
     if (done.type !== 'mouse' && !stage.classList.contains('is-zoomed') &&
         Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) navigate(current + (dx < 0 ? 1 : -1));
   });
-  stage.addEventListener('pointercancel', () => { gesture = null; stage.classList.remove('is-dragging'); });
+  stage.addEventListener('pointercancel', endGesture);
+  stage.addEventListener('lostpointercapture', event => {
+    if (gesture?.id === event.pointerId) endGesture();
+  });
   stage.addEventListener('dragstart', event => event.preventDefault());
   gallery.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
