@@ -295,6 +295,25 @@ make an automated link check pass.
   `.local/gallery-qa/`. The public page has no added runtime dependency.
   See `docs/t139-gallery.md` for reproduction and before/after resource costs.
 
+## Keeping the zoomed subject in view (t763)
+
+- Follow the image point at the centre of `.gallery-stage` after a pan.
+  The manual copy field and the dynamic viewport can both change its
+  size. Observe the stage only while zoomed. A pinch that changes only
+  the browser's visual viewport needs no adjustment from the gallery.
+- The browser can clamp the old scroll position **before** it reports
+  the new size. Ignore scroll events with stale dimensions. Keep the
+  unrounded target across consecutive resizes, even at a temporary edge,
+  so rotating back recovers the subject. Fit, Next and Close clear it.
+- The zoomed image covers the unpadded stage with at least 25% extra
+  room for panning on each axis. At 390 × 844 the stage is 736px tall,
+  already taller than the 720px source. Keep using the selected WebP.
+- `tools/check_gallery.mjs` records rendered image fractions in
+  `results.json` under `zoomResize`. Measure drift in CSS pixels at the
+  **new** image size, at most 2px where centring is possible. The phone
+  case also checks the nearest reachable edge and zero image requests
+  during rotation. The desktop case continues a drag across a resize.
+
 ## Reproducible browser checks (t186)
 
 - Use Node.js 20+ and npm. From a clean clone run `npm ci`, then

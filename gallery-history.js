@@ -27,6 +27,7 @@
   let copyAttempt = 0;
   let lastHash = location.hash;
   let gesture = null;
+  let zoom = null;
   let suppressClick = false;
   gallery.hidden = false;
 
@@ -77,7 +78,10 @@
   });
 
   function fitImage() {
-    stage.classList.remove('is-zoomed');
+    stageResize?.disconnect();
+    zoom = null;
+    gesture = null;
+    stage.classList.remove('is-zoomed', 'is-dragging');
     stage.style.removeProperty('--zoom-width');
     stage.scrollTo(0, 0);
     stage.setAttribute('aria-label', 'Enlarged image. Select it or press Enter to zoom in.');
@@ -85,21 +89,57 @@
   function zoomReady() {
     return gallery.open && !pendingLoad && !picture.hidden && picture.naturalWidth > 0;
   }
+  function sameStageSize() {
+    return stage.clientWidth === zoom.viewWidth && stage.clientHeight === zoom.viewHeight;
+  }
+  // A resize can clamp the old scroll offsets before ResizeObserver runs.
+  // Only a pan in the recorded viewport should change the point we follow.
+  stage.addEventListener('scroll', () => {
+    if (!zoom || !sameStageSize()) return;
+    const left = stage.scrollLeft, top = stage.scrollTop;
+    if (left !== zoom.left) zoom.x = (left + zoom.viewWidth / 2) / zoom.width;
+    if (top !== zoom.top) zoom.y = (top + zoom.viewHeight / 2) / zoom.height;
+    zoom.left = left;
+    zoom.top = top;
+  });
+  const stageResize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    if (zoom && !sameStageSize() && stage.clientWidth && stage.clientHeight) placeZoom(zoom.x, zoom.y);
+  });
+  function placeZoom(x, y, point) {
+    const viewWidth = stage.clientWidth, viewHeight = stage.clientHeight;
+    const ratio = picture.naturalWidth / picture.naturalHeight;
+    const fit = Math.min(viewWidth, viewHeight * ratio);
+    const cover = Math.max(viewWidth, viewHeight * ratio);
+    // Keep room to pan on both axes even in a very tall or wide window.
+    const width = Math.max(picture.naturalWidth, 2 * fit, 1.25 * cover);
+    const height = width / ratio;
+    stage.style.setProperty('--zoom-width', `${width}px`);
+    const view = stage.getBoundingClientRect();
+    const anchorX = point ? point.clientX - view.left : viewWidth / 2;
+    const anchorY = point ? point.clientY - view.top : viewHeight / 2;
+    // Native scrolling clamps to the edges. Keep the unrounded target across
+    // consecutive resizes, including when a point is temporarily out of reach.
+    stage.scrollTo(x * width - anchorX, y * height - anchorY);
+    const left = stage.scrollLeft, top = stage.scrollTop;
+    if (zoom && gesture?.type === 'mouse') {
+      gesture.left += left - zoom.left;
+      gesture.top += top - zoom.top;
+    }
+    if (point) {
+      x = (left + viewWidth / 2) / width;
+      y = (top + viewHeight / 2) / height;
+    }
+    zoom = { viewWidth, viewHeight, width, height, left, top, x, y };
+  }
   // Zoom keeps the selected point under the pointer (or the centre for keyboard use).
   function zoomIn(point) {
     if (!zoomReady()) return;
     const rect = picture.getBoundingClientRect();
-    const ratio = picture.naturalWidth / picture.naturalHeight;
-    const fitWidth = Math.min(rect.width, rect.height * ratio);
     const fx = point ? Math.min(1, Math.max(0, (point.clientX - rect.left) / rect.width)) : .5;
     const fy = point ? Math.min(1, Math.max(0, (point.clientY - rect.top) / rect.height)) : .5;
-    const width = Math.max(picture.naturalWidth, fitWidth * 2);
-    stage.style.setProperty('--zoom-width', `${width}px`);
     stage.classList.add('is-zoomed');
-    const view = stage.getBoundingClientRect();
-    const anchorX = point ? point.clientX - view.left : stage.clientWidth / 2;
-    const anchorY = point ? point.clientY - view.top : stage.clientHeight / 2;
-    stage.scrollTo(fx * width - anchorX, fy * width / ratio - anchorY);
+    placeZoom(fx, fy, point);
+    stageResize?.observe(stage);
     stage.setAttribute('aria-label', 'Zoomed image. Scroll or use arrow keys to pan; select it or press Enter to fit.');
     stage.focus({preventScroll: true});
   }
