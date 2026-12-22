@@ -53,10 +53,16 @@ test conditions and resource measurements.
 The same command includes [gallery load-recovery checks](docs/t185-gallery-recovery.md).
 It also includes [direct-link, history and clipboard checks](docs/t206-gallery-history.md).
 
-The embedded film has **Stop film** and **Reload player** controls. Stop
-restores the preview and removes the player. The external YouTube link stays
-available; no YouTube resource is requested until Play.
-See [film control checks](docs/t229-film-controls.md).
+The [embedded film](docs/t229-film-controls.md) first contacts YouTube
+when you press Play. Focus moves to the player. If the iframe is still
+loading after 12 seconds, **Reload player** appears. The external
+**Watch on YouTube** link stays available throughout.
+
+The [accessibility checks](docs/t230-site-checks.md#accessibility-t283-t755)
+cover the page, gallery and player at 390 and 1440 px. They also check
+the accessible names and keyboard access for **Try again** after an image
+error, **Reload player** during a slow load and the **Copy this link** field
+when the browser denies clipboard access.
 
 Background video errors show the poster and offer an explicit retry.
 Loading is limited to 15 seconds; user pause and reduced motion are respected.

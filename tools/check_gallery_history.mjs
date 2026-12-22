@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
+import { denyClipboard } from './recovery_fixtures.mjs';
 
 export async function checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed }) {
   const ids = ['great-white', 'hammerheads', 'longship', 'orca', 'shark', 'whale',
@@ -200,7 +201,7 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await activate(page.locator('.gallery-copy'));
       await page.getByRole('button', { name: 'Link copied', exact: true }).waitFor();
       assert.equal(await page.evaluate(() => window.copiedText), url('great-white'));
-      await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('Permission denied'); }; });
+      await page.evaluate(denyClipboard);
       await activate(page.locator('.gallery-copy'));
       const input = page.locator('#gallery-link-value');
       assert(await input.isVisible());

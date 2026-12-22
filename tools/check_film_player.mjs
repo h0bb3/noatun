@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { routeLog } from './route_log.mjs';
+import { routePlayer } from './recovery_fixtures.mjs';
 
 export async function checkFilmPlayer({ setup, origin, output, passed }) {
   for (const [name, viewport, touch] of [
@@ -17,15 +17,7 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
           if (event.origin === 'https://www.youtube-nocookie.com' && event.data === 'fixture-tick') window.playerTicks++;
         });
       });
-      const { requests, record, requested } = routeLog('Only explicit Play/Reload may request YouTube');
-      const fixture = '<!doctype html><title>Player fixture</title><button>Play fixture</button>' +
-        '<script>setInterval(() => parent.postMessage("fixture-tick", "*"), 100)</script>';
-      await context.route(/https:\/\/(?:[^/]+\.)?(?:youtube(?:-nocookie)?\.com|youtu\.be|ytimg\.com|googlevideo\.com)\//, route => {
-        record(route);
-        if (mode === 'loaded') return route.fulfill({ contentType: 'text/html', body: fixture });
-        if (mode === 'blocked') return route.abort('blockedbyclient');
-        // A held request stays pending until the scenario answers it.
-      });
+      const { requests, requested, fixture } = await routePlayer(context, mode);
       await page.goto(origin);
       if (!options.reducedMotion && options.javaScriptEnabled !== false) {
         await page.getByRole('button', { name: 'Pause background video' }).press('Enter');

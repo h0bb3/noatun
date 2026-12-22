@@ -1,5 +1,13 @@
 # t229: embedded film controls
 
+This record describes the original t229 tests. Since t234, Play focuses
+the iframe, the player handles pausing and **Reload player** appears only
+if the frame is still loading after 12 seconds. See the
+[current film checks](../tools/check_film_player.mjs) and
+[accessibility checks](t230-site-checks.md#accessibility-t283-t755).
+
+## Original behaviour and validation
+
 Play loads the existing YouTube-nocookie film and moves focus to Stop film.
 Stop removes the iframe, restores the unchanged preview and focuses Play.
 Reload replaces only the active iframe, retaining focus on Reload player.
