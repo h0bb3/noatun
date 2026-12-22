@@ -257,6 +257,20 @@ async function checkZoomResize(phone) {
   await stage.press('Enter');
   const fresh = await measure('next');
   centred({ x: .5, y: .5 }, fresh);
+  if (!phone) {
+    // Releasing over the toolbar, caption or outside the window must end the
+    // drag without fitting. Moving back without a button must not pan again.
+    for (const y of [25, start.height - 20, -20]) {
+      await page.mouse.move(500, 380);
+      await page.mouse.down();
+      await page.mouse.move(320, y, { steps: 5 });
+      await page.mouse.up();
+      const released = await measure(`released at y=${y}`);
+      assert(await stage.evaluate(el => !el.classList.contains('is-dragging')));
+      await page.mouse.move(650, 400);
+      assert.deepEqual(await measure('pointer returned'), released);
+    }
+  }
   await page.keyboard.press('Escape');
   await closed(page, 3);
   assert.equal(page.url(), origin + '/');

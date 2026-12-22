@@ -313,6 +313,10 @@ make an automated link check pass.
   **new** image size, at most 2px where centring is possible. The phone
   case also checks the nearest reachable edge and zero image requests
   during rotation. The desktop case continues a drag across a resize.
+- Capture the mouse pointer on a zoomed press. Otherwise a release over
+  the toolbar or caption can turn the drag into a Fit click, and release
+  outside the window can leave an active drag for the next resize. Leave
+  touch scrolling and pinch gestures to the browser.
 
 ## Reproducible browser checks (t186)
 
