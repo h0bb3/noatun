@@ -31,7 +31,7 @@ const server = createServer(async (req, res) => {
     const before = path.startsWith('/before/');
     if (before) path = path.slice('/before'.length);
     if (path === '/') path = '/index.html';
-    if (!['/index.html', '/favicon.ico', '/gallery-history.js', '/hero-playback.js', '/film-player.js'].includes(path) && !/^\/img\/[\w.-]+$/.test(path)) {
+    if (!['/index.html', '/favicon.ico', '/gallery-history.js', '/hero-playback.js', '/film-player.js', '/section-nav.js'].includes(path) && !/^\/img\/[\w.-]+$/.test(path)) {
       res.writeHead(404).end(); return;
     }
     const file = before && path === '/index.html' && baseline ? resolve(baseline) : resolve(root, path.slice(1));

@@ -498,6 +498,25 @@ position even when the previous fragment is `#pictures` and the reader
 was partway down the gallery. The footer reuses the drawing via `#ship`
 and stays decorative.
 
+### Active section indicator (t905)
+
+Keep `section-nav.js` deferred after `gallery-history.js`,
+`hero-playback.js` and `film-player.js` (and keep `/section-nav.js` in
+`tools/check_gallery.mjs`'s local server allowlist). Pairing `.site-nav`
+links with `section[aria-labelledby]` leaves `.ship` (`#top`) out and
+marks at most one link with `aria-current="location"`; the opening hero
+stays unmarked. Draw the indicator with an absolutely positioned `::after`
+hairline inside `.site-nav a` (no transition) so marking never changes
+the navigation's dimensions or link boxes. Follow the live `.site-nav`
+bottom through `ResizeObserver` on `.site-nav` and `document.body` (plus
+scroll, resize, `hashchange`, `popstate`, `pageshow`, `load` and
+`document.fonts.ready`) so wrapped 200% text and orientation changes stay
+exact, and mark the last section at the bottom of the page even on tall
+viewports where `#status` starts below the nav. Update directly without
+gating on `requestAnimationFrame` so paused fake-clock checks (such as
+direct `#status`) settle immediately without rewriting URL, focus,
+history or starting media requests.
+
 ## Site checks in CI (t230)
 
 - `.github/workflows/site-checks.yml` runs on push, pull_request and manual
