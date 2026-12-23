@@ -30,6 +30,7 @@
   let gesture = null;
   let zoom = null;
   let suppressClick = false;
+  let picking = false;
   gallery.hidden = false;
 
   function imageURL(index) {
@@ -158,6 +159,7 @@
   function showImage(index, retrying = false) {
     cancelLoad();
     resetCopy();
+    picking = false;
     current = (index + links.length) % links.length;
     const link = links[current];
     const thumbnail = link.querySelector('img');
@@ -268,6 +270,14 @@
   }
   retry.addEventListener('click', () => showImage(current, true));
   picker.addEventListener('change', () => navigate(picker.selectedIndex));
+  // The native list may already be closed by the time an outside press
+  // reaches the page. Remember it at activation, including keyboard opening.
+  function syncPicker() {
+    picking = CSS.supports('selector(select:open)') && picker.matches(':open');
+  }
+  picker.addEventListener('click', syncPicker);
+  picker.addEventListener('keydown', () => requestAnimationFrame(syncPicker));
+  picker.addEventListener('keyup', syncPicker);
   links.forEach((link, index) => {
     picker.add(new Option(link.querySelector('span').textContent, link.dataset.galleryId));
     link.setAttribute('aria-haspopup', 'dialog');
@@ -295,7 +305,19 @@
     gesture = null;
     stage.classList.remove('is-dragging');
   }
-  gallery.addEventListener('pointerdown', () => { suppressClick = false; });
+  gallery.addEventListener('pointerdown', event => {
+    suppressClick = picking && event.target !== picker;
+    picking = event.target === picker;
+    if (suppressClick) event.stopPropagation();
+  }, true);
+  // A system popup can consume the press and send only the release to
+  // the page, followed by a click on the shared parent of both targets.
+  gallery.addEventListener('pointerup', event => {
+    if (picking && event.target !== picker) {
+      picking = false;
+      suppressClick = true;
+    }
+  });
   stage.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
     // Keep the release on the image even over the toolbar or outside the window.
@@ -357,12 +379,16 @@
   // The viewer fills the window: a click on the picture zooms; a click on the
   // empty area around it fits a zoomed picture, or else closes like a backdrop.
   gallery.addEventListener('click', event => {
-    if (suppressClick) { suppressClick = false; return; }
+    if (suppressClick && event.detail) {
+      suppressClick = false;
+      event.stopPropagation();
+      return;
+    }
     if (event.target === picture) { toggleZoom(event); return; }
     if (event.target.closest('button, input, label, .gallery-caption')) return;
     if (stage.classList.contains('is-zoomed')) fitImage();
     else requestClose();
-  });
+  }, true);
   // Fragment traversal applies native scroll/focus after popstate, before hashchange.
   // Finish there, so closing never schedules a scroll that could override the user.
   window.addEventListener('popstate', () => {
