@@ -469,6 +469,33 @@ async function checkAll() {
     if (touch) await press(...backdrop); else await page.mouse.click(2, 2);
     await closed(page, 0);
     passed(`${name}: an outside click dismisses just the list, the next backdrop click closes the viewer`);
+
+    // Neither a loss of focus nor a cancelled press will produce a dismissal click.
+    // The very next action must still zoom, browse or close on the first attempt.
+    await link.click(); await count(page, 1);
+    async function dismissWithoutClick() {
+      if (touch) await picker.tap(); else await picker.click();
+      assert(await picker.evaluate(el => el.matches(':open')));
+      await picker.blur();
+      assert(await picker.evaluate(el => !el.matches(':open')));
+    }
+    await dismissWithoutClick();
+    await press(...centre);
+    assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+    if (touch) {
+      const session = await context.newCDPSession(page);
+      const { x, y } = await picker.boundingBox();
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + 24, y: y + 22 }] });
+      await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+    } else await dismissWithoutClick();
+    const next = page.locator('.gallery-next');
+    if (touch) await next.tap(); else await next.click();
+    await count(page, 2);
+    await dismissWithoutClick();
+    const close = page.locator('.gallery-close');
+    if (touch) await close.tap(); else await close.click();
+    await closed(page, 0);
+    passed(`${name}: first action after picker blur or cancellation, including zoom, Next and Close`);
     assert.deepEqual(errors, []);
     passed(`${name}: opening, navigation/wrap, touch or keyboard pan, buttons, focus, Escape/close, scroll`);
     await context.close();
