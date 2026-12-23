@@ -49,11 +49,15 @@
     @keyframes submerge { from { background: transparent; } to { background: var(--deep); } }
   }
   .ship, .ship svg { width: 54px; }
-  .site-nav a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 3vw;
+  .site-nav a { position: relative; display: inline-flex; align-items: center; min-height: 44px; margin-left: 3vw;
                 text-decoration: none; color: var(--foam); }
   .site-nav .ship { margin: 0 auto 0 0; padding: 0; }
   .site-nav a:focus-visible { outline-offset: 2px; }
-  .site-nav a:hover, .dive:hover { color: var(--glow); }
+  .site-nav a:hover, .site-nav a[aria-current="location"], .dive:hover { color: var(--glow); }
+  .site-nav a[aria-current="location"]::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 7px; height: 2px;
+    background: var(--glow); pointer-events: none;
+  }
   #top, #content, #film, #pictures, #about, #status { scroll-margin-top: calc(78px + 3.2rem); }
   /* End the film in a band of deep water. A viewport-sized background
      is excluded from Chromium's LCP candidates, hiding poster timing. */
@@ -101,6 +105,7 @@
   @media (max-width: 700px) {
     .site-nav { font-size: .6875rem; letter-spacing: .08em; }
     .site-nav a { min-width: 44px; margin-left: 0; justify-content: center; padding-inline: 1vw; }
+    .site-nav a[aria-current="location"]::after { left: 1vw; right: 1vw; }
     .ship, .ship svg { width: 40px; }
     .site-nav .ship { margin-right: 0; }
     .hero { padding-inline: 4vw; }
@@ -556,5 +561,6 @@
 <script src="gallery-history.js" defer></script>
 <script src="hero-playback.js" defer></script>
 <script src="film-player.js" defer></script>
+<script src="section-nav.js" defer></script>
 </body>
 </html>
