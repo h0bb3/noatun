@@ -381,6 +381,20 @@ make an automated link check pass.
   suites. Its controlled requests verify history during 404/timeout/retry and
   pending loads, with no neighbour requests. See `docs/t206-gallery-history.md`.
 
+### Choosing a picture in the viewer (t795)
+
+The t234 counter now shares one 44px target with **Choose picture**.
+Keep the full captions in the native list and below the picture. The
+longest name would crowd Copy and Close in a 320px toolbar. Size the
+select itself to the whole target. A 1px border on its wrapper reduced
+the usable height to 42px. Check both 1 and 12 with DejaVu Sans as well
+as Liberation Sans so the picture stays still when the count gains a digit.
+
+Let the browser handle arrows and type-ahead on the select. Only its
+`change` event should navigate. Chromium on Linux can commit a highlighted
+choice even when Escape dismisses the popup. Test Escape on an untouched
+list separately from moving the highlight and committing with Enter.
+
 ## Hero playback recovery (t228)
 
 - `hero-playback.js` owns poster/loading/playing/paused/blocked/error states.

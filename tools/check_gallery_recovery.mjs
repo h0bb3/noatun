@@ -29,6 +29,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         caption: link.querySelector('span').textContent,
       })));
       const retry = page.getByRole('button', { name: 'Try again', exact: true });
+      const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
       const stage = page.locator('.gallery-stage');
       async function activate(locator) { if (touch) await locator.tap(); else await locator.press('Enter'); }
       // Zoom lives on the picture: tap it, or press Enter on the focused image region.
@@ -45,6 +46,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         assert.equal(await page.locator('.gallery-stage img').getAttribute('alt'), shots[index].alt);
         assert.equal(await page.locator('.gallery-description').textContent(), shots[index].caption);
         assert.equal(await page.locator('.gallery-count').textContent(), `${index + 1} / 12`);
+        assert.equal(await picker.evaluate(el => el.selectedIndex), index);
         assert.equal(await page.locator('.gallery-position').textContent(), `Image ${index + 1} of 12: `);
       }
       async function visible(index, zoomed = false) {
@@ -106,7 +108,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         assert.deepEqual(errors.filter(error => !expected404 || !/Failed to load resource:.*404/.test(error)), []);
         await context.close();
       }
-      return { context, page, requests, retry, stage, activate, zoom, requested, respond, visible, failed, open, finish };
+      return { context, page, requests, retry, picker, stage, activate, zoom, requested, respond, visible, failed, open, finish };
     }
 
     {
@@ -140,7 +142,11 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       // Keyboard can reach retry, and the modal still wraps in both directions.
       await t.page.locator('.gallery-copy').focus();
       await t.page.keyboard.press('Shift+Tab');
+      assert(await t.picker.evaluate(el => document.activeElement === el));
+      await t.page.keyboard.press('Shift+Tab');
       assert(await t.page.locator('.gallery-next').evaluate(el => document.activeElement === el));
+      await t.page.keyboard.press('Tab');
+      assert(await t.picker.evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Tab');
       assert(await t.page.locator('.gallery-copy').evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Tab');
@@ -153,6 +159,29 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       assert.equal(t.requests.length, 2);
       await t.finish(0, scroll, true);
       passed(`${name}: 404 then successful keyboard/touch retry, correct image/text, focus containment`);
+    }
+
+    {
+      const t = await prepare();
+      const scroll = await t.open(); await t.requested(1);
+      await t.page.clock.fastForward(10000);
+      assert.equal(await t.stage.getAttribute('aria-busy'), 'true');
+      await t.picker.selectOption({ label: 'Night dive' }); await t.requested(2);
+      assert.equal(t.page.url(), origin + '/#image-night');
+      await t.respond(1, missingImage); await t.failed(11, /could not load/);
+      await t.picker.selectOption({ label: 'Orcas' }); await t.requested(3);
+      assert(await t.retry.isHidden());
+      await t.respond(2); await t.visible(3);
+      await t.zoom();
+      await t.respond(0); // The original great white cannot replace the zoomed orcas.
+      await t.page.clock.fastForward(16000); await t.visible(3, true);
+      await t.picker.selectOption({ label: 'Reef fish' }); await t.requested(4);
+      await t.respond(3); await t.visible(7);
+      assert.deepEqual(t.requests.map(r => new URL(r.request().url()).pathname), [
+        '/img/great-white.webp', '/img/night.webp', '/img/orca.webp', '/img/reef.webp',
+      ]);
+      await t.finish(0, scroll, true);
+      passed(`${name}: choose during a slow load, after a 404 and while zoomed, ignore stale reply`);
     }
 
     {
