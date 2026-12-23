@@ -438,4 +438,21 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
     await context.close();
     passed('rotation: active section follows 390x844 <-> 844x390 at 100% and 200% text without stale nav height');
   }
+
+  // Forced colours (Windows high contrast) replaces backgrounds, so the line must stay visible as a border.
+  {
+    const { context, page, errors } = await setup({ viewport: { width: 390, height: 844 }, forcedColors: 'active', reducedMotion: 'reduce' });
+    await page.goto(`${origin}/#about`);
+    await page.waitForFunction(() => document.querySelector('.site-nav a[aria-current="location"]')?.getAttribute('href') === '#about');
+    const line = await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector('.site-nav a[aria-current="location"]'), '::after');
+      return { forced: matchMedia('(forced-colors: active)').matches, width: parseFloat(style.borderBottomWidth),
+        style: style.borderBottomStyle, color: style.borderBottomColor,
+        page: getComputedStyle(document.querySelector('.site-nav')).backgroundColor };
+    });
+    assert(line.forced && line.width >= 2 && line.style === 'solid' && line.color !== line.page, JSON.stringify(line));
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed('forced colours: the active section line stays visible against the navigation');
+  }
 }

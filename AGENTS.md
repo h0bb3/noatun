@@ -507,7 +507,9 @@ links with `section[aria-labelledby]` leaves `.ship` (`#top`) out and
 marks at most one link with `aria-current="location"`; the opening hero
 stays unmarked. Draw the indicator with an absolutely positioned `::after`
 hairline inside `.site-nav a` (no transition) so marking never changes
-the navigation's dimensions or link boxes. Follow the live `.site-nav`
+the navigation's dimensions or link boxes. Draw it as a border, not a
+background: forced colours (Windows high contrast) replaces backgrounds
+with the page colour and hides the line (t941). Follow the live `.site-nav`
 bottom through `ResizeObserver` on `.site-nav` and `document.body` (plus
 scroll, resize, `hashchange`, `popstate`, `pageshow`, `load` and
 `document.fonts.ready`) so wrapped 200% text and orientation changes stay
