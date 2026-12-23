@@ -395,6 +395,15 @@ Let the browser handle arrows and type-ahead on the select. Only its
 choice even when Escape dismisses the popup. Test Escape on an untouched
 list separately from moving the highlight and committing with Enter.
 
+An outside press should dismiss just the list (t823). Headless Chromium
+can clear `:open` before delivering that press. With the system popup
+on X11 the page may instead get only the release and a click on the
+common parent of the picker and the release target. Cover both paths
+and check that the next ordinary click still works. Inspect the popup
+in a window as well. Page screenshots omit it. Chromium uses the
+select's text and background colours even though the closed control
+is transparent over the label (t824).
+
 ## Hero playback recovery (t228)
 
 - `hero-playback.js` owns poster/loading/playing/paused/blocked/error states.

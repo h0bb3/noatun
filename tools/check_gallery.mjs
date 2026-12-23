@@ -442,10 +442,33 @@ async function checkAll() {
     await page.locator('.shots a').nth(2).click(); await count(page, 3);
     await page.getByRole('button', { name: 'Next image', exact: true }).click(); await count(page, 4);
     await page.getByRole('button', { name: 'Close', exact: true }).click(); await closed(page, 2);
-    if (!touch) {
-      await link.click(); await count(page, 1);
-      await page.mouse.click(2, 2); await closed(page, 0);
+    // Dismissing the native popup cannot also activate the viewer underneath.
+    await link.click(); await count(page, 1);
+    const press = (x, y) => touch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+    const view = await stage.boundingBox();
+    const centre = [viewport.width / 2, view.y + view.height / 2];
+    const backdrop = [2, view.y + view.height - 44];
+    for (const point of [[2, 2], backdrop, centre]) {
+      if (point === centre) {
+        await picker.press('Space');
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      } else if (touch) await picker.tap();
+      else await picker.click();
+      assert(await picker.evaluate(el => el.matches(':open')));
+      await press(...point);
+      assert(await picker.evaluate(el => !el.matches(':open')));
+      assert.equal(page.url(), origin + '/#image-great-white');
+      assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
     }
+    // X11 can deliver only the release outside and then a click on the
+    // common ancestor. Headless Chromium sends the full press above.
+    await picker.dispatchEvent('pointerdown');
+    await picture.dispatchEvent('pointerup');
+    await page.locator('.gallery-shell').dispatchEvent('click', { detail: 1 });
+    await count(page, 1);
+    if (touch) await press(...backdrop); else await page.mouse.click(2, 2);
+    await closed(page, 0);
+    passed(`${name}: an outside click dismisses just the list, the next backdrop click closes the viewer`);
     assert.deepEqual(errors, []);
     passed(`${name}: opening, navigation/wrap, touch or keyboard pan, buttons, focus, Escape/close, scroll`);
     await context.close();
