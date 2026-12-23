@@ -48,11 +48,13 @@
     .site-nav { animation: submerge linear both; animation-timeline: scroll(root); animation-range: 0 70px; }
     @keyframes submerge { from { background: transparent; } to { background: var(--deep); } }
   }
-  .ship { width: 54px; margin-right: auto; color: var(--foam); }
+  .ship, .ship svg { width: 54px; }
   .site-nav a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 3vw;
                 text-decoration: none; color: var(--foam); }
+  .site-nav .ship { margin: 0 auto 0 0; padding: 0; }
+  .site-nav a:focus-visible { outline-offset: 2px; }
   .site-nav a:hover, .dive:hover { color: var(--glow); }
-  #content, #film, #pictures, #about, #status { scroll-margin-top: calc(78px + 3.2rem); }
+  #top, #content, #film, #pictures, #about, #status { scroll-margin-top: calc(78px + 3.2rem); }
   /* End the film in a band of deep water. A viewport-sized background
      is excluded from Chromium's LCP candidates, hiding poster timing. */
   .hero { border-bottom: 16px solid var(--deep); display: grid; align-items: start; position: relative; min-height: max(100svh, 420px);
@@ -99,7 +101,8 @@
   @media (max-width: 700px) {
     .site-nav { font-size: .6875rem; letter-spacing: .08em; }
     .site-nav a { min-width: 44px; margin-left: 0; justify-content: center; padding-inline: 1vw; }
-    .ship { width: 40px; margin-right: 0; }
+    .ship, .ship svg { width: 40px; }
+    .site-nav .ship { margin-right: 0; }
     .hero { padding-inline: 4vw; }
     .hero-foot { margin: 10px calc(var(--edge) - 4vw); grid-template-columns: 1fr auto; }
     .dive { grid-column: 1 / -1; grid-row: 1; margin-bottom: 26px; justify-self: center; gap: 8px; }
@@ -314,19 +317,21 @@
 <body>
 <a class="skip-link" href="#content">Skip to content</a>
 <nav class="site-nav" aria-label="On this page">
-  <svg class="ship" aria-hidden="true" viewBox="0 0 64 48" fill="currentColor">
-    <g id="ship">
-      <path d="M6 25Q13 35 32 34T58 25Q54 40 32 40T6 25ZM30 2H32V32H30ZM28 6V30Q17 27 10 30Q22 21 28 6ZM34 9Q41 12 49 10Q46 20 53 28Q45 26 34 31Q39 21 34 9Z"/>
-      <path fill="none" stroke="currentColor" stroke-width="1.8" d="M8 29C1 20 9 18 10 23M56 29C63 20 55 18 54 23M10 44Q15 41 21 44T32 44T43 44T54 44"/>
-      <path d="M32 2Q38 5 45 2L38 7L32 5Z"/>
-    </g>
-  </svg>
+  <a class="ship" href="#top" aria-label="Back to top">
+    <svg aria-hidden="true" viewBox="0 0 64 48" fill="currentColor">
+      <g id="ship">
+        <path d="M6 25Q13 35 32 34T58 25Q54 40 32 40T6 25ZM30 2H32V32H30ZM28 6V30Q17 27 10 30Q22 21 28 6ZM34 9Q41 12 49 10Q46 20 53 28Q45 26 34 31Q39 21 34 9Z"/>
+        <path fill="none" stroke="currentColor" stroke-width="1.8" d="M8 29C1 20 9 18 10 23M56 29C63 20 55 18 54 23M10 44Q15 41 21 44T32 44T43 44T54 44"/>
+        <path d="M32 2Q38 5 45 2L38 7L32 5Z"/>
+      </g>
+    </svg>
+  </a>
   <a href="#film">Film</a>
   <a href="#pictures">Pictures</a>
   <a href="#about">About</a>
   <a href="#status">Status</a>
 </nav>
-<header class="hero">
+<header class="hero" id="top" tabindex="-1">
   <video id="hero-video" width="1280" height="720" autoplay muted loop playsinline preload="none" poster="img/hero.jpg?v=cc13c2369cfc" aria-hidden="true">
     <source data-src="img/hero-540.mp4?v=24e68181f1ad" media="(max-width: 1000px) and (max-height: 1000px)" type="video/mp4">
     <source data-src="img/hero.mp4?v=0d840551fec0" type="video/mp4">

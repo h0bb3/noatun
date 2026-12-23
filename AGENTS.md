@@ -457,6 +457,17 @@ make an automated link check pass.
   direct style property: Playwright addStyleTag waits indefinitely in a
   JavaScript-disabled document in this browser, even though DOM eval works.
 
+### Return to the opening (t782)
+
+Keep the menu ship's `#top` on the hero header and include it in the
+section scroll margin. At 320 and 390px with 200% text the wrapped nav
+is 100px tall. Its negative margin still offsets only 76px, so aligning
+the header alone leaves 24px of scroll and a partly darkened menu.
+Check for zero scroll as well as focus. Back should recover the saved
+position even when the previous fragment is `#pictures` and the reader
+was partway down the gallery. The footer reuses the drawing via `#ship`
+and stays decorative.
+
 ## Site checks in CI (t230)
 
 - `.github/workflows/site-checks.yml` runs on push, pull_request and manual
