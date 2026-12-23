@@ -30,7 +30,8 @@
   let gesture = null;
   let zoom = null;
   let suppressClick = false;
-  let picking = false;
+  let pickerPressed = false;
+  let pickerOpen = false;
   gallery.hidden = false;
 
   function imageURL(index) {
@@ -159,7 +160,7 @@
   function showImage(index, retrying = false) {
     cancelLoad();
     resetCopy();
-    picking = false;
+    pickerOpen = false;
     current = (index + links.length) % links.length;
     const link = links[current];
     const thumbnail = link.querySelector('img');
@@ -272,9 +273,19 @@
   picker.addEventListener('change', () => navigate(picker.selectedIndex));
   // The native list may already be closed by the time an outside press
   // reaches the page. Remember it at activation, including keyboard opening.
+  const supportsOpen = CSS.supports('selector(select:open)');
   function syncPicker() {
-    picking = CSS.supports('selector(select:open)') && picker.matches(':open');
+    pickerOpen = supportsOpen && picker.matches(':open');
   }
+  // A system window switch can close the popup without a page blur.
+  // Sample it again when the pointer returns, before the next press.
+  gallery.addEventListener('pointerover', syncPicker);
+  function cancelPicker() {
+    pickerPressed = pickerOpen = false;
+  }
+  picker.addEventListener('pointercancel', cancelPicker);
+  picker.addEventListener('blur', cancelPicker);
+  window.addEventListener('blur', cancelPicker);
   picker.addEventListener('click', syncPicker);
   picker.addEventListener('keydown', () => requestAnimationFrame(syncPicker));
   picker.addEventListener('keyup', syncPicker);
@@ -306,17 +317,16 @@
     stage.classList.remove('is-dragging');
   }
   gallery.addEventListener('pointerdown', event => {
-    suppressClick = picking && event.target !== picker;
-    picking = event.target === picker;
+    pickerPressed = event.target === picker;
+    suppressClick = pickerOpen && !pickerPressed;
+    pickerOpen = false;
     if (suppressClick) event.stopPropagation();
   }, true);
   // A system popup can consume the press and send only the release to
   // the page, followed by a click on the shared parent of both targets.
   gallery.addEventListener('pointerup', event => {
-    if (picking && event.target !== picker) {
-      picking = false;
-      suppressClick = true;
-    }
+    if (pickerPressed && event.target !== picker) suppressClick = true;
+    pickerPressed = false;
   });
   stage.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;

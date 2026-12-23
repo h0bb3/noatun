@@ -404,6 +404,13 @@ in a window as well. Page screenshots omit it. Chromium uses the
 select's text and background colours even though the closed control
 is transparent over the label (t824).
 
+Keep a cancelled interaction separate from an outside click (t827).
+A window switch can dismiss the list with no click or blur on the page. A
+touch scroll starting on the select can end in `pointercancel` even
+before the list opens. In either case the next press belongs to the
+viewer. Clearing the picker state on blur must still leave an outside
+click already in progress suppressed.
+
 ## Hero playback recovery (t228)
 
 - `hero-playback.js` owns poster/loading/playing/paused/blocked/error states.
