@@ -55,8 +55,8 @@
   .site-nav a:focus-visible { outline-offset: 2px; }
   .site-nav a:hover, .site-nav a[aria-current="location"], .dive:hover { color: var(--glow); }
   .site-nav a[aria-current="location"]::after {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 7px; height: 2px;
-    background: var(--glow); pointer-events: none;
+    content: ""; position: absolute; left: 0; right: 0; bottom: 7px; box-sizing: border-box;
+    height: 2px; border-bottom: 2px solid var(--glow); pointer-events: none;
   }
   #top, #content, #film, #pictures, #about, #status { scroll-margin-top: calc(78px + 3.2rem); }
   /* End the film in a band of deep water. A viewport-sized background
