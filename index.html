@@ -174,9 +174,21 @@
   .gallery::backdrop { background: rgba(2,10,14,.8); }
   .gallery-shell { position: relative; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr);
                    grid-template-rows: auto minmax(0, 1fr) auto; }
-  .gallery-toolbar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px 20px; }
-  .gallery-count { margin: 0 auto 0 0; font-size: .78rem; letter-spacing: .24em; color: var(--mist);
+  .gallery-toolbar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px; }
+  .gallery-picker { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px;
+                    min-height: 44px; margin-right: auto; padding: 2px 34px 2px 14px; font-size: 1rem; line-height: 1.4;
+                    outline: 1px solid var(--line); outline-offset: -1px; border-radius: 22px; background: rgba(4,22,29,.5); }
+  .gallery-picker::after { content: ""; position: absolute; right: 15px; top: calc(50% - 6px); width: 7px; height: 7px;
+                           border: solid var(--glow); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
+  .gallery-picker:hover { outline-color: var(--glow); }
+  .gallery-picker:has(:focus-visible) { outline: 3px solid var(--glow); }
+  .gallery-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font: inherit; cursor: pointer; }
+  .gallery-count { min-width: 5.6ch; text-align: center; font-size: .875rem; color: var(--mist);
                    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  @media (max-width: 359px) {
+    .gallery-picker { column-gap: 5px; padding-inline: 8px 24px; }
+    .gallery-picker::after { right: 10px; }
+  }
   .gallery button { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0;
                     border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--mist); }
   .gallery button:hover { color: var(--foam); background: rgba(233,247,246,.08); }
@@ -211,7 +223,7 @@
   .gallery-link input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid rgba(233,247,246,.25);
                         border-radius: 6px; background: rgba(11,51,64,.6); color: var(--foam); font: inherit; font-size: .85rem; }
   @media (min-width: 720px) {
-    .gallery-toolbar { padding: 14px 16px 6px 28px; }
+    .gallery-toolbar { padding: 14px 16px 6px; }
     .gallery-stage { padding: 0 88px; }
     .gallery-stage.is-zoomed { padding: 0; }
     .gallery-prev { margin-left: 24px; }
@@ -511,7 +523,11 @@
   <div class="gallery-shell">
     <header class="gallery-toolbar">
       <h2 class="gallery-title visually-hidden" id="gallery-title">Noatun in pictures</h2>
-      <p class="gallery-count" aria-hidden="true"></p>
+      <label class="gallery-picker">
+        Choose picture
+        <span class="gallery-count" aria-hidden="true"></span>
+        <select autocomplete="off"></select>
+      </label>
       <button class="gallery-copy" type="button" aria-label="Copy image link"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-copied"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="gallery-close" type="button" aria-label="Close" autofocus><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </header>

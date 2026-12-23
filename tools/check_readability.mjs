@@ -96,7 +96,7 @@ function measure({ width, state }) {
     if (el.matches('h1,h2,h3,h4,h5,h6,button,[role=button],[role=heading]') && el.scrollWidth > el.clientWidth) {
       clipped.push({ target: target(el), scrollWidth: el.scrollWidth, clientWidth: el.clientWidth });
     }
-    if (el.matches('a[href],button,[role=button],[role=link],.gallery-stage img')) {
+    if (el.matches('a[href],button,select,[role=button],[role=link],.gallery-stage img')) {
       // A multi-line anchor's enclosing rectangle contains non-clickable gaps.
       const boxes = [...el.getClientRects()].map(r => ({ width: round(r.width), height: round(r.height) }));
       controls.push({ target: target(el), label: el.getAttribute('aria-label') || el.innerText?.trim(),

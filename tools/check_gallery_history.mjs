@@ -11,6 +11,7 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
   async function selected(page, id) {
     await page.waitForURL(url(id));
     await loaded(page);
+    assert.equal(await page.locator('.gallery-picker select').inputValue(), id);
     assert.equal(await page.locator('.gallery-stage img').getAttribute('alt'),
       await page.locator(`[data-gallery-id="${id}"] img`).getAttribute('alt'));
     assert.equal(await page.locator('.gallery-description').textContent(),
@@ -201,6 +202,11 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await activate(page.locator('.gallery-copy'));
       await page.getByRole('button', { name: 'Link copied', exact: true }).waitFor();
       assert.equal(await page.evaluate(() => window.copiedText), url('great-white'));
+      const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
+      await picker.selectOption({ label: 'Night dive' }); await selected(page, 'night');
+      await activate(page.getByRole('button', { name: 'Copy image link', exact: true }));
+      assert.equal(await page.evaluate(() => window.copiedText), url('night'));
+      await picker.selectOption('great-white'); await selected(page, 'great-white');
       await page.evaluate(denyClipboard);
       await activate(page.locator('.gallery-copy'));
       const input = page.locator('#gallery-link-value');
@@ -234,6 +240,39 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       assert.deepEqual(errors, []);
       await context.close();
       passed(`${name}: clipboard success, rejection/missing API manual fallback, selection, stale copy rejection`);
+    }
+    {
+      // Keep every thumbnail at 640w, so even a short-lived request for
+      // an intermediate picture would be visible in the request log.
+      const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce', deviceScaleFactor: touch ? 1 : 0.7 });
+      const large = [];
+      page.on('request', request => {
+        const path = new URL(request.url()).pathname;
+        if (path.endsWith('.webp') && !path.endsWith('-640.webp')) large.push(path);
+      });
+      await page.goto(origin + '/#pictures');
+      const opener = page.locator('.shots a').first();
+      await opener.scrollIntoViewIfNeeded();
+      const scroll = await page.evaluate(() => scrollY);
+      assert(scroll > 0);
+      const length = await page.evaluate(() => history.length);
+      await activate(opener); await selected(page, 'great-white');
+      await page.getByRole('combobox', { name: 'Choose picture' }).selectOption({ label: 'Night dive' });
+      await selected(page, 'night');
+      assert.equal(await page.locator('.gallery-description').textContent(), 'Night dive');
+      assert.equal(await page.locator('.gallery-count').textContent(), '12 / 12');
+      assert.equal(await page.locator('.gallery-position').textContent(), 'Image 12 of 12: ');
+      assert.equal(await page.evaluate(() => history.length), length + 1);
+      await page.goBack(); await closed(page, 0);
+      assert.equal(page.url(), origin + '/#pictures');
+      assert.equal(await page.evaluate(() => scrollY), scroll);
+      assert.deepEqual(large, ['/img/great-white.webp', '/img/night.webp']);
+      await page.goForward(); await selected(page, 'night');
+      await activate(page.locator('.gallery-close')); await closed(page, 0);
+      assert.equal(await page.evaluate(() => scrollY), scroll);
+      assert.deepEqual(errors, []);
+      await context.close();
+      passed(`${name}: first to last by name, only two full-size requests, Back restores thumbnail and scroll, Forward restores choice`);
     }
     {
       // As in the recovery suite, keep even the 856px tile on the 640w

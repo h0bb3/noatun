@@ -7,6 +7,7 @@
   let picture = stage.querySelector('img');
   const status = gallery.querySelector('.gallery-status');
   const count = gallery.querySelector('.gallery-count');
+  const picker = gallery.querySelector('.gallery-picker select');
   const position = gallery.querySelector('.gallery-position');
   const caption = gallery.querySelector('.gallery-description');
   const close = gallery.querySelector('.gallery-close');
@@ -167,9 +168,10 @@
     status.textContent = 'Loading image…';
     status.hidden = false;
     stage.setAttribute('aria-busy', 'true');
+    picker.selectedIndex = current;
     count.textContent = `${current + 1} / ${links.length}`;
     position.textContent = `Image ${current + 1} of ${links.length}: `;
-    caption.textContent = link.querySelector('span').textContent;
+    caption.textContent = picker.options[current].text;
     // A fresh element binds load/error events to this attempt, even after Close/Next.
     const image = new Image(1280, 720);
     image.decoding = 'async';
@@ -265,7 +267,9 @@
     showImage(index);
   }
   retry.addEventListener('click', () => showImage(current, true));
+  picker.addEventListener('change', () => navigate(picker.selectedIndex));
   links.forEach((link, index) => {
+    picker.add(new Option(link.querySelector('span').textContent, link.dataset.galleryId));
     link.setAttribute('aria-haspopup', 'dialog');
     link.setAttribute('aria-controls', 'gallery');
     link.addEventListener('click', event => {
@@ -327,7 +331,7 @@
   gallery.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Tab') {
-      const controls = [...gallery.querySelectorAll('button:not(:disabled), input, [tabindex="0"]')]
+      const controls = [...gallery.querySelectorAll('button:not(:disabled), select, input, [tabindex="0"]')]
         .filter(control => control.getClientRects().length);
       const first = controls[0], last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) {
@@ -337,7 +341,7 @@
       }
       return;
     }
-    if (event.target === linkValue) return;
+    if (event.target === linkValue || event.target === picker) return;
     if (event.target === stage && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       toggleZoom();
@@ -355,7 +359,7 @@
   gallery.addEventListener('click', event => {
     if (suppressClick) { suppressClick = false; return; }
     if (event.target === picture) { toggleZoom(event); return; }
-    if (event.target.closest('button, input, label, .gallery-caption, .gallery-count')) return;
+    if (event.target.closest('button, input, label, .gallery-caption')) return;
     if (stage.classList.contains('is-zoomed')) fitImage();
     else requestClose();
   });

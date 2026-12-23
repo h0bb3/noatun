@@ -69,8 +69,9 @@ async function loaded(page) {
   });
 }
 async function count(page, value) {
-  await page.waitForFunction(value => document.querySelector('.gallery-count').textContent.startsWith(`${value} / 12`), value);
+  await page.waitForFunction(value => document.querySelector('.gallery-count').textContent === `${value} / 12`, value);
   await loaded(page);
+  assert.equal(await page.locator('.gallery-picker select').evaluate(el => el.selectedIndex), value - 1);
 }
 async function closed(page, index) {
   await page.waitForFunction(() => !document.querySelector('#gallery').open && document.documentElement.style.overflow === '');
@@ -288,6 +289,7 @@ async function checkAll() {
 
   for (const [name, viewport, touch] of [
     ['desktop', { width: 1440, height: 1000 }, false],
+    ['narrow', { width: 320, height: 568 }, true],
     ['phone', { width: 390, height: 844 }, true],
     ['landscape', { width: 844, height: 390 }, true],
   ]) {
@@ -298,26 +300,56 @@ async function checkAll() {
     assert.equal(await page.locator('.gallery-stage img').getAttribute('src'), null);
     const link = page.locator('.shots a').first();
     await link.scrollIntoViewIfNeeded();
-    // At desktop DPR 1 and both phone orientations at DPR 2, only
-    // the featured image needs the larger file in the first group.
+    // At 320px even the featured tile fits the 640w candidate at DPR 2.
     await page.waitForFunction(() => [...document.querySelectorAll('.shots img')].slice(0, 3)
       .every(img => img.complete && img.naturalWidth));
     assert.deepEqual(await page.locator('.shots img').evaluateAll(images =>
       images.slice(0, 3).map(img => new URL(img.currentSrc).pathname)),
-      ['/img/great-white.webp', '/img/hammerheads-640.webp', '/img/longship-640.webp']);
+      [name === 'narrow' ? '/img/great-white-640.webp' : '/img/great-white.webp',
+        '/img/hammerheads-640.webp', '/img/longship-640.webp']);
     const initialScroll = await page.evaluate(() => window.scrollY);
     if (touch) await link.tap(); else await link.press('Enter');
     await count(page, 1);
     assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-close');
+    const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
+    assert.deepEqual(await picker.locator('option').allTextContents(), await page.locator('.shots a span').allTextContents());
     // Native modal focus containment, including backward wrapping.
     await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-copy');
     await page.keyboard.press('Shift+Tab');
+    assert(await picker.evaluate(el => document.activeElement === el));
+    await page.keyboard.press('Shift+Tab');
     assert(await page.evaluate(() => document.activeElement.classList.contains('gallery-next')));
-    for (let i = 0; i < 10; i++) {
+    await page.keyboard.press('Tab');
+    assert(await picker.evaluate(el => document.activeElement === el && el.matches(':focus-visible')));
+    // The closed select owns its arrows, including the ends where it must not wrap.
+    await page.keyboard.press('ArrowLeft'); await count(page, 1);
+    await page.keyboard.press('ArrowRight'); await count(page, 2);
+    await page.keyboard.press('Home'); await count(page, 1);
+    // Open the real popup. Escape dismisses just the list. Only a committed
+    // choice changes the picture, even when the popup receives arrow keys.
+    if (touch) await picker.tap(); else await picker.click();
+    await page.keyboard.press('Escape');
+    await count(page, 1);
+    assert(await picker.evaluate(el => document.activeElement === el));
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('End');
+    assert.equal(page.url(), origin + '/#image-great-white');
+    await page.keyboard.press('Enter');
+    await count(page, 12);
+    assert.equal(page.url(), origin + '/#image-night');
+    assert.equal(await page.locator('.gallery-description').textContent(), 'Night dive');
+    const choice = await picker.boundingBox();
+    assert(choice.x >= 0 && choice.y >= 0 && choice.width >= 44 && choice.height >= 44);
+    assert(choice.x + choice.width <= (await page.locator('.gallery-copy').boundingBox()).x);
+    await page.screenshot({ path: resolve(output, `${name}-gallery-night.png`), scale: 'css' });
+    await page.keyboard.press('Home'); await count(page, 1);
+    for (const key of ['gallery-copy', 'gallery-close', 'gallery-prev', 'gallery-stage', 'gallery-next']) {
       await page.keyboard.press('Tab');
-      assert(await page.evaluate(() => document.querySelector('#gallery').contains(document.activeElement)));
+      assert(await page.locator('.' + key).evaluate(el => document.activeElement === el));
     }
+    passed(`${name}: choose by caption, tap/click, Escape, keyboard selection, counter and Tab order`);
     await page.keyboard.press('ArrowRight'); await count(page, 2);
     await page.keyboard.press('ArrowLeft'); await count(page, 1);
     await page.keyboard.press('ArrowLeft'); await count(page, 12);
@@ -328,6 +360,7 @@ async function checkAll() {
     for (const button of await page.locator('#gallery button:visible').all()) {
       const box = await button.boundingBox();
       assert(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= viewport.height + 1);
+      assert(box.x >= 0 && box.x + box.width <= viewport.width);
     }
     await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
     // No zoom/copy text buttons: icons only, and zoom is on the picture itself.
