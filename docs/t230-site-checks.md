@@ -2,7 +2,7 @@
 
 Site checks runs on push, pull request and manual dispatch with read-only
 repository permission. It uses Ubuntu 24.04, Node 24, the locked Playwright
-Core dependency and an explicit Chromium + OS dependency install. FFmpeg and
+Core dependency and explicit Chromium and WebKit installs with OS libraries. FFmpeg and
 ffprobe are installed before validation. The three GitHub Actions are pinned
 to full commits. Root-of-main Pages publication is unchanged.
 
@@ -11,7 +11,7 @@ wraps long technical link labels, including with wider fallback fonts. A
 monospace-link regression check reproduces the failure independently of the
 local font set; overflow reports include element bounds and text.
 
-The workflow runs the existing npm test and Python suite, plus check_site.py.
+The workflow runs npm test, npm run test:webkit, the Python suite and check_site.py.
 Checks run sequentially; a failed browser suite still allows the Python and
 reference checks to report their results. An always-run artifact step retains
 logs, JSON and screenshots for seven days, including hidden .local paths.
@@ -27,17 +27,38 @@ python3 tools/check_site.py
 ```
 
 A clean clone can use any existing compatible Chromium through CHROMIUM.
-To reproduce CI's browser selection explicitly, install the locked browser:
+To reproduce CI's browser selection explicitly, install both locked browsers.
 
 ```sh
-npm exec -- playwright-core install --with-deps chromium
+npm exec -- playwright-core install --with-deps chromium webkit
+```
+
+```sh
 npm test
+```
+
+```sh
+npm run test:webkit
 ```
 
 The dependency command may need system-package privileges. It is never run
 implicitly by npm ci or npm test. No GPU, headset, private renderer or browser
 credentials are required. Analytics and third-party players are controlled
 fixtures in the browser tests.
+
+## WebKit gallery (t1030)
+
+The Chromium command prints a skip locally. The separate WebKit command
+is mandatory in Site checks. It fails on a missing browser or a failed
+assertion. The two WebKit steps show installation and test time separately.
+Look in `.local/ci/webkit.log` and `.local/gallery-qa/webkit/` for results
+and screenshots.
+
+Each phone layout opens Hammerheads normally, with a 404 for the full
+picture, and with a 404 for both sizes. The checks measure the picture,
+message, Retry and caption before interaction. A real tap must recover
+the full picture from either error and another tap must enlarge it.
+The landscape run repeats with 200% text at the same viewport size.
 
 ## Accessibility (t283, t755, t1018)
 

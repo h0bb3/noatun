@@ -2,7 +2,8 @@
   "name": "noatun-site",
   "private": true,
   "scripts": {
-    "test": "node tools/check_gallery.mjs"
+    "test": "node tools/check_gallery.mjs",
+    "test:webkit": "node tools/check_gallery.mjs --webkit"
   },
   "engines": {
     "node": ">=20"

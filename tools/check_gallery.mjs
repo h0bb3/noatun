@@ -20,9 +20,10 @@ import { checkLoadBudgetFailures } from './check_load_budget_failures.mjs';
 import { denyClipboard } from './recovery_fixtures.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const webkitOnly = process.argv[2] === '--webkit';
 const live = process.argv[2] === '--readability-live';
 const readabilityOnly = live || process.argv[2] === '--readability';
-const output = resolve(root, '.local/gallery-qa', live ? 'live' : '');
+const output = resolve(root, '.local/gallery-qa', webkitOnly ? 'webkit' : live ? 'live' : '');
 await mkdir(output, { recursive: true });
 const baseline = process.env.BASELINE_HTML;
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
@@ -86,7 +87,14 @@ async function scrollGallery(page) {
 }
 function passed(name) { results.checks.push(name); console.log(`PASS ${name}`); }
 
-try {
+async function launchBrowser() {
+  if (webkitOnly) {
+    const { webkit } = await import('playwright-core');
+    return webkit.launch();
+  }
+  if (!process.env.GITHUB_ACTIONS) {
+    console.log('SKIP optional WebKit gallery checks. Run separately with npm run test:webkit.');
+  }
   let chromium;
   try {
     ({ chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright-core'));
@@ -101,8 +109,12 @@ try {
       'Set CHROMIUM=/absolute/path/to/chromium to an installed browser, or explicitly download one with:\n' +
       '  npm exec -- playwright-core install chromium\nNo browser is downloaded by npm ci or npm test.', { cause });
   }
+  return chromium.launch({ executablePath, headless: true });
+}
+
+try {
   // Start the server only after the browser is ready; all later failures share cleanup.
-  browser = await chromium.launch({ executablePath, headless: true });
+  browser = await launchBrowser();
   results.browser = browser.version();
   if (live) {
     origin = 'https://h0bb3.github.io/noatun/';
@@ -114,7 +126,10 @@ try {
     origin = `http://127.0.0.1:${server.address().port}`;
     console.log(`Gallery test server: ${origin}`);
   }
-  if (readabilityOnly) await readability();
+  if (webkitOnly) {
+    const { checkGalleryWebKit } = await import('./check_gallery_webkit.mjs');
+    await checkGalleryWebKit({ setup, origin, output, passed, loaded });
+  } else if (readabilityOnly) await readability();
   else await checkAll();
 } catch (error) {
   results.error = error.stack;
