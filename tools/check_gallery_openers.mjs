@@ -12,6 +12,26 @@ async function returned(page, link) {
   assert(await link.evaluate(el => document.activeElement === el), 'Focus returns to the original link');
 }
 
+// Chromium counts actual touch input. Keep the two timestamps independent
+// of how long decoding or history traversal takes on the test machine.
+async function doubleTap(page, [x, y], interval, between) {
+  const cdp = await page.context().newCDPSession(page);
+  await page.evaluate(() => {
+    window.taps = [];
+    window.addEventListener('click', event => window.taps.push([event.pointerType, event.detail]), true);
+  });
+  async function tap(timestamp) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timestamp + .025 });
+  }
+  const start = Date.now() / 1000;
+  await tap(start);
+  await between();
+  await tap(start + interval / 1000);
+  assert.deepEqual(await page.evaluate(() => window.taps), [['touch', 1], ['touch', 2]]);
+  await cdp.detach();
+}
+
 export async function checkGalleryOpeners({ setup, origin, output, passed, loaded }) {
   // A wrapped link's bounding rectangle can have empty space in the middle.
   const centre = el => {
@@ -134,5 +154,106 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     assert.deepEqual(errors, []);
     await context.close();
     passed(`${section}: opener double-click over empty and loaded stage, first backdrop, zoom and Next clicks`);
+  }
+
+  {
+    const { context, page, errors } = await setup({ viewport: desktop, reducedMotion: 'reduce' });
+    const base = origin + '/#pictures';
+    await page.goto(base);
+    const link = page.locator('[data-gallery-id="longship"]');
+    await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const saved = await page.evaluate(() => scrollY);
+    const margin = [720, 992];
+    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.dataset.galleryId,
+      margin), 'shark', 'Reef shark underneath the empty bottom margin');
+    await link.click(); await loaded(page);
+    await page.mouse.click(...margin);
+    await returned(page, link); // Finish the asynchronous Back before the second press.
+    await page.mouse.down({ clickCount: 2 });
+    await page.mouse.up({ clickCount: 2 });
+    assert.equal(page.url(), base);
+    await returned(page, link);
+    assert.equal(await page.evaluate(() => scrollY), saved);
+    await page.goForward(); await loaded(page);
+    assert.equal(page.url(), origin + '/#image-longship');
+    await page.mouse.click(...margin); await returned(page, link);
+    await page.mouse.click(...margin); // A new single click at the very same point.
+    await loaded(page);
+    assert.equal(page.url(), origin + '/#image-shark');
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed('Double-click closes without opening the tile underneath, Forward and immediate single click still work');
+  }
+
+  const mobile = { viewport: phone, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' };
+  for (const interval of [120, 250]) {
+    const { context, page, errors } = await setup(mobile);
+    const base = origin + '/#about';
+    await page.goto(base);
+    const link = page.locator('[data-gallery-open="whale"]');
+    await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const saved = await page.evaluate(() => scrollY);
+    const point = [360, 30];
+    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.hash, point), '#status');
+    await page.touchscreen.tap(...await link.evaluate(centre)); await loaded(page);
+    await doubleTap(page, point, interval, () => returned(page, link));
+    assert.equal(page.url(), base);
+    await returned(page, link);
+    assert.equal(await page.evaluate(() => scrollY), saved);
+    await page.keyboard.press('Enter'); await loaded(page);
+    await page.locator('.gallery-close').tap(); await returned(page, link);
+    await page.locator('.site-nav a[href="#pictures"]').tap();
+    assert.equal(page.url(), origin + '/#pictures');
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed(`Double-tap Close at ${interval}ms preserves About, focus and scroll, first new menu tap works`);
+  }
+
+  for (const [attr, id, y, interval, target] of [
+    ['open', 'whale', 200, 120, '.gallery-stage'],
+    ['id', 'longship', 700, 250, '.gallery-stage'],
+    ['open', 'longship', 380, 250, '.gallery-stage img'],
+    ['id', 'longship', 420, 120, '.gallery-next'],
+  ]) {
+    const { context, page, errors } = await setup(mobile);
+    await page.goto(origin + (attr === 'open' ? '/#about' : '/#pictures'));
+    const link = page.locator(`[data-gallery-${attr}="${id}"]`);
+    const [middle, top] = await link.evaluate(centre);
+    const x = target === '.gallery-next' ? 350 : middle;
+    await page.evaluate(dy => scrollBy(0, dy), top - y);
+    await doubleTap(page, [x, y], interval, async () => {
+      await loaded(page);
+      assert(await page.evaluate(([x, y, target]) => {
+        const hit = document.elementFromPoint(x, y);
+        return (hit.closest('button') || hit).matches(target);
+      }, [x, y, target]));
+    });
+    assert.equal(page.url(), origin + '/#image-' + id);
+    assert(await page.locator('.gallery-close').evaluate(el => el === document.activeElement));
+    assert.equal(await page.locator('.gallery-stage.is-zoomed').count(), 0);
+    await page.touchscreen.tap(190, 180); await returned(page, link);
+    await page.touchscreen.tap(x, y); await loaded(page);
+    await page.touchscreen.tap(190, 420);
+    assert.equal(await page.locator('.gallery-stage.is-zoomed').count(), 1);
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed(`Double-tap ${attr === 'open' ? 'About' : 'tile'} ${id} at ${interval}ms over ${target} keeps the picture fitted, single taps close and zoom`);
+  }
+
+  {
+    const { context, page, errors } = await setup(mobile);
+    await page.goto(origin + '/#pictures');
+    const link = page.locator('[data-gallery-id="great-white"]');
+    await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    await doubleTap(page, await link.evaluate(centre), 250, async () => {
+      await loaded(page);
+      await page.locator('.gallery-picker select').selectOption('orca');
+      await loaded(page);
+    });
+    assert.equal(page.url(), origin + '/#image-orca');
+    assert.equal(await page.locator('.gallery-stage.is-zoomed').count(), 1);
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed('Choosing another picture ends the opening gesture even when the browser counts a second tap');
   }
 }
