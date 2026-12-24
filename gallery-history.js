@@ -301,7 +301,7 @@
   function repeatedTouch(first) {
     if (!first || !touchStart || first === touchStart) return false;
     const gap = touchStart.time - first.time;
-    return gap >= 0 && gap <= 300 && Math.hypot(touchStart.x - first.x, touchStart.y - first.y) <= 8;
+    return gap >= 0 && gap <= 300 && Math.hypot(touchStart.x - first.x, touchStart.y - first.y) <= 20;
   }
   // Opening, closing or hiding Retry can change the target of the second press.
   // Use the browser's count for both mouse and touch. Cancel mousedown
