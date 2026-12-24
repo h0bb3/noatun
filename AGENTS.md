@@ -478,6 +478,15 @@ second click can even find Retry again. A new single click needs no delay.
 The recovery and opener checks share Chromium's timestamped touch input
 in `tools/double_tap.mjs`. Changing pictures still ends the guard.
 
+Playwright WebKit 27.2 reports two clicks with `detail=1` and
+`pointerType=mouse` even for two finger taps 250 ms apart. The actual
+`pointerdown` events identify touch. Only for Retry, also recognise a
+pair of primary touch starts within 300 ms and 8 CSS px (the gallery's
+drag tolerance). Compare event timestamps on the next press. Never hold
+the first action or time out the whole stage. Mouse, keyboard and taps
+elsewhere stay immediate. The WebKit preview case taps the original
+button coordinates twice, then zooms. The text-only case uses one tap.
+
 ### Touch and hover after Close (t1007)
 
 Chromium can leave `:hover` on the element under the second tap even

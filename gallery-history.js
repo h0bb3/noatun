@@ -28,6 +28,7 @@
   let copyAttempt = 0;
   let lastHash = location.hash;
   let gesture = null;
+  let touchStart = null;
   let zoom = null;
   let suppressClick = false;
   let pickerPressed = false;
@@ -295,17 +296,27 @@
   function plainClick(event) {
     return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
   }
+  // WebKit can synthesize two mouse clicks with detail 1 for a double-tap.
+  // Compare the actual finger contacts only for Retry, never delay a click.
+  function repeatedTouch(first) {
+    if (!first || !touchStart || first === touchStart) return false;
+    const gap = touchStart.time - first.time;
+    return gap >= 0 && gap <= 300 && Math.hypot(touchStart.x - first.x, touchStart.y - first.y) <= 8;
+  }
   // Opening, closing or hiding Retry can change the target of the second press.
   // Use the browser's count for both mouse and touch. Cancel mousedown
   // before it moves focus, then click before a control or link can act.
   function guardDoubleClick(event) {
     if (event?.detail !== 1 || !plainClick(event)) return;
-    const expectInside = event.currentTarget === retry || !gallery.contains(event.target);
+    const retrying = event.currentTarget === retry;
+    const firstTouch = retrying ? touchStart : null;
+    const expectInside = retrying || !gallery.contains(event.target);
     // Choosing another picture can happen without an intervening click.
     const selection = picture;
     function guard(next) {
       if (picture !== selection || gallery.contains(next.target) !== expectInside) return;
-      if (next.detail !== 2 || !plainClick(next)) return;
+      const second = next.detail === 2 || (next.detail === 1 && repeatedTouch(firstTouch));
+      if (!second || !plainClick(next)) return;
       next.preventDefault();
       next.stopPropagation();
     }
@@ -397,6 +408,8 @@
     stage.classList.remove('is-dragging');
   }
   gallery.addEventListener('pointerdown', event => {
+    touchStart = event.isPrimary && event.pointerType === 'touch'
+      ? { time: event.timeStamp, x: event.clientX, y: event.clientY } : null;
     pickerPressed = event.target === picker;
     suppressClick = pickerOpen && !pickerPressed;
     pickerOpen = false;
