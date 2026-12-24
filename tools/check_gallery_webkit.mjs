@@ -112,6 +112,14 @@ async function checkDesktopFocus({ setup, origin, output, passed, loaded }) {
   await page.reload();
   await loaded(page);
   await checkCloseFocus(page, true);
+  // Firefox can send a count of 1 even for keyboard activation of a link.
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#gallery').open);
+  await tile.evaluate(el => el.dispatchEvent(new PointerEvent('click', {
+    bubbles: true, cancelable: true, detail: 1, pointerType: '',
+  })));
+  await loaded(page);
+  await checkCloseFocus(page, true);
   await page.goto('about:blank');
   await page.goto(origin + '#image-hammerheads');
   await loaded(page);

@@ -499,10 +499,12 @@ centre of Close to Status even when `elementFromPoint` returns the nav.
 In Playwright WebKit 27.2, `showModal()` can give the autofocus button
 `:focus-visible` after a tap or mouse click. Refocusing an already focused
 button does not change the ring. Blur and refocus with `focusVisible: false`
-only when the opener click has a positive count and the ring is present.
-Keep native autofocus for Enter, direct links and history traversal. Check
+only when the opener click identifies a pointer and the ring is present.
+Firefox 159 reports `detail=1` even for Enter on a link. Its empty
+`pointerType` distinguishes this from a tap or mouse click. Keep native
+autofocus for Enter, direct links and history traversal. Check
 both the active element and the rendered outline, including after Tab
-and Shift+Tab. These measurements come from Playwright WebKit emulation.
+and Shift+Tab. The touch checks use Playwright emulation.
 
 ### Touch and hover after Close (t1007)
 

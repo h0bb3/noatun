@@ -311,7 +311,8 @@
   // Use the browser's count for both mouse and touch. Cancel mousedown
   // before it moves focus, then click before a control or link can act.
   function guardDoubleClick(event) {
-    if (event?.detail !== 1 || !plainClick(event)) return;
+    // Enter on a link can have detail 1 in Firefox, with an empty pointerType.
+    if (event?.detail !== 1 || event.pointerType === '' || !plainClick(event)) return;
     const expectInside = event.currentTarget === retry || !gallery.contains(event.target);
     let previousTouch = touchStart;
     // Choosing another picture can happen without an intervening click.
@@ -397,7 +398,7 @@
       openImage(index);
       // WebKit can mark the dialog's autofocus as keyboard focus even for
       // a tap. Changing the focus options requires a fresh focus transition.
-      if (event.detail > 0 && close.matches(':focus-visible')) {
+      if (event.pointerType && close.matches(':focus-visible')) {
         close.blur();
         close.focus({ preventScroll: true, focusVisible: false });
       }
