@@ -9,6 +9,7 @@ import { resolve, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
 import { checkGalleryHistory } from './check_gallery_history.mjs';
+import { checkGalleryOpeners } from './check_gallery_openers.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
 import { checkFilmPlayer } from './check_film_player.mjs';
 import { checkNavigation } from './check_navigation.mjs';
@@ -286,6 +287,7 @@ async function checkAll() {
   if (process.argv[2] !== '--functional') await checkReports();
   await checkZoomResize(true);
   await checkZoomResize(false);
+  await checkGalleryOpeners({ setup, origin, output, passed, loaded });
 
   for (const [name, viewport, touch] of [
     ['desktop', { width: 1440, height: 1000 }, false],
