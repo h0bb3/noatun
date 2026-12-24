@@ -7,11 +7,14 @@ import { denyClipboard } from './recovery_fixtures.mjs';
 export async function checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed }) {
   const ids = ['great-white', 'hammerheads', 'longship', 'orca', 'shark', 'whale',
     'manta', 'reef', 'statue', 'tholos', 'submarine', 'night'];
+  const aboutLinks = [['longship', 'Viking longship'], ['whale', 'a humpback with her calf']];
+  const aboutLink = (page, name) => page.locator('.story').getByRole('link', { name, exact: true });
   const url = id => `${origin}/#image-${id}`;
   async function selected(page, id) {
     await page.waitForURL(url(id));
     await loaded(page);
     assert.equal(await page.locator('.gallery-picker select').inputValue(), id);
+    assert.equal(await page.locator('.gallery-stage img').evaluate(img => new URL(img.src).pathname), `/img/${id}.webp`);
     assert.equal(await page.locator('.gallery-stage img').getAttribute('alt'),
       await page.locator(`[data-gallery-id="${id}"] img`).getAttribute('alt'));
     assert.equal(await page.locator('.gallery-description').textContent(),
@@ -154,6 +157,66 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       passed(`${name}: all stable direct links, reload, safe direct close, unknown fragments, reduced motion`);
     }
     {
+      const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
+      const about = `${origin}/#about`;
+      await page.goto(about);
+      const order = await page.locator('.shots a').evaluateAll(links => links.map(link => link.dataset.galleryId));
+      assert.equal(order.length, 12);
+      assert.equal(await page.locator('[data-gallery-id]').count(), order.length);
+      for (const [id, label] of aboutLinks) {
+        const link = aboutLink(page, label);
+        const next = order[(order.indexOf(id) + 1) % order.length];
+        assert.equal(await link.getAttribute('aria-haspopup'), 'dialog');
+        // Read partway down the text. Returning to the heading alone would lose the place.
+        const scroll = await link.evaluate(el => {
+          el.scrollIntoView({block: 'center'});
+          return [scrollX, scrollY];
+        });
+        async function backInText() {
+          await page.waitForURL(about);
+          await page.locator('#gallery').waitFor({state: 'hidden'});
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          assert(await link.evaluate(el => document.activeElement === el), `Focus on ${label}`);
+          assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), scroll, `Reading position at ${label}`);
+        }
+        await activate(link); await selected(page, id);
+        assert.deepEqual(await page.locator('.gallery-picker option').evaluateAll(options =>
+          options.map(option => option.value)), order);
+        await activate(page.locator('.gallery-next')); await selected(page, next);
+        await page.goBack(); await backInText();
+        await page.goForward(); await selected(page, next);
+        await page.keyboard.press('Escape'); await backInText();
+        await page.goForward(); await selected(page, next);
+        await page.reload(); await selected(page, next);
+        await activate(page.locator('.gallery-close')); await backInText();
+      }
+      if (!touch) {
+        const [tab] = await Promise.all([
+          context.waitForEvent('page'),
+          aboutLink(page, 'Viking longship').click({modifiers: ['ControlOrMeta']}),
+        ]);
+        await tab.waitForURL(`${origin}/img/longship.webp`);
+        assert.equal(page.url(), about);
+        assert(await page.locator('#gallery').isHidden());
+        await tab.close();
+        passed('desktop: modified About click opens the WebP in a new tab');
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+      passed(`${name}: both About links, twelve choices, original text focus and scroll after Back/Forward, Escape and reloaded Close`);
+    }
+    {
+      const { context, page, errors } = await setup({ ...options, javaScriptEnabled: false });
+      for (const [id, label] of aboutLinks) {
+        await page.goto(`${origin}/#about`);
+        await activate(aboutLink(page, label));
+        await page.waitForURL(`${origin}/img/${id}.webp`);
+      }
+      assert.deepEqual(errors, []);
+      await context.close();
+      passed(`${name}: About links open the delivery WebPs without JavaScript`);
+    }
+    {
       const { context, page, errors } = await setup(options);
       await page.goto(origin);
       await page.waitForFunction(() => !document.querySelector('#hero-video').paused);
@@ -164,6 +227,9 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       const scroll = await page.evaluate(() => window.scrollY);
       const length = await page.evaluate(() => history.length);
       await activate(opener); await selected(page, 'longship');
+      assert.deepEqual(await page.evaluate(() => history.state.noatunGallery), {
+        version: 1, base: `${origin}/#film`, opener: 'longship', scroll: [0, scroll],
+      });
       assert.equal(await page.evaluate(() => history.length), length + 1);
       await activate(page.locator('.gallery-next')); await selected(page, 'orca');
       await activate(page.locator('.gallery-next')); await selected(page, 'shark');

@@ -363,7 +363,7 @@ make an automated link check pass.
   The page links use `#image-<id>`; these intentionally are not DOM anchor
   IDs, so native fragment scrolling cannot move the background of the modal.
   Thumbnail `href`s remain delivery WebPs for modified clicks and no-JS use.
-- Opening a thumbnail pushes one entry. Previous/Next replace that entry.
+- Opening a thumbnail or an About link pushes one entry. Previous/Next replace that entry.
   The namespaced `history.state.noatunGallery` stores the on-site predecessor,
   original opener and scroll position, including across reload. Only entries
   created this way use Back for Close/Escape/backdrop; direct links without
@@ -371,7 +371,7 @@ make an automated link check pass.
   Popstate/hashchange share an idempotent handler to avoid duplicate loads.
 - Unknown or unrelated fragments are left untouched and close an open viewer;
   ordinary anchor navigation keeps its native scroll behavior. Returning to
-  the thumbnail's predecessor restores its exact focus and scroll position.
+  the preceding entry restores focus to the opener and the saved scroll position.
 - **Copy image link** (an icon button with that aria-label; it switches to
   a check mark and **Link copied**) uses Clipboard API when available. Denial or missing API
   reveals a selected, readonly field for manual copy. Arrow keys in that field
@@ -380,6 +380,17 @@ make an automated link check pass.
 - `npm test` includes `tools/check_gallery_history.mjs`, alongside both existing
   suites. Its controlled requests verify history during 404/timeout/retry and
   pending loads, with no neighbour requests. See `docs/t206-gallery-history.md`.
+
+### Opening pictures from About (t971)
+
+Only `.shots` defines the gallery IDs, captions and order. Each About
+link uses `data-gallery-open` to reference one of those IDs and keeps the
+same delivery WebP as its thumbnail for ordinary browser navigation.
+Keep the version 1 history key `opener` equal to the bare image ID for
+thumbnails, including old entries. The two text links use `about:<id>`
+so changing pictures, Forward and reload can recover the original link
+even when the current fragment names a different picture. A direct
+`#image-<id>` without an owned entry still falls back to the thumbnail.
 
 ### Choosing a picture in the viewer (t795)
 
