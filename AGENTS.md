@@ -528,6 +528,13 @@ In the WebKit checks, Enter on the restored link exercises a keyboard
 opening even though Tab skips links. Check the outline style as well as
 focus. WebKit can report a 3px width even when the style is `none`.
 
+A dialog `cancel` alone does not identify Escape. Chromium 160 also
+dispatches it for `dialog.requestClose()` without a key press. Leave that
+case to the browser. Clear the Escape state on history sync because
+keyup can reach the restored link. For the next touch check, tap a
+different tile. Chromium can retain a previous keyboard ring when a tap
+lands on the same focused link, as it did before t1045.
+
 ### Touch and hover after Close (t1007)
 
 Chromium can leave `:hover` on the element under the second tap even
