@@ -2,7 +2,8 @@
 (() => {
   const gallery = document.querySelector('#gallery');
   if (typeof gallery.showModal !== 'function') return;
-  const links = [...document.querySelectorAll('.shots a')];
+  const links = [...document.querySelectorAll('.shots a[data-gallery-id]')];
+  const openers = new Map();
   const stage = gallery.querySelector('.gallery-stage');
   let picture = stage.querySelector('img');
   const status = gallery.querySelector('.gallery-status');
@@ -20,7 +21,7 @@
   let pendingLoad;
   let retryCount = 0;
   let current = 0;
-  let opener;
+  let openerKey;
   let scrollPosition;
   let oldOverflow;
   let baseHash;
@@ -45,7 +46,7 @@
   function ownedEntry() {
     const entry = history.state?.[stateKey];
     if (entry?.version !== 1 || typeof entry.base !== 'string' ||
-        !links.some(link => link.dataset.galleryId === entry.opener) ||
+        !openers.has(entry.opener) ||
         !Array.isArray(entry.scroll) || entry.scroll.length !== 2 || !entry.scroll.every(Number.isFinite)) return null;
     const base = new URL(entry.base, location.href);
     return base.origin === location.origin && base.pathname === location.pathname && base.search === location.search ? entry : null;
@@ -213,7 +214,7 @@
   function openImage(index) {
     if (!gallery.open) {
       const entry = ownedEntry();
-      opener = entry ? links.find(link => link.dataset.galleryId === entry.opener) : links[index];
+      openerKey = entry?.opener ?? links[index].dataset.galleryId;
       scrollPosition = entry?.scroll || [window.scrollX, window.scrollY];
       baseHash = entry ? new URL(entry.base, location.href).hash : '';
       oldOverflow = document.documentElement.style.overflow;
@@ -237,7 +238,7 @@
     fitImage();
     // Let unrelated fragment navigation keep its native anchor scrolling.
     if (!location.hash || location.hash === baseHash) {
-      opener.focus({preventScroll: true});
+      openers.get(openerKey).focus({preventScroll: true});
       window.scrollTo(...scrollPosition);
     }
   }
@@ -251,7 +252,7 @@
   function requestClose() {
     if (closing || !gallery.open) return;
     if (ownedEntry()) {
-      // Only a step created by opening a card has a known on-site predecessor.
+      // Only a step created by a gallery opener has a known on-site predecessor.
       closing = true;
       history.back();
     } else {
@@ -289,8 +290,8 @@
   picker.addEventListener('click', syncPicker);
   picker.addEventListener('keydown', () => requestAnimationFrame(syncPicker));
   picker.addEventListener('keyup', syncPicker);
-  links.forEach((link, index) => {
-    picker.add(new Option(link.querySelector('span').textContent, link.dataset.galleryId));
+  function bindOpener(link, index, key) {
+    openers.set(key, link);
     link.setAttribute('aria-haspopup', 'dialog');
     link.setAttribute('aria-controls', 'gallery');
     link.addEventListener('click', event => {
@@ -299,12 +300,23 @@
       event.preventDefault();
       if (closing) return;
       history.pushState({...history.state, [stateKey]: {
-        version: 1, base: location.href, opener: link.dataset.galleryId,
+        version: 1, base: location.href, opener: key,
         scroll: [window.scrollX, window.scrollY],
       }}, '', imageURL(index));
       lastHash = location.hash;
       openImage(index);
     });
+  }
+  // Keep the original v1 thumbnail keys. About links open the same pictures
+  // but must return to the text even after navigation and a reload.
+  links.forEach((link, index) => {
+    picker.add(new Option(link.querySelector('span').textContent, link.dataset.galleryId));
+    bindOpener(link, index, link.dataset.galleryId);
+  });
+  document.querySelectorAll('a[data-gallery-open]').forEach(link => {
+    const id = link.dataset.galleryOpen;
+    const index = links.findIndex(item => item.dataset.galleryId === id);
+    if (index >= 0) bindOpener(link, index, `about:${id}`);
   });
   close.addEventListener('click', requestClose);
   gallery.addEventListener('cancel', event => { event.preventDefault(); requestClose(); });
