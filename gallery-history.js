@@ -22,7 +22,6 @@
   let retryCount = 0;
   let current = 0;
   let returnPoint;
-  let openedByMouse = false;
   let oldOverflow;
   let baseHash;
   let closing = false;
@@ -246,7 +245,6 @@
   }
   function closeImage() {
     if (!gallery.open) return;
-    openedByMouse = false;
     gallery.close();
     cancelLoad();
     resetCopy();
@@ -268,8 +266,29 @@
     if (index >= 0) openImage(index);
     else closeImage();
   }
-  function requestClose() {
+  function plainClick(event) {
+    return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+  }
+  // Opening or closing can put a different target under the second press.
+  // Use the browser's count for both mouse and touch. Cancel mousedown
+  // before it moves focus, then click before a control or link can act.
+  function guardDoubleClick(event) {
+    if (event?.detail !== 1 || !plainClick(event)) return;
+    const fromGallery = gallery.contains(event.target);
+    // Choosing another picture can happen without an intervening click.
+    const selection = picture;
+    function guard(next) {
+      if (picture !== selection || gallery.contains(next.target) === fromGallery) return;
+      if (next.detail !== 2 || !plainClick(next)) return;
+      next.preventDefault();
+      next.stopPropagation();
+    }
+    document.addEventListener('mousedown', guard, { capture: true, once: true });
+    document.addEventListener('click', guard, { capture: true, once: true });
+  }
+  function requestClose(event) {
     if (closing || !gallery.open) return;
+    guardDoubleClick(event);
     if (ownedEntry()) {
       // Only a step created by a gallery opener has a known on-site predecessor.
       closing = true;
@@ -315,7 +334,7 @@
     link.setAttribute('aria-controls', 'gallery');
     link.addEventListener('click', event => {
       // Modified clicks retain the normal open-in-new-tab behaviour.
-      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (!plainClick(event)) return;
       event.preventDefault();
       if (closing) return;
       history.pushState({...history.state, [stateKey]: {
@@ -323,8 +342,8 @@
         scroll: [window.scrollX, window.scrollY], range: openerRange(link),
       }}, '', imageURL(index));
       lastHash = location.hash;
-      openedByMouse = event.pointerType === 'mouse' && event.detail === 1;
       openImage(index);
+      guardDoubleClick(event);
     });
   }
   // Keep the original v1 thumbnail keys. About links open the same pictures
@@ -353,15 +372,6 @@
     suppressClick = pickerOpen && !pickerPressed;
     pickerOpen = false;
     if (suppressClick) event.stopPropagation();
-  }, true);
-  // A double-click can land first on the link, then on the newly opened
-  // stage, picture or control. Only the first mouse press can continue it.
-  gallery.addEventListener('mousedown', event => {
-    if (openedByMouse && event.detail === 2 && event.button === 0) {
-      event.preventDefault(); // Keep focus and native controls untouched.
-      suppressClick = true;
-    }
-    openedByMouse = false;
   }, true);
   // A system popup can consume the press and send only the release to
   // the page, followed by a click on the shared parent of both targets.
@@ -438,7 +448,7 @@
     if (event.target === picture) { toggleZoom(event); return; }
     if (event.target.closest('button, input, label, .gallery-caption')) return;
     if (stage.classList.contains('is-zoomed')) fitImage();
-    else requestClose();
+    else requestClose(event);
   }, true);
   // Fragment traversal applies native scroll/focus after popstate, before hashchange.
   // Finish there, so closing never schedules a scroll that could override the user.

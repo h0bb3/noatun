@@ -404,11 +404,31 @@ even when the current fragment names a different picture. A direct
 - Keep the vertical tap padding on prose links. Each line fragment needs
   horizontal space for its inset keyboard outline even before focus so
   wrapping stays stable. The separate film control keeps its own styling.
-- A second mouse press can land on the empty stage during loading or on
-  the decoded image. Use the browser's click count on the first
-  `mousedown` after a mouse opening. A delay would also block intentional
-  clicks. `tools/check_gallery_openers.mjs` holds the image response for
-  the first case and waits for decode in the second.
+
+### Double-clicks and double-taps across the dialog (t991, t1002, t1003)
+
+The second press can land on the empty stage, decoded picture or a
+control after opening. After Close or a click in the margin it can land
+on another thumbnail or the sticky navigation. Chromium counts both
+mouse clicks and touch taps across this change of target. Use that
+count only for the next press across the dialog boundary. A delay
+would also block a new single click at the very same point.
+Keep the guard tied to the selected image element. The native picker
+can change the picture without a click. In the recovery test the
+browser still counts a tap on the new picture as the second tap,
+even after the page clock has advanced ten seconds.
+
+Cancel the second `mousedown` before it takes focus and the `click`
+before it reaches a handler or follows a link. Waiting for `dblclick`
+is too late. Leave pointer and touch events available for swipes and
+browser pinch zoom. Keyboard activation, Escape and history traversal
+do not start a double-click.
+
+`tools/check_gallery_openers.mjs` holds the image response for the
+empty-stage mouse case and waits for decode in the other case. For
+touch, supply both timestamps to Chromium so the 120 and 250 ms gaps
+are independent of CI speed. Wait for Back to finish between presses
+when testing Close. Otherwise both can hit the still-open dialog.
 
 ### Choosing a picture in the viewer (t795)
 
