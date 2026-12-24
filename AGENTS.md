@@ -494,6 +494,13 @@ offset the second tap by 16px in portrait. For Close, use a point inside
 both Close and Status. In landscape WebKit can redirect the tap at the
 centre of Close to Status even when `elementFromPoint` returns the nav.
 
+Playwright's WebKit tap command has no timestamp argument. In the two
+cross-dialog cases, space primary `pointerdown` event timestamps 250 ms
+apart in the test window. Leave hit testing, coordinates, click events
+and the asynchronous Back real. A 378 ms gap on return correctly followed
+Status as a new tap. With 250 ms input timestamps the viewer stayed at
+the opener even with a 604 ms test delay. The Retry cases use native time.
+
 ### Keyboard focus on Close (t1040)
 
 In Playwright WebKit 27.2, `showModal()` can give the autofocus button

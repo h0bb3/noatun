@@ -48,6 +48,17 @@ async function checkDoubleTaps({ setup, origin, passed, loaded }, width, height)
     isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
   const base = new URL('#pictures', origin).href;
   await page.goto(base);
+  // WebKit's tap command has no timestamp argument. Keep the real touch,
+  // click count and hit testing, but give each primary contact a 250 ms
+  // interval even if decoding or Back takes longer than the double-tap.
+  await page.evaluate(() => {
+    let time;
+    window.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.pointerType !== 'touch') return;
+      time = time === undefined ? event.timeStamp : time + 250;
+      Object.defineProperty(event, 'timeStamp', { value: time });
+    }, true);
+  });
   const tile = page.locator('[data-gallery-id="hammerheads"]');
   // Place the second contact over the margin in portrait and a decoded
   // picture in landscape. Stay well inside the picture's right edge.
