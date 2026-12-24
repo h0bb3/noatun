@@ -28,6 +28,7 @@ async function checkLayout(page, state) {
     assert(preview.y + preview.height <= status.y,
       `Preview overlaps the error text: ${JSON.stringify({ preview, status, retry })}`);
   } else assert.equal(await page.locator('.gallery-notice canvas').count(), 0);
+  return retry;
 }
 
 export async function checkGalleryWebKit({ setup, origin, output, passed, loaded }) {
@@ -44,6 +45,10 @@ export async function checkGalleryWebKit({ setup, origin, output, passed, loaded
       await page.waitForFunction(() => document.querySelector('[data-gallery-id="hammerheads"] img').complete);
       assert.equal(await tile.locator('img').evaluate(img => img.naturalWidth > 0), state !== 'text-only');
       const url = await tile.evaluate(link => link.href);
+      const requests = [];
+      page.on('request', request => {
+        if (request.url().split('?')[0] === url) requests.push(request.url());
+      });
       if (state !== 'normal') await page.route(url, route => route.fulfill(missingImage), { times: 1 });
       await tile.tap();
       const image = page.locator('.gallery-stage img');
@@ -53,13 +58,20 @@ export async function checkGalleryWebKit({ setup, origin, output, passed, loaded
         assert(await image.isHidden());
         assert.match(await page.locator('.gallery-status').textContent(), /could not load/);
         await page.screenshot({ path: resolve(output, name + '.png') });
-        await checkLayout(page, state);
-        await retry.tap();
+        const box = await checkLayout(page, state);
+        if (state === 'preview') {
+          // WebKit can deliver two clicks with detail 1. Tap the original
+          // position again even though the first tap hides the button.
+          const x = box.x + box.width / 2, y = box.y + box.height / 2;
+          await page.touchscreen.tap(x, y);
+          await page.touchscreen.tap(x, y);
+        } else await retry.tap();
       }
       await loaded(page);
       const delivered = new URL(await image.getAttribute('src'));
       assert.equal(delivered.pathname, new URL(url).pathname);
       assert.equal(delivered.searchParams.has('gallery-retry'), state !== 'normal');
+      assert.deepEqual(requests, state === 'normal' ? [url] : [url, delivered.href]);
       assert(await retry.isHidden());
       assert(await page.locator('.gallery-status').isHidden());
       assert.equal(await page.locator('.gallery-notice canvas').count(), 0);

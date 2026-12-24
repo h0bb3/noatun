@@ -56,8 +56,9 @@ and screenshots.
 
 Each phone layout opens Hammerheads normally, with a 404 for the full
 picture, and with a 404 for both sizes. The checks measure the picture,
-message, Retry and caption before interaction. A real tap must recover
-the full picture from either error and another tap must enlarge it.
+message, Retry and caption before interaction. Double-tapping Retry on
+a preview or tapping it once in the text-only view must fetch the full
+picture once and keep it fitted. Another tap must enlarge it.
 The landscape run repeats with 200% text at the same viewport size.
 
 ## Accessibility (t283, t755, t1018)
