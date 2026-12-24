@@ -31,16 +31,63 @@ async function checkLayout(page, state) {
   return retry;
 }
 
-async function checkCloseFocus(page, ring) {
-  const focus = await page.locator('.gallery-close').evaluate(button => {
-    const style = getComputedStyle(button);
-    return { focused: button === document.activeElement, visible: button.matches(':focus-visible'),
+async function checkFocus(target, ring, ringWidth = '3px') {
+  const focus = await target.evaluate(el => {
+    const style = getComputedStyle(el);
+    return { focused: el === document.activeElement, visible: el.matches(':focus-visible'),
       outline: style.outlineStyle, width: style.outlineWidth };
   });
-  assert(focus.focused, 'Close should still have focus');
-  assert.equal(focus.visible, ring);
-  assert.equal(focus.outline, ring ? 'solid' : 'none');
-  if (ring) assert.equal(focus.width, '3px');
+  assert(focus.focused, `${target} should have focus`);
+  assert.equal(focus.visible, ring, `${target} focus-visible`);
+  assert.equal(focus.outline, ring ? 'solid' : 'none', `${target} outline`);
+  if (ring) assert.equal(focus.width, ringWidth);
+}
+
+function checkCloseFocus(page, ring) {
+  return checkFocus(page.locator('.gallery-close'), ring);
+}
+
+async function checkReturnFocus({ setup, origin, output, passed, loaded }, width, height) {
+  const touch = width !== 1440;
+  const { context, page, errors } = await setup({ viewport: { width, height }, reducedMotion: 'reduce',
+    isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
+  const press = (target, options) => touch ? target.tap(options) : target.click(options);
+  for (const [section, selector, ringWidth] of [
+    ['pictures', '[data-gallery-id="hammerheads"]', '3px'],
+    ['about', '[data-gallery-open="longship"]', '2px'],
+  ]) {
+    const base = new URL('#' + section, origin).href;
+    await page.goto(base);
+    const link = page.locator(selector);
+    await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const scroll = await page.evaluate(() => [scrollX, scrollY]);
+    async function returned(ring) {
+      await page.locator('#gallery').waitFor({ state: 'hidden' });
+      assert.equal(page.url(), base);
+      await checkFocus(link, ring, ringWidth);
+      assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), scroll);
+    }
+    for (const action of ['close', 'margin', 'Escape', 'Enter']) {
+      await press(link);
+      await loaded(page);
+      if (action === 'close') await press(page.locator('.gallery-close'));
+      else if (action === 'margin') await press(page.locator('.gallery-stage'), { position: { x: 12, y: 36 } });
+      else await page.keyboard.press(action);
+      await returned(action === 'Escape' || action === 'Enter');
+      if (action === 'close' || action === 'Escape') {
+        await page.screenshot({ path: resolve(output, `${width}-return-${section}-${action}.png`), scale: 'css' });
+      }
+    }
+    // WebKit's Tab skips links. Reopen with Enter on the restored link,
+    // then close by pointer even though the dialog will restore keyboard focus.
+    await page.keyboard.press('Enter');
+    await loaded(page);
+    await press(page.locator('.gallery-close'));
+    await returned(false);
+  }
+  assert.deepEqual(errors, []);
+  await context.close();
+  passed(`WebKit ${width}x${height}: tile and About regain focus and scroll, ring only after Escape or Enter`);
 }
 
 async function checkDoubleTaps({ setup, origin, passed, loaded }, width, height) {
@@ -93,7 +140,7 @@ async function checkDoubleTaps({ setup, origin, passed, loaded }, width, height)
   assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.hash, point), '#status');
   await page.touchscreen.tap(...point);
   assert.equal(page.url(), base);
-  assert(await tile.evaluate(el => document.activeElement === el));
+  await checkFocus(tile, false);
   assert.equal(await page.evaluate(() => scrollY), scroll);
   await page.locator('.site-nav a[href="#about"]').tap();
   assert.equal(page.url(), new URL('#about', origin).href);
@@ -135,6 +182,9 @@ async function checkDesktopFocus({ setup, origin, output, passed, loaded }) {
   await page.goto(origin + '#image-hammerheads');
   await loaded(page);
   await checkCloseFocus(page, true);
+  await page.locator('.gallery-close').click();
+  await page.locator('#gallery').waitFor({ state: 'hidden' });
+  await checkFocus(tile, false);
   assert.deepEqual(errors, []);
   await context.close();
   passed('WebKit desktop: Close has a ring after Tab, keyboard opening, reload and direct link, none after mouse opening');
@@ -145,6 +195,9 @@ export async function checkGalleryWebKit(options) {
   await checkDoubleTaps(options, 390, 844);
   await checkDoubleTaps(options, 844, 390);
   await checkDesktopFocus(options);
+  for (const [width, height] of [[390, 844], [844, 390], [1440, 1000]]) {
+    await checkReturnFocus(options, width, height);
+  }
   for (const [width, height, text] of [[390, 844, 100], [844, 390, 100], [844, 390, 200]]) {
     for (const state of ['normal', 'preview', 'text-only']) {
       const name = `${width}x${height}-${text}-${state}`;
