@@ -367,9 +367,11 @@ another URL or wait for the tile to load.
 
 Keep the canvas out of the zoom path. Its pixels pass pointer events to
 the stage for swipes, but a tap within the picture must neither zoom nor
-close. Remove it before starting any request and on Close. Reserve space
-for the status and the Retry focus ring below the whole preview. A
-centred grid with an unconstrained image row clipped the sharks at 844 × 390.
+close. Remove it before starting any request and on Close. Let only the
+canvas shrink in a flex column. At 844 × 390, WebKit gave a grid canvas
+with `max-height: 100%` the whole 292px of available height, overlapping
+the status and Retry. Chromium and Firefox respected the smaller row.
+Keep the text and focus ring on the dark background below the picture.
 
 The recovery checks let all 12 tiles settle before opening, count both
 sizes and compare the preview pixels to the selected tile. The Hammerheads
