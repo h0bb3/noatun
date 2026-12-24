@@ -39,21 +39,25 @@ implicitly by npm ci or npm test. No GPU, headset, private renderer or browser
 credentials are required. Analytics and third-party players are controlled
 fixtures in the browser tests.
 
-## Accessibility (t283, t755)
+## Accessibility (t283, t755, t1018)
 
-`npm test` runs axe-core in six states at 390 × 844 and 1440 × 1000.
-The twelve entries in `.local/gallery-qa/a11y.json` each have a sibling
+`npm test` runs axe-core in six states at 390 × 844 and 1440 × 1000,
+plus `gallery-error` at 844 × 390. The 13 entries in
+`.local/gallery-qa/a11y.json` each have a sibling
 `a11y-<width>-<state>.png`. Alongside `rest`, `gallery` and `player`, the
 following states expose controls that normally stay hidden.
 
 | State | Local fixture | Keyboard check |
 | --- | --- | --- |
-| `gallery-error` | HTTP 404 for the enlarged hammerheads image | Tab from Close through Previous and the image region to **Try again** |
+| `gallery-error` | Decode the small Hammerheads tile, then return HTTP 404 for the large image | Tab from Close through Previous and the preview to **Try again** |
 | `player-slow` | Hold the iframe request and advance the browser clock by 12,001 ms | Tab from the iframe to **Reload player** |
 | `clipboard-denied` | Reject the clipboard write for the selected image URL | Shift+Tab out of the selected **Copy this link** field and Tab back in |
 
 Each recovery entry records the expected selector, role and exact accessible
 name in `control`. Its `visible`, `named` and `keyboard` checks must all pass.
+For `gallery-error`, check `previewFits` and `focusVisible` for clipping.
+The `contrast` values for the explanation and Retry text must both reach
+4.5:1. Missing measurements fail too.
 The runner records axe violations of every impact. New serious or critical
 findings and unused exceptions in `tools/a11y-baseline.json` fail the run.
 To verify the failure path, remove only the text inside the
