@@ -38,6 +38,11 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     const box = el.getClientRects()[0];
     return [box.x + box.width / 2, box.y + box.height / 2];
   };
+  const color = locator => locator.evaluate(el => getComputedStyle(el).color);
+  const tileStyle = locator => locator.evaluate(el => ({
+    caption: getComputedStyle(el.querySelector('span')).color,
+    outline: getComputedStyle(el.querySelector('img')).outlineStyle,
+  }));
   for (const [section, id] of [['about', 'longship'], ['about', 'whale'], ['pictures', 'longship']]) {
     const { context, page, errors } = await setup({ viewport: phone, hasTouch: true, isMobile: true,
       deviceScaleFactor: 2, reducedMotion: 'reduce' });
@@ -160,8 +165,17 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     const { context, page, errors } = await setup({ viewport: desktop, reducedMotion: 'reduce' });
     const base = origin + '/#pictures';
     await page.goto(base);
+    const status = page.locator('.site-nav a[href="#status"]');
+    const inactive = await color(status);
+    await status.hover();
+    assert.notEqual(await color(status), inactive, 'Mouse hover still highlights menu links');
     const link = page.locator('[data-gallery-id="longship"]');
     await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const normal = await tileStyle(link);
+    await link.hover();
+    const hovered = await tileStyle(link);
+    assert.notEqual(hovered.caption, normal.caption);
+    assert.equal(hovered.outline, 'solid');
     const saved = await page.evaluate(() => scrollY);
     const margin = [720, 992];
     assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.dataset.galleryId,
@@ -195,18 +209,42 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     const saved = await page.evaluate(() => scrollY);
     const point = [360, 30];
     assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.hash, point), '#status');
+    const status = page.locator('.site-nav a[href="#status"]');
+    const inactive = await color(status);
     await page.touchscreen.tap(...await link.evaluate(centre)); await loaded(page);
     await doubleTap(page, point, interval, () => returned(page, link));
     assert.equal(page.url(), base);
     await returned(page, link);
     assert.equal(await page.evaluate(() => scrollY), saved);
+    const current = page.locator('.site-nav a[aria-current="location"]');
+    assert.equal(await current.getAttribute('href'), '#about');
+    assert.notEqual(await color(current), inactive);
+    assert.equal(await color(status), inactive, 'The second tap must not highlight Status underneath Close');
     await page.keyboard.press('Enter'); await loaded(page);
     await page.locator('.gallery-close').tap(); await returned(page, link);
     await page.locator('.site-nav a[href="#pictures"]').tap();
     assert.equal(page.url(), origin + '/#pictures');
     assert.deepEqual(errors, []);
     await context.close();
-    passed(`Double-tap Close at ${interval}ms preserves About, focus and scroll, first new menu tap works`);
+    passed(`Double-tap Close at ${interval}ms highlights only About, preserves focus and scroll, first new menu tap works`);
+  }
+
+  {
+    const { context, page, errors } = await setup(mobile);
+    await page.goto(origin + '/#pictures');
+    const link = page.locator('[data-gallery-id="longship"]');
+    await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const tile = page.locator('[data-gallery-id="great-white"]');
+    const point = await tile.locator('img').evaluate(centre);
+    const normal = await tileStyle(tile);
+    await link.tap(); await loaded(page);
+    assert(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).matches('.gallery-stage'), point));
+    await doubleTap(page, point, 120, () => returned(page, link));
+    await returned(page, link);
+    assert.deepEqual(await tileStyle(tile), normal, 'No sticky caption or outline on the tile underneath');
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed('Double-tapping the gallery margin leaves the underlying tile unhighlighted');
   }
 
   for (const [attr, id, y, interval, target] of [

@@ -430,6 +430,17 @@ touch, supply both timestamps to Chromium so the 120 and 250 ms gaps
 are independent of CI speed. Wait for Back to finish between presses
 when testing Close. Otherwise both can hit the still-open dialog.
 
+### Touch and hover after Close (t1007)
+
+Chromium can leave `:hover` on the element under the second tap even
+when the click is cancelled. At 390 × 844 a double-tap on Close over
+Status left it gold next to the active About link. Tapping twice in the
+empty margin can also highlight a thumbnail behind the viewer. Keep
+hover effects under `@media (hover: hover)` and leave `aria-current` and
+`:focus-visible` independent. Check the rendered colours and outline
+before and after the gesture. The URL, focus and scroll can all be right
+while the extra highlight is visible.
+
 ### Choosing a picture in the viewer (t795)
 
 The t234 counter now shares one 44px target with **Choose picture**.
