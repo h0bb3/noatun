@@ -150,15 +150,36 @@
     if (stage.classList.contains('is-zoomed')) fitImage();
     else zoomIn(point);
   }
-  function cancelLoad() {
+  function resetLoad() {
+    stage.querySelector('canvas')?.remove();
     if (!pendingLoad) return;
     clearTimeout(pendingLoad.timer);
     pendingLoad.image.onload = pendingLoad.image.onerror = null;
     pendingLoad.image.removeAttribute('src');
     pendingLoad = null;
   }
+  function showPreview(link, thumbnail) {
+    // srcset adjusts naturalWidth for density. Only copy the selected 640w
+    // file if it is already available, without waking a lazy thumbnail.
+    const small = new URL(`img/${link.dataset.galleryId}-640.webp`, document.baseURI);
+    if (!thumbnail.complete || !thumbnail.naturalWidth || thumbnail.currentSrc !== small.href) return false;
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 360;
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', thumbnail.alt);
+    try {
+      const context = canvas.getContext('2d');
+      if (!context) return false;
+      context.drawImage(thumbnail, 0, 0, canvas.width, canvas.height);
+    } catch {
+      return false; // A failed copy must still leave Retry available.
+    }
+    status.before(canvas);
+    return true;
+  }
   function showImage(index, retrying = false) {
-    cancelLoad();
+    resetLoad();
     resetCopy();
     pickerOpen = false;
     current = (index + links.length) % links.length;
@@ -193,7 +214,12 @@
       stage.setAttribute('aria-busy', 'false');
       if (error) {
         image.removeAttribute('src');
-        status.textContent = error;
+        if (showPreview(link, thumbnail)) {
+          stage.setAttribute('aria-label', 'Image preview');
+          status.textContent = `The full image ${error}. Showing a preview.`;
+        } else {
+          status.textContent = `This image ${error}. Try again or choose another picture.`;
+        }
         retry.hidden = false;
       } else {
         image.hidden = false;
@@ -202,8 +228,8 @@
       }
     }
     image.onload = () => finish();
-    image.onerror = () => finish('This image could not load. Try again or choose another picture.');
-    attempt.timer = setTimeout(() => finish('This image is taking too long. Try again or choose another picture.'), loadTimeout);
+    image.onerror = () => finish('could not load');
+    attempt.timer = setTimeout(() => finish('is taking too long'), loadTimeout);
     // Only this selected delivery image: no preload of neighbours or originals.
     const url = new URL(link.href);
     // An explicit retry must not reuse a cached error or join the stalled request.
@@ -246,7 +272,7 @@
   function closeImage() {
     if (!gallery.open) return;
     gallery.close();
-    cancelLoad();
+    resetLoad();
     resetCopy();
     document.documentElement.style.overflow = oldOverflow;
     picture.removeAttribute('src');
@@ -447,6 +473,10 @@
     }
     if (event.target === picture) { toggleZoom(event); return; }
     if (event.target.closest('button, input, label, .gallery-caption')) return;
+    // The preview passes gestures to the stage. Only its empty margins close.
+    const preview = stage.querySelector('canvas')?.getBoundingClientRect();
+    if (preview && event.clientX >= preview.left && event.clientX <= preview.right &&
+        event.clientY >= preview.top && event.clientY <= preview.bottom) return;
     if (stage.classList.contains('is-zoomed')) fitImage();
     else requestClose(event);
   }, true);

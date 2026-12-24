@@ -356,6 +356,26 @@ make an automated link check pass.
   request counts with the hero already user-paused. See
   `docs/t185-gallery-recovery.md` for the verification record.
 
+### Preview after a failed image request (t1018)
+
+At failure or the 15-second deadline, copy only the selected tile's
+already available `img/<id>-640.webp` to a 640 × 360 canvas. Check
+`currentSrc` against the stable ID. With width descriptors, `naturalWidth`
+can be 168 CSS pixels for the 640w Hammerheads file at 390px. A broken,
+pending or 1280w tile keeps the original text-only error. Never assign
+another URL or wait for the tile to load.
+
+Keep the canvas out of the zoom path. Its pixels pass pointer events to
+the stage for swipes, but a tap within the picture must neither zoom nor
+close. Remove it before starting any request and on Close. Reserve space
+for the status and the Retry focus ring below the whole preview. A
+centred grid with an unconstrained image row clipped the sharks at 844 × 390.
+
+The recovery checks let all 12 tiles settle before opening, count both
+sizes and compare the preview pixels to the selected tile. The Hammerheads
+axe checks require measured contrast for both the status and Retry.
+An inconclusive result over an image would otherwise pass unnoticed.
+
 ## Gallery links and history (t206)
 
 - `gallery-history.js` contains the gallery enhancement. Keep its explicit
@@ -764,16 +784,17 @@ history or starting media requests.
   (labels, roles, landmarks) are made instead. A baseline entry that no
   longer occurs fails too, so the list stays current. At t283 the page had
   no axe violations of any impact, so the baseline is empty.
-- For the six recovery runs, reuse `tools/recovery_fixtures.mjs` with
+- For the recovery runs, reuse `tools/recovery_fixtures.mjs` with
   the functional checks. The hammerheads tile uses 640w at both normal
   DPRs (2 and 1), leaving its 1280w viewer request available for a local
-  404. A featured tile can reuse an already loaded image. Wait for the
+  404. Also run this case at 844 × 390, DPR 2 (t1018).
+  A featured tile can reuse an already loaded image. Wait for the
   held iframe request before advancing the browser clock past 12 s.
   The denied clipboard field receives focus from the page, so Shift+Tab
   out before testing Tab back in. Never focus the target in the test.
   Record role, name and keyboard checks separately and let axe finish
-  both widths before failing a name mismatch. Removing the text from
-  Retry in a temporary copy must give two critical `button-name` findings.
+  all widths before failing a name mismatch. Removing the text from
+  Retry in a temporary copy must give three critical `button-name` findings.
   See [the report guide](docs/t230-site-checks.md).
 - Load budget: 390x844, DPR 2, CDP Slow 4G (150 ms RTT, 1.6 Mbit/s down,
   750 kbit/s up) and 4x CPU slowdown, cache disabled, no input. It counts

@@ -211,6 +211,9 @@
   .gallery-stage.is-dragging img { cursor: grabbing; }
   .gallery-notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center;
                     gap: 14px; padding: 16px; text-align: center; pointer-events: none; }
+  .gallery-notice:has(canvas) { grid-template: minmax(0, max-content) auto auto / minmax(0, 640px); }
+  .gallery-notice canvas { max-width: 100%; max-height: 100%; }
+  .gallery-notice canvas + .gallery-status { max-width: 100%; text-wrap: balance; }
   .gallery-status { margin: 0; max-width: 36ch; color: var(--mist); font-size: .95rem; }
   .gallery .gallery-retry { pointer-events: auto; padding: 0 22px; border-color: rgba(233,247,246,.35);
                             border-radius: 999px; color: var(--foam); font-size: .9rem; letter-spacing: .04em; }
@@ -234,6 +237,7 @@
   }
   @media (max-height: 500px) {
     .gallery-toolbar { padding-top: 2px; padding-bottom: 0; }
+    .gallery-notice:has(canvas) { gap: 8px; padding-block: 8px; }
     .gallery-bottom { padding-top: 4px; padding-bottom: 8px; }
   }
   h2, h3, p { margin: 0; }

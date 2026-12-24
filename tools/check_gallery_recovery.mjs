@@ -11,14 +11,19 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
     ['phone', { width: 390, height: 844 }, true],
     ['landscape', { width: 844, height: 390 }, true],
   ]) {
-    async function prepare() {
+    async function prepare(missingThumbnail) {
       // Isolate viewer requests. A featured tile is 856 CSS px at desktop,
       // so DPR 1 there would request the same file before the dialog opens.
       const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 1 : 0.7 });
       await page.clock.install();
       const { requests, record, requested } = routeLog('Only the requested delivery images may be fetched');
+      const thumbnails = [];
       await context.route(/\/img\/[^/]+\.webp(?:\?.*)?$/, route => {
-        if (new URL(route.request().url()).pathname.endsWith('-640.webp')) return route.continue();
+        const path = new URL(route.request().url()).pathname;
+        if (path.endsWith('-640.webp')) {
+          thumbnails.push(path);
+          return path === missingThumbnail ? route.fulfill(missingImage) : route.continue();
+        }
         record(route); // Deliberately pending until the scenario supplies a response.
       });
       await page.goto(origin);
@@ -26,11 +31,17 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       await page.getByRole('button', { name: 'Pause background video' }).press('Enter');
       const shots = await page.locator('.shots a').evaluateAll(links => links.map(link => ({
         path: new URL(link.href).pathname, alt: link.querySelector('img').alt,
-        caption: link.querySelector('span').textContent,
+        caption: link.querySelector('span').textContent, small: `/img/${link.dataset.galleryId}-640.webp`,
       })));
+      // Settle lazy loads first so that even one extra thumbnail request is observable.
+      for (const img of await page.locator('.shots img').all()) await img.scrollIntoViewIfNeeded();
+      await page.waitForFunction(() => [...document.querySelectorAll('.shots img')].every(img => img.complete));
+      const expectedThumbnails = shots.map(shot => shot.small).sort();
+      assert.deepEqual(thumbnails.slice().sort(), expectedThumbnails);
       const retry = page.getByRole('button', { name: 'Try again', exact: true });
       const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
       const stage = page.locator('.gallery-stage');
+      const preview = stage.locator('canvas');
       async function activate(locator) { if (touch) await locator.tap(); else await locator.press('Enter'); }
       // Zoom lives on the picture: tap it, or press Enter on the focused image region.
       async function zoom() {
@@ -52,6 +63,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       async function visible(index, zoomed = false) {
         await loaded(page);
         await metadata(index);
+        assert.equal(await preview.count(), 0);
         const img = page.locator('.gallery-stage img');
         assert(await img.isVisible());
         assert.equal(new URL(await img.getAttribute('src')).pathname, shots[index].path);
@@ -78,7 +90,8 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       async function failed(index, message) {
         await page.waitForFunction(() => !document.querySelector('.gallery-retry').hidden);
         await metadata(index);
-        assert.match(await page.locator('.gallery-status').textContent(), message);
+        const status = await page.locator('.gallery-status').textContent();
+        assert.match(status, message);
         assert(await page.locator('.gallery-status').isVisible());
         assert(await page.locator('.gallery-stage img').isHidden());
         assert.equal(await page.locator('.gallery-stage img').getAttribute('src'), null);
@@ -89,6 +102,27 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
           const box = await button.boundingBox();
           assert(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= viewport.height + 1);
         }
+        if (shots[index].small === missingThumbnail) {
+          assert.equal(await preview.count(), 0);
+          assert.equal(status, 'This image could not load. Try again or choose another picture.');
+          return;
+        }
+        assert.match(status, /Showing a preview/);
+        assert.doesNotMatch(await stage.getAttribute('aria-label'), /zoom/i);
+        assert(await preview.and(page.getByRole('img', { name: shots[index].alt, exact: true })).isVisible());
+        assert(await preview.evaluate((canvas, index) => {
+          const thumbnail = document.querySelectorAll('.shots img')[index];
+          const expected = document.createElement('canvas');
+          expected.width = 640; expected.height = 360;
+          expected.getContext('2d').drawImage(thumbnail, 0, 0, 640, 360);
+          return canvas.width === 640 && canvas.height === 360 && canvas.toDataURL() === expected.toDataURL();
+        }, index), 'The preview must match all pixels of the selected thumbnail');
+      }
+      async function loading() {
+        assert.equal(await preview.count(), 0);
+        assert.equal(await page.locator('.gallery-status').textContent(), 'Loading image…');
+        assert.equal(await stage.getAttribute('aria-busy'), 'true');
+        assert(await retry.isHidden());
       }
       async function open(index = 0) {
         const link = page.locator('.shots a').nth(index);
@@ -100,29 +134,31 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       async function finish(index, scroll, expected404 = false) {
         await page.keyboard.press('Escape');
         await closed(page, index);
+        assert.equal(await preview.count(), 0);
         assert.equal(await page.evaluate(() => window.scrollY), scroll);
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.clock.fastForward(16000);
         assert(await page.locator('#hero-video').evaluate(video => video.paused));
         assert(await page.getByRole('button', { name: 'Play background video' }).isVisible());
+        assert.deepEqual(thumbnails.slice().sort(), expectedThumbnails, 'No thumbnail may be fetched again');
         assert.deepEqual(errors.filter(error => !expected404 || !/Failed to load resource:.*404/.test(error)), []);
         await context.close();
       }
-      return { context, page, requests, retry, picker, stage, activate, zoom, requested, respond, visible, failed, open, finish };
+      return { context, page, requests, retry, picker, stage, preview, activate, zoom, requested, respond, visible, failed, loading, open, finish };
     }
 
     {
       const t = await prepare();
       const scroll = await t.open(); await t.requested(1);
       await t.page.clock.fastForward(12000);
-      assert.equal(await t.page.locator('.gallery-status').textContent(), 'Loading image…');
-      assert.equal(await t.stage.getAttribute('aria-busy'), 'true');
+      await t.loading();
       await t.page.clock.fastForward(4000);
       await t.failed(0, /taking too long/);
       await t.page.clock.fastForward(30000);
       assert.equal(t.requests.length, 1, 'Timeout must not cause automatic retries');
       await t.page.screenshot({ path: resolve(output, `${name}-gallery-timeout.png`) });
       await t.activate(t.retry); await t.requested(2);
+      await t.loading();
       assert(await t.stage.evaluate(el => document.activeElement === el));
       assert(new URL(t.requests[1].request().url()).searchParams.has('gallery-retry'));
       await t.respond(1); await t.visible(0);
@@ -137,8 +173,16 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
 
     {
       const t = await prepare();
-      const scroll = await t.open(); await t.requested(1);
-      await t.respond(0, missingImage); await t.failed(0, /could not load/);
+      const scroll = await t.open(1); await t.requested(1);
+      await t.respond(0, missingImage); await t.failed(1, /could not load/);
+      await t.page.clock.fastForward(30000);
+      assert.equal(t.requests.length, 1, '404 must not cause automatic retries');
+      const box = await t.preview.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      if (touch) await t.page.touchscreen.tap(x, y); else await t.page.mouse.click(x, y);
+      assert(await t.preview.isVisible());
+      await t.stage.press('Enter');
+      await t.failed(1, /could not load/);
       // Keyboard can reach retry, and the modal still wraps in both directions.
       await t.page.locator('.gallery-copy').focus();
       await t.page.keyboard.press('Shift+Tab');
@@ -154,11 +198,41 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       for (let i = 0; i < 3; i++) await t.page.keyboard.press('Tab');
       assert(await t.retry.evaluate(el => document.activeElement === el));
       await t.activate(t.retry); await t.requested(2);
+      await t.loading();
       assert.notEqual(t.requests[0].request().url(), t.requests[1].request().url());
-      await t.respond(1); await t.visible(0);
+      await t.respond(1); await t.visible(1);
+      await t.zoom(); await t.visible(1, true);
       assert.equal(t.requests.length, 2);
+      await t.finish(1, scroll, true);
+      passed(`${name}: 404 shows the selected preview without zoom, Retry restores full pixels, zoom and focus`);
+    }
+
+    {
+      const t = await prepare('/img/hammerheads-640.webp');
+      const scroll = await t.open(1); await t.requested(1);
+      await t.respond(0, missingImage); await t.failed(1, /could not load/);
+      await t.page.clock.fastForward(30000);
+      assert.equal(t.requests.length, 1);
+      await t.finish(1, scroll, true);
+      passed(`${name}: missing thumbnail keeps the original error without refetching either size`);
+    }
+
+    {
+      const t = await prepare();
+      const scroll = await t.open(); await t.requested(1);
+      await t.page.clock.fastForward(15001);
+      await t.failed(0, /taking too long/);
+      await t.page.keyboard.press('ArrowRight'); await t.requested(2);
+      await t.loading();
+      await t.respond(1, missingImage); await t.failed(1, /could not load/);
+      await t.respond(0); // The late great white must not replace the hammerhead preview.
+      await t.page.clock.fastForward(16000);
+      await t.failed(1, /could not load/);
+      assert.deepEqual(t.requests.map(r => new URL(r.request().url()).pathname), [
+        '/img/great-white.webp', '/img/hammerheads.webp',
+      ]);
       await t.finish(0, scroll, true);
-      passed(`${name}: 404 then successful keyboard/touch retry, correct image/text, focus containment`);
+      passed(`${name}: late reply leaves the next preview intact, Escape clears it and restores the opener`);
     }
 
     {
