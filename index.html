@@ -53,7 +53,7 @@
                 text-decoration: none; color: var(--foam); }
   .site-nav .ship { margin: 0 auto 0 0; padding: 0; }
   .site-nav a:focus-visible { outline-offset: 2px; }
-  .site-nav a:hover, .site-nav a[aria-current="location"], .dive:hover { color: var(--glow); }
+  .site-nav a[aria-current="location"] { color: var(--glow); }
   .site-nav a[aria-current="location"]::after {
     content: ""; position: absolute; left: 0; right: 0; bottom: 7px; box-sizing: border-box;
     height: 2px; border-bottom: 2px solid var(--glow); pointer-events: none;
@@ -88,13 +88,14 @@
   .motion-toggle::before { content: ""; border-left: 11px solid; border-block: 7px solid transparent; margin-left: 3px; }
   .motion-toggle[data-action="pause"]::before { width: 6px; height: 14px; border: 0; border-inline: 3px solid; margin: 0; }
   .motion-toggle[data-action="cancel"]::before { width: 12px; height: 12px; background: currentColor; border: 0; margin: 0; }
-  .motion-toggle:hover { border-color: var(--glow); color: var(--glow); }
   .hero[data-playback="error"] .motion-toggle { width: auto; max-width: 100%; min-height: 46px; height: auto; font-size: .85rem;
                                                 padding: 8px 16px; border-radius: 24px; background: var(--deep); }
   .hero[data-playback="error"] .motion-toggle::before { display: none; }
   @media (prefers-reduced-motion: no-preference) {
     .title { animation: surface 1.2s ease-out; }
     @keyframes surface { from { transform: translateY(14px); opacity: .35; } }
+  }
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
     .dive svg { transition: transform .35s ease; }
     .dive:hover svg { transform: translateY(6px); }
   }
@@ -156,8 +157,8 @@
   .film-label { position: relative; z-index: 1; font-size: .78rem; letter-spacing: .24em;
                 text-transform: uppercase; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
   @media (max-width: 1000px) { .film-label { font-size: 1rem; letter-spacing: .14em; } }
-  .film-preview:hover img, .film-preview:focus-visible img { opacity: .9; }
-  .film-preview:hover .film-play, .film-preview:focus-visible .film-play { color: var(--glow); border-color: var(--glow); background: rgba(4,22,29,.55); }
+  .film-preview:focus-visible img { opacity: .9; }
+  .film-preview:focus-visible .film-play { color: var(--glow); border-color: var(--glow); background: rgba(4,22,29,.55); }
   .film-preview:focus-visible { outline-offset: -4px; }
   @media (prefers-reduced-motion: no-preference) {
     .film-preview img, .film-play { transition: opacity .4s ease, color .2s ease, border-color .2s ease, background-color .2s ease; }
@@ -171,7 +172,6 @@
   .filmlink { display: flex; align-items: center; min-height: 44px; margin: 0; letter-spacing: .02em; }
   .filmlink a { display: inline-flex; align-items: center; min-height: 44px; padding: 0;
                 color: var(--mist); text-decoration-color: rgba(159,198,200,.4); }
-  .filmlink a:hover { color: var(--glow); text-decoration-color: currentColor; }
   .filmlink span::before { content: "·"; margin: 0 .6em; opacity: .6; }
   /* Enlarged viewer: full-bleed and calm; no transitions or animation (t139). */
   .gallery { width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0;
@@ -185,7 +185,6 @@
                     outline: 1px solid var(--line); outline-offset: -1px; border-radius: 22px; background: rgba(4,22,29,.5); }
   .gallery-picker::after { content: ""; position: absolute; right: 15px; top: calc(50% - 6px); width: 7px; height: 7px;
                            border: solid var(--glow); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
-  .gallery-picker:hover { outline-color: var(--glow); }
   .gallery-picker:has(:focus-visible) { outline: 3px solid var(--glow); }
   .gallery-picker select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font: inherit; cursor: pointer;
                            background: var(--deep); color: var(--foam); }
@@ -197,7 +196,6 @@
   }
   .gallery button { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0;
                     border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--mist); }
-  .gallery button:hover { color: var(--foam); background: rgba(233,247,246,.08); }
   .gallery button:focus-visible { outline-offset: 2px; }
   .gallery-toolbar button { width: 44px; height: 44px; }
   .gallery-copied, .gallery-copy.is-copied svg:first-child { display: none; }
@@ -216,10 +214,8 @@
   .gallery-status { margin: 0; max-width: 36ch; color: var(--mist); font-size: .95rem; }
   .gallery .gallery-retry { pointer-events: auto; padding: 0 22px; border-color: rgba(233,247,246,.35);
                             border-radius: 999px; color: var(--foam); font-size: .9rem; letter-spacing: .04em; }
-  .gallery .gallery-retry:hover { border-color: var(--glow); }
   .gallery .gallery-nav { grid-row: 2; grid-column: 1; align-self: center; z-index: 1; width: 48px; height: 48px;
                           border-color: rgba(233,247,246,.14); background: rgba(4,22,29,.5); color: var(--foam); }
-  .gallery .gallery-nav:hover { border-color: rgba(127,227,212,.7); background: rgba(4,22,29,.75); color: var(--glow); }
   .gallery-prev { justify-self: start; margin-left: 8px; }
   .gallery-next { justify-self: end; margin-right: 8px; }
   .gallery-bottom { min-height: 0; overflow: auto; padding: 10px 20px 18px; text-align: center; }
@@ -267,8 +263,6 @@
   }
   .shots span::before { flex: none; content: counter(still, decimal-leading-zero); font: .7rem system-ui, sans-serif;
                         font-variant-numeric: tabular-nums; color: var(--glow); letter-spacing: .1em; }
-  .shots a:hover span { color: var(--glow); }
-  .shots a:hover img { outline: 1px solid var(--glow); outline-offset: 3px; }
   /* About and Status (t344): one reading measure of about 75 characters
      in any system font, and inline links tall enough to tap. */
   .story p, .notes, .status-details, footer p { max-width: 62ch; }
@@ -331,6 +325,19 @@
   }
   @media (max-height: 520px) {
     #content, #film, #pictures, #about, #status { scroll-margin-top: 128px; }
+  }
+  /* A tap can leave :hover on the link underneath a closing dialog. */
+  @media (hover: hover) {
+    .site-nav a:hover, .dive:hover, .shots a:hover span { color: var(--glow); }
+    .motion-toggle:hover { border-color: var(--glow); color: var(--glow); }
+    .film-preview:hover img { opacity: .9; }
+    .film-preview:hover .film-play { color: var(--glow); border-color: var(--glow); background: rgba(4,22,29,.55); }
+    .filmlink a:hover { color: var(--glow); text-decoration-color: currentColor; }
+    .gallery-picker:hover { outline-color: var(--glow); }
+    .gallery button:hover { color: var(--foam); background: rgba(233,247,246,.08); }
+    .gallery .gallery-retry:hover { border-color: var(--glow); }
+    .gallery .gallery-nav:hover { border-color: rgba(127,227,212,.7); background: rgba(4,22,29,.75); color: var(--glow); }
+    .shots a:hover img { outline: 1px solid var(--glow); outline-offset: 3px; }
   }
 </style>
   <script data-goatcounter="https://h0bb3.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
