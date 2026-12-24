@@ -295,16 +295,16 @@
   function plainClick(event) {
     return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
   }
-  // Opening or closing can put a different target under the second press.
+  // Opening, closing or hiding Retry can change the target of the second press.
   // Use the browser's count for both mouse and touch. Cancel mousedown
   // before it moves focus, then click before a control or link can act.
   function guardDoubleClick(event) {
     if (event?.detail !== 1 || !plainClick(event)) return;
-    const fromGallery = gallery.contains(event.target);
+    const expectInside = event.currentTarget === retry || !gallery.contains(event.target);
     // Choosing another picture can happen without an intervening click.
     const selection = picture;
     function guard(next) {
-      if (picture !== selection || gallery.contains(next.target) === fromGallery) return;
+      if (picture !== selection || gallery.contains(next.target) !== expectInside) return;
       if (next.detail !== 2 || !plainClick(next)) return;
       next.preventDefault();
       next.stopPropagation();
@@ -334,7 +334,10 @@
     lastHash = location.hash;
     showImage(index);
   }
-  retry.addEventListener('click', () => showImage(current, true));
+  retry.addEventListener('click', event => {
+    showImage(current, true);
+    guardDoubleClick(event); // Bind to the new attempt, even if it fails immediately.
+  });
   picker.addEventListener('change', () => navigate(picker.selectedIndex));
   // The native list may already be closed by the time an outside press
   // reaches the page. Remember it at activation, including keyboard opening.

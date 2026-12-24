@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
 import { missingImage } from './recovery_fixtures.mjs';
+import { doubleTap } from './double_tap.mjs';
 
 export async function checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed }) {
   for (const [name, viewport, touch] of [
@@ -11,10 +12,10 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
     ['phone', { width: 390, height: 844 }, true],
     ['landscape', { width: 844, height: 390 }, true],
   ]) {
-    async function prepare(missingThumbnail) {
+    async function prepare({ missingThumbnail, hasTouch = touch } = {}) {
       // Isolate viewer requests. A featured tile is 856 CSS px at desktop,
       // so DPR 1 there would request the same file before the dialog opens.
-      const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, deviceScaleFactor: touch ? 1 : 0.7 });
+      const { context, page, errors } = await setup({ viewport, hasTouch, isMobile: touch, deviceScaleFactor: touch ? 1 : 0.7 });
       await page.clock.install();
       const { requests, record, requested } = routeLog('Only the requested delivery images may be fetched');
       const thumbnails = [];
@@ -42,10 +43,10 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
       const stage = page.locator('.gallery-stage');
       const preview = stage.locator('canvas');
-      async function activate(locator) { if (touch) await locator.tap(); else await locator.press('Enter'); }
+      async function activate(locator) { if (hasTouch) await locator.tap(); else await locator.press('Enter'); }
       // Zoom lives on the picture: tap it, or press Enter on the focused image region.
       async function zoom() {
-        if (touch) await page.locator('.gallery-stage img').tap(); else await stage.press('Enter');
+        if (hasTouch) await page.locator('.gallery-stage img').tap(); else await stage.press('Enter');
         assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
       }
       async function respond(request, failure) {
@@ -207,8 +208,61 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       passed(`${name}: 404 shows the selected preview without zoom, Retry restores full pixels, zoom and focus`);
     }
 
+    for (const hasTouch of [false, true]) for (const decoded of [false, true]) {
+      const t = await prepare({ hasTouch });
+      const scroll = await t.open(1); await t.requested(1);
+      await t.respond(0, missingImage); await t.failed(1, /could not load/);
+      const box = await t.retry.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      async function between() {
+        await t.requested(2);
+        const url = new URL(t.requests[1].request().url());
+        assert.equal(url.pathname, '/img/hammerheads.webp');
+        assert(url.searchParams.has('gallery-retry'));
+        if (decoded) { await t.respond(1); await t.visible(1); }
+        else await t.loading();
+      }
+      if (hasTouch) await doubleTap(t.page, [x, y], 250, between);
+      else {
+        await t.page.mouse.click(x, y);
+        await between();
+        await t.page.mouse.down({ clickCount: 2 });
+        await t.page.mouse.up({ clickCount: 2 });
+      }
+      // A stray backdrop click starts an asynchronous history traversal.
+      await t.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(t.page.url(), origin + '/#image-hammerheads');
+      assert(await t.page.locator('#gallery').isVisible());
+      if (!decoded) { await t.loading(); await t.respond(1); }
+      await t.visible(1);
+      // The next ordinary press is already usable, without advancing the clock.
+      const image = t.stage.locator('img');
+      if (hasTouch) await image.tap(); else await image.click();
+      await t.visible(1, true);
+      assert.equal(t.requests.length, 2);
+      await t.finish(1, scroll, true);
+      passed(`${name}: Retry double-${hasTouch ? 'tap' : 'click'} while ${decoded ? 'decoded' : 'loading'} keeps fit, one request and immediate zoom`);
+    }
+
+    if (name === 'desktop') {
+      const t = await prepare();
+      const scroll = await t.open(1); await t.requested(1);
+      await t.respond(0, missingImage); await t.failed(1, /could not load/);
+      await t.retry.click(); await t.requested(2);
+      await t.respond(1, missingImage); await t.failed(1, /could not load/);
+      // Retry itself may already be back under the pointer.
+      await t.page.mouse.down({ clickCount: 2 });
+      await t.page.mouse.up({ clickCount: 2 });
+      assert(await t.retry.isVisible());
+      assert.equal(t.requests.length, 2);
+      await t.retry.click(); await t.requested(3);
+      await t.respond(2); await t.visible(1);
+      await t.finish(1, scroll, true);
+      passed('Retry after another immediate 404 ignores the second click and accepts a new one at the same point');
+    }
+
     {
-      const t = await prepare('/img/hammerheads-640.webp');
+      const t = await prepare({ missingThumbnail: '/img/hammerheads-640.webp' });
       const scroll = await t.open(1); await t.requested(1);
       await t.respond(0, missingImage); await t.failed(1, /could not load/);
       await t.page.clock.fastForward(30000);

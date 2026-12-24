@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
+import { doubleTap } from './double_tap.mjs';
 
 const phone = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
@@ -10,26 +11,6 @@ async function returned(page, link) {
   await page.locator('#gallery').waitFor({ state: 'hidden' });
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   assert(await link.evaluate(el => document.activeElement === el), 'Focus returns to the original link');
-}
-
-// Chromium counts actual touch input. Keep the two timestamps independent
-// of how long decoding or history traversal takes on the test machine.
-async function doubleTap(page, [x, y], interval, between) {
-  const cdp = await page.context().newCDPSession(page);
-  await page.evaluate(() => {
-    window.taps = [];
-    window.addEventListener('click', event => window.taps.push([event.pointerType, event.detail]), true);
-  });
-  async function tap(timestamp) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timestamp + .025 });
-  }
-  const start = Date.now() / 1000;
-  await tap(start);
-  await between();
-  await tap(start + interval / 1000);
-  assert.deepEqual(await page.evaluate(() => window.taps), [['touch', 1], ['touch', 2]]);
-  await cdp.detach();
 }
 
 export async function checkGalleryOpeners({ setup, origin, output, passed, loaded }) {

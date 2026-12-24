@@ -433,7 +433,7 @@ The second press can land on the empty stage, decoded picture or a
 control after opening. After Close or a click in the margin it can land
 on another thumbnail or the sticky navigation. Chromium counts both
 mouse clicks and touch taps across this change of target. Use that
-count only for the next press across the dialog boundary. A delay
+count only for the next press on the destination side. A delay
 would also block a new single click at the very same point.
 Keep the guard tied to the selected image element. The native picker
 can change the picture without a click. In the recovery test the
@@ -451,6 +451,16 @@ empty-stage mouse case and waits for decode in the other case. For
 touch, supply both timestamps to Chromium so the 120 and 250 ms gaps
 are independent of CI speed. Wait for Back to finish between presses
 when testing Close. Otherwise both can hit the still-open dialog.
+
+### Double-clicks and double-taps on Try again (t1029)
+
+Retry stays inside the dialog. Arm the same one-press guard **after**
+`showImage` replaces the image, so it follows this attempt through loading,
+success and another immediate failure. The button's old position can be
+over the margin in portrait or over the decoded image in landscape. A
+second click can even find Retry again. A new single click needs no delay.
+The recovery and opener checks share Chromium's timestamped touch input
+in `tools/double_tap.mjs`. Changing pictures still ends the guard.
 
 ### Touch and hover after Close (t1007)
 
