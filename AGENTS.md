@@ -481,11 +481,14 @@ in `tools/double_tap.mjs`. Changing pictures still ends the guard.
 Playwright WebKit 27.2 reports two clicks with `detail=1` and
 `pointerType=mouse` even for two finger taps 250 ms apart. The actual
 `pointerdown` events identify touch. Only for Retry, also recognise a
-pair of primary touch starts within 300 ms and 8 CSS px (the gallery's
-drag tolerance). Compare event timestamps on the next press. Never hold
-the first action or time out the whole stage. Mouse, keyboard and taps
-elsewhere stay immediate. The WebKit preview case taps the original
-button coordinates twice, then zooms. The text-only case uses one tap.
+pair of primary touch starts within 300 ms and 20 CSS px. In Chromium at
+390 × 844, DPR 2, two contacts 250 ms apart still counted as a double-tap
+at 20px separation and as new taps at 24px. The 8px drag threshold was
+too small for separate finger contacts. Compare event timestamps on the
+next press. Never hold the first action or time out the whole stage.
+Mouse, keyboard and taps elsewhere stay immediate. The WebKit preview
+check taps 16px off centre on the second press in portrait and at the same
+point in landscape, then zooms. The text-only case uses one tap.
 
 ### Touch and hover after Close (t1007)
 

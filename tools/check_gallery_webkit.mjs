@@ -60,11 +60,11 @@ export async function checkGalleryWebKit({ setup, origin, output, passed, loaded
         await page.screenshot({ path: resolve(output, name + '.png') });
         const box = await checkLayout(page, state);
         if (state === 'preview') {
-          // WebKit can deliver two clicks with detail 1. Tap the original
-          // position again even though the first tap hides the button.
+          // WebKit can deliver two clicks with detail 1. In portrait let
+          // the second finger contact land slightly off centre.
           const x = box.x + box.width / 2, y = box.y + box.height / 2;
           await page.touchscreen.tap(x, y);
-          await page.touchscreen.tap(x, y);
+          await page.touchscreen.tap(width === 390 ? x + 16 : x, y);
         } else await retry.tap();
       }
       await loaded(page);
