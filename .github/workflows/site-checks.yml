@@ -48,6 +48,14 @@ jobs:
         run: |
           mkdir -p .local/ci
           npm test 2>&1 | tee .local/ci/browser.log
+      - name: Explicitly install WebKit and its system libraries
+        if: ${{ !cancelled() }}
+        run: npm exec --no -- playwright-core install --with-deps webkit
+      - name: WebKit gallery checks
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p .local/ci
+          npm run test:webkit 2>&1 | tee .local/ci/webkit.log
       - name: Python and negative fixture checks
         if: ${{ !cancelled() }}
         run: |

@@ -322,8 +322,8 @@ make an automated link check pass.
 
 - Use Node.js 20+ and npm. From a clean clone run `npm ci`, then
   `CHROMIUM=/usr/bin/chromium npm test` (substitute the installed browser's
-  absolute path). `npm test` runs `tools/check_gallery.mjs`; its only
-  development dependency is the exact `playwright-core` in the lockfile.
+  absolute path). `npm test` runs `tools/check_gallery.mjs` with the locked
+  `playwright-core` and `axe-core` development dependencies.
 - Dependency installation and checks must never silently download a browser.
   To opt into Playwright's Chromium, run
   `npm exec -- playwright-core install chromium`, then `npm test` without
@@ -334,6 +334,22 @@ make an automated link check pass.
   server before writing results, so report errors cannot leave a server alive.
   `.local/` and `node_modules/` stay ignored. This is tooling only: no runtime
   dependencies, site build or change to root-of-main Pages publication.
+
+### WebKit gallery checks (t1030)
+
+Site checks installs the locked Playwright WebKit and runs
+`npm run test:webkit` in separate timed steps. Locally `npm test` reports
+the skip. Opt in with `npm exec -- playwright-core install webkit` and
+`npm run test:webkit`. An explicit WebKit run fails if the browser is
+missing. Only Chromium uses `CHROMIUM` and `PLAYWRIGHT_MODULE`.
+
+Use the Hammerheads tile at DPR 2 for the normal viewer and both 404
+layouts. Test 390 × 844 and 844 × 390, then double the root font size
+at 844 × 390 without changing the viewport. Measure the rendered boxes
+before tapping Retry can scroll anything into view. CSS from fd20feb
+reproduces a 292px canvas ending at y=346 over text starting at y=269
+in Playwright WebKit 27.2. Keep the WebKit screenshots and results in
+`.local/gallery-qa/webkit/` so Chromium's evidence survives either failure.
 
 ## Gallery load recovery (t185)
 
@@ -615,9 +631,10 @@ history or starting media requests.
 
 - `.github/workflows/site-checks.yml` runs on push, pull_request and manual
   dispatch, on Ubuntu 24.04 with Node 24 and Python 3 from the runner. It
-  runs npm ci, explicitly installs the lockfile's Playwright Chromium with
-  OS libraries, installs FFmpeg/ffprobe, then runs npm test, Python tests
-  and `python3 tools/check_site.py`. No private checkout or GPU is involved.
+  runs npm ci and explicitly installs the lockfile's Playwright Chromium
+  and WebKit with OS libraries. It runs both browser checks, Python tests
+  and `python3 tools/check_site.py` with FFmpeg/ffprobe installed.
+  No private checkout or GPU is involved.
   Actions are pinned to commits. Local npm ci/test still download no browser.
 - `check_site.py` checks index.html's href/src/poster/data-src and **every**
   srcset alternative, including local absolute URLs under the Pages prefix.

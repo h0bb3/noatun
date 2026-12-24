@@ -53,6 +53,18 @@ test conditions and resource measurements.
 The same command includes [gallery load-recovery checks](docs/t185-gallery-recovery.md).
 It also includes [direct-link, history and clipboard checks](docs/t206-gallery-history.md).
 
+The WebKit gallery check is a separate, optional local run. It covers the
+full picture, both image error layouts and zoom after **Try again**.
+Install the locked WebKit browser explicitly once.
+
+```sh
+npm exec -- playwright-core install webkit
+```
+
+```sh
+npm run test:webkit
+```
+
 The [embedded film](docs/t229-film-controls.md) first contacts YouTube
 when you press Play. Focus moves to the player. If the iframe is still
 loading after 12 seconds, **Reload player** appears. The external
@@ -81,7 +93,7 @@ python3 -m unittest discover -s tools -p 'test_*.py' -v
 They use temporary synthetic movies, without a GPU or a private renderer checkout.
 
 The [Site checks workflow](https://github.com/h0bb3/noatun/actions/workflows/site-checks.yml)
-runs on pushes and pull requests. It explicitly installs Chromium, FFmpeg and
+runs on pushes and pull requests. It explicitly installs Chromium, WebKit, FFmpeg and
 ffprobe, runs the browser/Python checks, and checks the page's own references:
 
 ```sh
