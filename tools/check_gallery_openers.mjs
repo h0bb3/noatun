@@ -181,6 +181,32 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
   }
 
   const mobile = { viewport: phone, hasTouch: true, isMobile: true, deviceScaleFactor: 2, reducedMotion: 'reduce' };
+  {
+    const { context, page, errors } = await setup(mobile);
+    const base = origin + '/#pictures';
+    await page.goto(base);
+    const tile = page.locator('[data-gallery-id="hammerheads"]');
+    await tile.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const saved = await page.evaluate(() => scrollY);
+    // Both actions deliver a native cancel. Release Escape after focus has
+    // left the dialog. Tap a different tile next so Chromium cannot reuse
+    // the keyboard ring it just restored to the already focused link.
+    for (const [link, escape] of [[tile, false], [tile, true], [page.locator('[data-gallery-id="longship"]'), false]]) {
+      await link.tap(); await loaded(page);
+      if (escape) await page.keyboard.down('Escape');
+      else await page.locator('#gallery').evaluate(dialog => dialog.requestClose());
+      await returned(page, link);
+      if (escape) await page.keyboard.up('Escape');
+      assert.equal(page.url(), base);
+      assert.equal(await page.evaluate(() => scrollY), saved);
+      assert.equal(await link.evaluate(el => el.matches(':focus-visible')), escape);
+      assert.equal(await link.evaluate(el => getComputedStyle(el).outlineStyle), escape ? 'solid' : 'none');
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed('Touch opening: Escape restores a ring, a later native cancel without a key does not');
+  }
+
   for (const interval of [120, 250]) {
     const { context, page, errors } = await setup(mobile);
     const base = origin + '/#about';

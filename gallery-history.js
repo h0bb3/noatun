@@ -25,6 +25,7 @@
   let oldOverflow;
   let baseHash;
   let closing = null;
+  let escapeDown = false;
   let copyAttempt = 0;
   let lastHash = location.hash;
   let gesture = null;
@@ -298,6 +299,7 @@
   function syncLocation() {
     const focusVisible = closing?.focusVisible;
     closing = null;
+    escapeDown = false;
     lastHash = location.hash;
     const index = selectedIndex();
     if (index >= 0) openImage(index);
@@ -349,8 +351,11 @@
   function requestClose(event) {
     if (closing || !gallery.open) return;
     guardDoubleClick(event);
-    // Keep the closing input across the asynchronous Back, for this return only.
-    closing = { focusVisible: !event?.pointerType };
+    // Keep the closing input across the asynchronous Back. A native cancel
+    // without an Escape press leaves the focus cue to the browser.
+    closing = {};
+    if (event) closing.focusVisible = !event.pointerType;
+    else if (escapeDown) closing.focusVisible = true;
     if (ownedEntry()) {
       // Only a step created by a gallery opener has a known on-site predecessor.
       history.back();
@@ -475,7 +480,10 @@
     if (gesture?.id === event.pointerId) endGesture();
   });
   stage.addEventListener('dragstart', event => event.preventDefault());
+  gallery.addEventListener('keyup', () => { escapeDown = false; });
+  window.addEventListener('blur', () => { escapeDown = false; });
   gallery.addEventListener('keydown', event => {
+    escapeDown = event.key === 'Escape';
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Tab') {
       const controls = [...gallery.querySelectorAll('button:not(:disabled), select, input, [tabindex="0"]')]
