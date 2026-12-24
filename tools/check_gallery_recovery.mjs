@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
 import { missingImage } from './recovery_fixtures.mjs';
-import { doubleTap } from './double_tap.mjs';
+import { tapSequence } from './double_tap.mjs';
 
 export async function checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed }) {
   for (const [name, viewport, touch] of [
@@ -222,12 +222,16 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         if (decoded) { await t.respond(1); await t.visible(1); }
         else await t.loading();
       }
-      if (hasTouch) await doubleTap(t.page, [x, y], 250, between);
+      // While loading, even a third press at the old button can hit the backdrop.
+      const presses = decoded ? 2 : 3;
+      if (hasTouch) await tapSequence(t.page, [x, y], 250, between, presses);
       else {
         await t.page.mouse.click(x, y);
         await between();
-        await t.page.mouse.down({ clickCount: 2 });
-        await t.page.mouse.up({ clickCount: 2 });
+        for (let clickCount = 2; clickCount <= presses; clickCount++) {
+          await t.page.mouse.down({ clickCount });
+          await t.page.mouse.up({ clickCount });
+        }
       }
       // A stray backdrop click starts an asynchronous history traversal.
       await t.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -241,7 +245,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       await t.visible(1, true);
       assert.equal(t.requests.length, 2);
       await t.finish(1, scroll, true);
-      passed(`${name}: Retry double-${hasTouch ? 'tap' : 'click'} while ${decoded ? 'decoded' : 'loading'} keeps fit, one request and immediate zoom`);
+      passed(`${name}: ${presses} Retry ${hasTouch ? 'taps' : 'clicks'} while ${decoded ? 'decoded' : 'loading'} keep fit, one request and immediate zoom`);
     }
 
     if (name === 'desktop') {
