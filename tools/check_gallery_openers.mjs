@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
-import { doubleTap } from './double_tap.mjs';
+import { tapSequence } from './double_tap.mjs';
 
 const phone = { width: 390, height: 844 };
 const landscape = { width: 844, height: 390 };
@@ -193,7 +193,7 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     const status = page.locator('.site-nav a[href="#status"]');
     const inactive = await color(status);
     await page.touchscreen.tap(...await link.evaluate(centre)); await loaded(page);
-    await doubleTap(page, point, interval, () => returned(page, link));
+    await tapSequence(page, point, interval, () => returned(page, link));
     assert.equal(page.url(), base);
     await returned(page, link);
     assert.equal(await page.evaluate(() => scrollY), saved);
@@ -220,7 +220,7 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     const normal = await tileStyle(tile);
     await link.tap(); await loaded(page);
     assert(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).matches('.gallery-stage'), point));
-    await doubleTap(page, point, 120, () => returned(page, link));
+    await tapSequence(page, point, 120, () => returned(page, link));
     await returned(page, link);
     assert.deepEqual(await tileStyle(tile), normal, 'No sticky caption or outline on the tile underneath');
     assert.deepEqual(errors, []);
@@ -240,7 +240,7 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     const [middle, top] = await link.evaluate(centre);
     const x = target === '.gallery-next' ? 350 : middle;
     await page.evaluate(dy => scrollBy(0, dy), top - y);
-    await doubleTap(page, [x, y], interval, async () => {
+    await tapSequence(page, [x, y], interval, async () => {
       await loaded(page);
       assert(await page.evaluate(([x, y, target]) => {
         const hit = document.elementFromPoint(x, y);
@@ -264,7 +264,7 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     await page.goto(origin + '/#pictures');
     const link = page.locator('[data-gallery-id="great-white"]');
     await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
-    await doubleTap(page, await link.evaluate(centre), 250, async () => {
+    await tapSequence(page, await link.evaluate(centre), 250, async () => {
       await loaded(page);
       await page.locator('.gallery-picker select').selectOption('orca');
       await loaded(page);

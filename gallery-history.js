@@ -296,8 +296,12 @@
   function plainClick(event) {
     return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
   }
-  // WebKit can synthesize two mouse clicks with detail 1 for a double-tap.
-  // Compare the actual finger contacts only for Retry, never delay a click.
+  // WebKit can synthesize mouse clicks with detail 1 for every tap. Track
+  // the actual contacts on both sides of the dialog, without blocking gestures.
+  document.addEventListener('pointerdown', event => {
+    touchStart = event.isPrimary && event.pointerType === 'touch'
+      ? { time: event.timeStamp, x: event.clientX, y: event.clientY } : null;
+  }, true);
   function repeatedTouch(first) {
     if (!first || !touchStart || first === touchStart) return false;
     const gap = touchStart.time - first.time;
@@ -308,20 +312,28 @@
   // before it moves focus, then click before a control or link can act.
   function guardDoubleClick(event) {
     if (event?.detail !== 1 || !plainClick(event)) return;
-    const retrying = event.currentTarget === retry;
-    const firstTouch = retrying ? touchStart : null;
-    const expectInside = retrying || !gallery.contains(event.target);
+    const expectInside = event.currentTarget === retry || !gallery.contains(event.target);
+    let previousTouch = touchStart;
     // Choosing another picture can happen without an intervening click.
     const selection = picture;
     function guard(next) {
       if (picture !== selection || gallery.contains(next.target) !== expectInside) return;
-      const second = next.detail === 2 || (next.detail === 1 && repeatedTouch(firstTouch));
-      if (!second || !plainClick(next)) return;
+      const repeated = next.detail > 1 || (next.detail === 1 && repeatedTouch(previousTouch));
+      if (!repeated || !plainClick(next)) return;
       next.preventDefault();
       next.stopPropagation();
+      // A third tap can hit the same replacement target. Continue only
+      // after a suppressed click, until the first independent press.
+      if (next.type === 'click') {
+        previousTouch = touchStart;
+        watchNextPress();
+      }
     }
-    document.addEventListener('mousedown', guard, { capture: true, once: true });
-    document.addEventListener('click', guard, { capture: true, once: true });
+    function watchNextPress() {
+      document.addEventListener('mousedown', guard, { capture: true, once: true });
+      document.addEventListener('click', guard, { capture: true, once: true });
+    }
+    watchNextPress();
   }
   function requestClose(event) {
     if (closing || !gallery.open) return;
@@ -383,6 +395,12 @@
       }}, '', imageURL(index));
       lastHash = location.hash;
       openImage(index);
+      // WebKit can mark the dialog's autofocus as keyboard focus even for
+      // a tap. Changing the focus options requires a fresh focus transition.
+      if (event.detail > 0 && close.matches(':focus-visible')) {
+        close.blur();
+        close.focus({ preventScroll: true, focusVisible: false });
+      }
       guardDoubleClick(event);
     });
   }
@@ -408,8 +426,6 @@
     stage.classList.remove('is-dragging');
   }
   gallery.addEventListener('pointerdown', event => {
-    touchStart = event.isPrimary && event.pointerType === 'touch'
-      ? { time: event.timeStamp, x: event.clientX, y: event.clientY } : null;
     pickerPressed = event.target === picker;
     suppressClick = pickerOpen && !pickerPressed;
     pickerOpen = false;

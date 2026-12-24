@@ -1,4 +1,4 @@
-// Focused WebKit coverage for the gallery's fitted picture and both error layouts.
+// WebKit coverage for the gallery's layout, tap handling and keyboard focus.
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { missingImage } from './recovery_fixtures.mjs';
@@ -31,7 +31,101 @@ async function checkLayout(page, state) {
   return retry;
 }
 
-export async function checkGalleryWebKit({ setup, origin, output, passed, loaded }) {
+async function checkCloseFocus(page, ring) {
+  const focus = await page.locator('.gallery-close').evaluate(button => {
+    const style = getComputedStyle(button);
+    return { focused: button === document.activeElement, visible: button.matches(':focus-visible'),
+      outline: style.outlineStyle, width: style.outlineWidth };
+  });
+  assert(focus.focused, 'Close should still have focus');
+  assert.equal(focus.visible, ring);
+  assert.equal(focus.outline, ring ? 'solid' : 'none');
+  if (ring) assert.equal(focus.width, '3px');
+}
+
+async function checkDoubleTaps({ setup, origin, passed, loaded }, width, height) {
+  const { context, page, errors } = await setup({ viewport: { width, height }, deviceScaleFactor: 2,
+    isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  const base = new URL('#pictures', origin).href;
+  await page.goto(base);
+  const tile = page.locator('[data-gallery-id="hammerheads"]');
+  // Place the second contact over the margin in portrait and a decoded
+  // picture in landscape. Stay well inside the picture's right edge.
+  const [x, y] = await tile.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const y = innerWidth < innerHeight ? 210 : 195;
+    scrollBy(0, box.top + box.height / 2 - y);
+    return [Math.round(box.left + box.width / 4), y];
+  });
+  const scroll = await page.evaluate(() => scrollY);
+  const status = await page.locator('.site-nav a[href="#status"]').boundingBox();
+  await page.touchscreen.tap(x, y);
+  await loaded(page);
+  const nextX = width === 390 ? x + 16 : x;
+  assert(await page.evaluate(([x, y, target]) => document.elementFromPoint(x, y).matches(target),
+    [nextX, y, width === 390 ? '.gallery-stage' : '.gallery-stage img']));
+  await page.touchscreen.tap(nextX, y);
+  await checkCloseFocus(page, false);
+  assert.equal(page.url(), new URL('#image-hammerheads', origin).href);
+  assert.equal(await page.locator('.gallery-stage.is-zoomed').count(), 0);
+  await page.locator('.gallery-next').tap();
+  await loaded(page);
+  assert.equal(page.url(), new URL('#image-longship', origin).href);
+
+  // Aim inside the overlap with Status. Wait for the asynchronous Back
+  // so the second tap really does hit the navigation underneath Close.
+  const close = await page.locator('.gallery-close').boundingBox();
+  const point = [Math.min(close.x + close.width / 2, status.x + status.width - 4), 30];
+  assert(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('.gallery-close'), point));
+  await page.touchscreen.tap(...point);
+  await page.waitForFunction(() => !document.querySelector('#gallery').open);
+  assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.hash, point), '#status');
+  await page.touchscreen.tap(...point);
+  assert.equal(page.url(), base);
+  assert(await tile.evaluate(el => document.activeElement === el));
+  assert.equal(await page.evaluate(() => scrollY), scroll);
+  await page.locator('.site-nav a[href="#about"]').tap();
+  assert.equal(page.url(), new URL('#about', origin).href);
+  assert.deepEqual(errors, []);
+  await context.close();
+  passed(`WebKit ${width}x${height}: double-tap opens fitted, Close preserves focus and position, new taps act immediately`);
+}
+
+async function checkDesktopFocus({ setup, origin, output, passed, loaded }) {
+  const { context, page, errors } = await setup({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
+  await page.goto(origin + '#pictures');
+  const tile = page.locator('[data-gallery-id="hammerheads"]');
+  await tile.click();
+  await loaded(page);
+  await checkCloseFocus(page, false);
+  await page.screenshot({ path: resolve(output, '1440-mouse.png') });
+  await page.keyboard.press('Tab');
+  assert(await page.locator('.gallery-prev').evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  await checkCloseFocus(page, true);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#gallery').open);
+  await page.keyboard.press('Enter');
+  await loaded(page);
+  await checkCloseFocus(page, true);
+  await page.screenshot({ path: resolve(output, '1440-keyboard.png') });
+  await page.reload();
+  await loaded(page);
+  await checkCloseFocus(page, true);
+  await page.goto('about:blank');
+  await page.goto(origin + '#image-hammerheads');
+  await loaded(page);
+  await checkCloseFocus(page, true);
+  assert.deepEqual(errors, []);
+  await context.close();
+  passed('WebKit desktop: Close has a ring after Tab, keyboard opening, reload and direct link, none after mouse opening');
+}
+
+export async function checkGalleryWebKit(options) {
+  const { setup, origin, output, passed, loaded } = options;
+  await checkDoubleTaps(options, 390, 844);
+  await checkDoubleTaps(options, 844, 390);
+  await checkDesktopFocus(options);
   for (const [width, height, text] of [[390, 844, 100], [844, 390, 100], [844, 390, 200]]) {
     for (const state of ['normal', 'preview', 'text-only']) {
       const name = `${width}x${height}-${text}-${state}`;
@@ -51,6 +145,7 @@ export async function checkGalleryWebKit({ setup, origin, output, passed, loaded
       });
       if (state !== 'normal') await page.route(url, route => route.fulfill(missingImage), { times: 1 });
       await tile.tap();
+      await checkCloseFocus(page, false);
       const image = page.locator('.gallery-stage img');
       const retry = page.getByRole('button', { name: 'Try again', exact: true });
       if (state !== 'normal') {
@@ -65,6 +160,7 @@ export async function checkGalleryWebKit({ setup, origin, output, passed, loaded
           const x = box.x + box.width / 2, y = box.y + box.height / 2;
           await page.touchscreen.tap(x, y);
           await page.touchscreen.tap(width === 390 ? x + 16 : x, y);
+          if (width === 390) await page.touchscreen.tap(x, y);
         } else await retry.tap();
       }
       await loaded(page);

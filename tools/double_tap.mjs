@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 
-// Chromium counts actual touch input. Keep the two timestamps independent
+// Chromium counts actual touch input. Keep the timestamps independent
 // of how long decoding or history traversal takes on the test machine.
-export async function doubleTap(page, [x, y], interval, between) {
+export async function tapSequence(page, [x, y], interval, between, count = 2) {
   const cdp = await page.context().newCDPSession(page);
   await page.evaluate(() => {
     window.taps = [];
@@ -15,7 +15,7 @@ export async function doubleTap(page, [x, y], interval, between) {
   const start = Date.now() / 1000;
   await tap(start);
   await between();
-  await tap(start + interval / 1000);
-  assert.deepEqual(await page.evaluate(() => window.taps), [['touch', 1], ['touch', 2]]);
+  for (let i = 1; i < count; i++) await tap(start + i * interval / 1000);
+  assert.deepEqual(await page.evaluate(() => window.taps), Array.from({ length: count }, (_, i) => ['touch', i + 1]));
   await cdp.detach();
 }

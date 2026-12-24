@@ -443,14 +443,16 @@ even when the current fragment names a different picture. A direct
   horizontal space for its inset keyboard outline even before focus so
   wrapping stays stable. The separate film control keeps its own styling.
 
-### Double-clicks and double-taps across the dialog (t991, t1002, t1003)
+### Double-clicks and double-taps across the dialog (t991, t1002, t1003, t1039)
 
 The second press can land on the empty stage, decoded picture or a
 control after opening. After Close or a click in the margin it can land
 on another thumbnail or the sticky navigation. Chromium counts both
 mouse clicks and touch taps across this change of target. Use that
-count only for the next press on the destination side. A delay
-would also block a new single click at the very same point.
+count only for consecutive presses on the destination side. After a
+suppressed click, watch the next press too. A third press on Try again
+can close the viewer while the request is pending (Chromium counts
+1, 2, 3). A delay would also block a new single click at the same point.
 Keep the guard tied to the selected image element. The native picker
 can change the picture without a click. In the recovery test the
 browser still counts a tap on the new picture as the second tap,
@@ -468,9 +470,9 @@ touch, supply both timestamps to Chromium so the 120 and 250 ms gaps
 are independent of CI speed. Wait for Back to finish between presses
 when testing Close. Otherwise both can hit the still-open dialog.
 
-### Double-clicks and double-taps on Try again (t1029)
+### Double-clicks and double-taps on Try again (t1029, t1039)
 
-Retry stays inside the dialog. Arm the same one-press guard **after**
+Retry stays inside the dialog. Arm the same guard **after**
 `showImage` replaces the image, so it follows this attempt through loading,
 success and another immediate failure. The button's old position can be
 over the margin in portrait or over the decoded image in landscape. A
@@ -480,15 +482,27 @@ in `tools/double_tap.mjs`. Changing pictures still ends the guard.
 
 Playwright WebKit 27.2 reports two clicks with `detail=1` and
 `pointerType=mouse` even for two finger taps 250 ms apart. The actual
-`pointerdown` events identify touch. Only for Retry, also recognise a
-pair of primary touch starts within 300 ms and 20 CSS px. In Chromium at
+`pointerdown` events identify touch. Observe them on the document so
+the opening press and the press after Close are both available. Compare
+successive primary touch starts within 300 ms and 20 CSS px. In Chromium at
 390 × 844, DPR 2, two contacts 250 ms apart still counted as a double-tap
 at 20px separation and as new taps at 24px. The 8px drag threshold was
 too small for separate finger contacts. Compare event timestamps on the
 next press. Never hold the first action or time out the whole stage.
-Mouse, keyboard and taps elsewhere stay immediate. The WebKit preview
-check taps 16px off centre on the second press in portrait and at the same
-point in landscape, then zooms. The text-only case uses one tap.
+Mouse, keyboard and taps elsewhere stay immediate. The WebKit tests
+offset the second tap by 16px in portrait. For Close, use a point inside
+both Close and Status. In landscape WebKit can redirect the tap at the
+centre of Close to Status even when `elementFromPoint` returns the nav.
+
+### Keyboard focus on Close (t1040)
+
+In Playwright WebKit 27.2, `showModal()` can give the autofocus button
+`:focus-visible` after a tap or mouse click. Refocusing an already focused
+button does not change the ring. Blur and refocus with `focusVisible: false`
+only when the opener click has a positive count and the ring is present.
+Keep native autofocus for Enter, direct links and history traversal. Check
+both the active element and the rendered outline, including after Tab
+and Shift+Tab. These measurements come from Playwright WebKit emulation.
 
 ### Touch and hover after Close (t1007)
 
