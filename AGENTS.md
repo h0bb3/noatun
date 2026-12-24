@@ -513,6 +513,21 @@ autofocus for Enter, direct links and history traversal. Check
 both the active element and the rendered outline, including after Tab
 and Shift+Tab. The touch checks use Playwright emulation.
 
+### Focus when the gallery closes (t1045)
+
+Use the closing action to decide whether the original tile or About link
+gets a ring. Keep that choice only until the asynchronous Back completes.
+An independent history traversal leaves visibility to the browser. Closing
+a direct link uses the same restoration immediately.
+
+After Enter opens a picture, WebKit 27.2 can restore the link with a
+ring before the gallery focuses it, even when a tap closes the dialog.
+Firefox 159 can do the reverse after a mouse opening and Escape or Enter.
+Refocus only if the existing ring disagrees with the closing action.
+In the WebKit checks, Enter on the restored link exercises a keyboard
+opening even though Tab skips links. Check the outline style as well as
+focus. WebKit can report a 3px width even when the style is `none`.
+
 ### Touch and hover after Close (t1007)
 
 Chromium can leave `:hover` on the element under the second tap even

@@ -24,7 +24,7 @@
   let returnPoint;
   let oldOverflow;
   let baseHash;
-  let closing = false;
+  let closing = null;
   let copyAttempt = 0;
   let lastHash = location.hash;
   let gesture = null;
@@ -245,9 +245,18 @@
     return [Math.ceil(window.scrollY + box.bottom - window.innerHeight + 8),
       Math.floor(window.scrollY + box.top - nav.bottom - 8)];
   }
-  function restoreOpener() {
+  // The dialog may already have focused Close or the opener. Changing
+  // the ring on an already focused element needs a fresh focus transition.
+  function focusControl(target, focusVisible) {
+    if (target === document.activeElement) {
+      if (focusVisible === undefined || target.matches(':focus-visible') === focusVisible) return;
+      target.blur();
+    }
+    target.focus({ preventScroll: true, focusVisible });
+  }
+  function restoreOpener(focusVisible) {
     const link = openers.get(returnPoint.opener);
-    link.focus({preventScroll: true});
+    focusControl(link, focusVisible);
     let [x, y] = returnPoint.scroll;
     // Keep the exact reading position, even for a partly visible tile, unless
     // reflow changed the limits. Direct links and older entries have no range.
@@ -270,7 +279,7 @@
       showImage(index);
     } else if (index !== current) showImage(index);
   }
-  function closeImage() {
+  function closeImage(focusVisible) {
     if (!gallery.open) return;
     gallery.close();
     resetLoad();
@@ -284,14 +293,15 @@
     stage.setAttribute('aria-busy', 'false');
     fitImage();
     // Let unrelated fragment navigation keep its native anchor scrolling.
-    if (!location.hash || location.hash === baseHash) restoreOpener();
+    if (!location.hash || location.hash === baseHash) restoreOpener(focusVisible);
   }
   function syncLocation() {
-    closing = false;
+    const focusVisible = closing?.focusVisible;
+    closing = null;
     lastHash = location.hash;
     const index = selectedIndex();
     if (index >= 0) openImage(index);
-    else closeImage();
+    else closeImage(focusVisible);
   }
   function plainClick(event) {
     return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
@@ -339,16 +349,16 @@
   function requestClose(event) {
     if (closing || !gallery.open) return;
     guardDoubleClick(event);
+    // Keep the closing input across the asynchronous Back, for this return only.
+    closing = { focusVisible: !event?.pointerType };
     if (ownedEntry()) {
       // Only a step created by a gallery opener has a known on-site predecessor.
-      closing = true;
       history.back();
     } else {
       const url = new URL(location.href);
       url.hash = '';
       history.replaceState(history.state, '', url);
-      lastHash = location.hash;
-      closeImage();
+      syncLocation();
     }
   }
   function navigate(index) {
@@ -396,12 +406,7 @@
       }}, '', imageURL(index));
       lastHash = location.hash;
       openImage(index);
-      // WebKit can mark the dialog's autofocus as keyboard focus even for
-      // a tap. Changing the focus options requires a fresh focus transition.
-      if (event.pointerType && close.matches(':focus-visible')) {
-        close.blur();
-        close.focus({ preventScroll: true, focusVisible: false });
-      }
+      if (event.pointerType) focusControl(close, false);
       guardDoubleClick(event);
     });
   }
