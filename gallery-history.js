@@ -21,8 +21,8 @@
   let pendingLoad;
   let retryCount = 0;
   let current = 0;
-  let openerKey;
-  let scrollPosition;
+  let returnPoint;
+  let openedByMouse = false;
   let oldOverflow;
   let baseHash;
   let closing = false;
@@ -211,11 +211,32 @@
     if (retrying) url.searchParams.set('gallery-retry', `${Date.now()}-${++retryCount}`);
     image.src = url.href;
   }
+  // Scroll limits for the whole opener, including space for its focus ring.
+  // Measure on the unlocked page so hiding the scrollbar cannot change them.
+  function openerRange(link) {
+    const box = link.getBoundingClientRect();
+    const nav = document.querySelector('.site-nav').getBoundingClientRect();
+    return [Math.ceil(window.scrollY + box.bottom - window.innerHeight + 8),
+      Math.floor(window.scrollY + box.top - nav.bottom - 8)];
+  }
+  function restoreOpener() {
+    const link = openers.get(returnPoint.opener);
+    link.focus({preventScroll: true});
+    let [x, y] = returnPoint.scroll;
+    // Keep the exact reading position, even for a partly visible tile, unless
+    // reflow changed the limits. Direct links and older entries have no range.
+    if (returnPoint.range) {
+      const [min, max] = openerRange(link);
+      if (min !== returnPoint.range[0] || max !== returnPoint.range[1]) {
+        y = Math.min(max, Math.max(min, y)); // Align the top if the tile is too tall.
+      }
+    }
+    window.scrollTo(x, y);
+  }
   function openImage(index) {
     if (!gallery.open) {
       const entry = ownedEntry();
-      openerKey = entry?.opener ?? links[index].dataset.galleryId;
-      scrollPosition = entry?.scroll || [window.scrollX, window.scrollY];
+      returnPoint = entry ?? { opener: links[index].dataset.galleryId, scroll: [window.scrollX, window.scrollY] };
       baseHash = entry ? new URL(entry.base, location.href).hash : '';
       oldOverflow = document.documentElement.style.overflow;
       gallery.showModal();
@@ -225,6 +246,7 @@
   }
   function closeImage() {
     if (!gallery.open) return;
+    openedByMouse = false;
     gallery.close();
     cancelLoad();
     resetCopy();
@@ -237,10 +259,7 @@
     stage.setAttribute('aria-busy', 'false');
     fitImage();
     // Let unrelated fragment navigation keep its native anchor scrolling.
-    if (!location.hash || location.hash === baseHash) {
-      openers.get(openerKey).focus({preventScroll: true});
-      window.scrollTo(...scrollPosition);
-    }
+    if (!location.hash || location.hash === baseHash) restoreOpener();
   }
   function syncLocation() {
     closing = false;
@@ -301,9 +320,10 @@
       if (closing) return;
       history.pushState({...history.state, [stateKey]: {
         version: 1, base: location.href, opener: key,
-        scroll: [window.scrollX, window.scrollY],
+        scroll: [window.scrollX, window.scrollY], range: openerRange(link),
       }}, '', imageURL(index));
       lastHash = location.hash;
+      openedByMouse = event.pointerType === 'mouse' && event.detail === 1;
       openImage(index);
     });
   }
@@ -333,6 +353,15 @@
     suppressClick = pickerOpen && !pickerPressed;
     pickerOpen = false;
     if (suppressClick) event.stopPropagation();
+  }, true);
+  // A double-click can land first on the link, then on the newly opened
+  // stage, picture or control. Only the first mouse press can continue it.
+  gallery.addEventListener('mousedown', event => {
+    if (openedByMouse && event.detail === 2 && event.button === 0) {
+      event.preventDefault(); // Keep focus and native controls untouched.
+      suppressClick = true;
+    }
+    openedByMouse = false;
   }, true);
   // A system popup can consume the press and send only the release to
   // the page, followed by a click on the shared parent of both targets.

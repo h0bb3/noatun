@@ -392,6 +392,24 @@ so changing pictures, Forward and reload can recover the original link
 even when the current fragment names a different picture. A direct
 `#image-<id>` without an owned entry still falls back to the thumbnail.
 
+### Returning to a link and opening with a mouse (t989–t991)
+
+- A phone rotation can move an About link behind the sticky navigation
+  even without the viewer. Keep the saved scroll position unless the
+  opener's vertical limits change. The optional v1 `range` records the
+  scroll offsets that fit the opener between the live nav and the bottom
+  of the window, with 8px for focus. Measure before locking the page and
+  after unlocking it. Clamp only on return, leaving the entry intact for
+  Forward, reload and rotation back. A tall tile aligns at its top.
+- Keep the vertical tap padding on prose links. Each line fragment needs
+  horizontal space for its inset keyboard outline even before focus so
+  wrapping stays stable. The separate film control keeps its own styling.
+- A second mouse press can land on the empty stage during loading or on
+  the decoded image. Use the browser's click count on the first
+  `mousedown` after a mouse opening. A delay would also block intentional
+  clicks. `tools/check_gallery_openers.mjs` holds the image response for
+  the first case and waits for decode in the second.
+
 ### Choosing a picture in the viewer (t795)
 
 The t234 counter now shares one 44px target with **Choose picture**.

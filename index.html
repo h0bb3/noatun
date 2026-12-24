@@ -274,6 +274,9 @@
   .story p, .notes, .status-details, footer p { max-width: 62ch; }
   .story p + p { margin-top: 1em; }
   main p a { padding-block: .25em; }
+  /* Room inside each line fragment for the ring, without moving text on focus. */
+  main p:not(.filmlink) a { padding-inline: 3px; margin-inline: -1px; box-decoration-break: clone; }
+  main p:not(.filmlink) a:focus-visible { outline-width: 2px; outline-offset: -2px; text-decoration: none; }
   .story h3 { font-size: 1.75rem; line-height: 1.15; margin-bottom: 14px; }
   footer, .notes { display: grid; gap: 32px; }
   .notes { gap: 40px; margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--line); }

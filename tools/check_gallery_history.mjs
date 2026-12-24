@@ -227,7 +227,9 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       const scroll = await page.evaluate(() => window.scrollY);
       const length = await page.evaluate(() => history.length);
       await activate(opener); await selected(page, 'longship');
-      assert.deepEqual(await page.evaluate(() => history.state.noatunGallery), {
+      const { range, ...entry } = await page.evaluate(() => history.state.noatunGallery);
+      assert(range.length === 2 && range.every(Number.isFinite));
+      assert.deepEqual(entry, {
         version: 1, base: `${origin}/#film`, opener: 'longship', scroll: [0, scroll],
       });
       assert.equal(await page.evaluate(() => history.length), length + 1);
