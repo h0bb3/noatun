@@ -4,6 +4,15 @@ import { routeLog } from './route_log.mjs';
 
 // A real 160x90 H.264 fixture, independent of the site's large delivery film.
 export async function checkHeroPlayback({ setup, origin, root, output, passed }) {
+  async function returnToHero(page) {
+    await page.keyboard.press('Escape');
+    await page.waitForURL(origin + '/');
+    // Closing a shared picture lands in Pictures. Bring the hero back into
+    // view so the playback checks still exercise its resume conditions.
+    assert(await page.locator('.hero').evaluate(el => el.getBoundingClientRect().bottom <= 0));
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+
   for (const [name, viewport, touch] of [
     ['desktop', { width: 1440, height: 1000 }, false],
     ['phone', { width: 390, height: 844 }, true],
@@ -98,8 +107,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         const before = requests.length;
         await page.evaluate(() => { location.hash = 'image-shark'; });
         await page.locator('#gallery[open]').waitFor();
-        await page.keyboard.press('Escape');
-        await page.waitForURL(origin + '/');
+        await returnToHero(page);
         await page.clock.fastForward(16000);
         await state(expected); await requestCount(before);
       }
@@ -203,7 +211,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       if (cancel === 'pause') await t.activate();
       if (cancel === 'motion') await t.page.emulateMedia({ reducedMotion: 'no-preference' });
       if (cancel === 'visibility') await t.hidden(false);
-      if (cancel === 'gallery') await t.page.keyboard.press('Escape');
+      if (cancel === 'gallery') await returnToHero(t.page);
       await t.play(); await t.requestCount(2);
       await t.requests[0].fulfill({ path: resolve(root, 'tools/fixtures/hero.mp4'), contentType: 'video/mp4' });
       await t.page.evaluate(() => {

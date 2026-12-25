@@ -463,6 +463,10 @@ request at the top. Browser Back after a manual hash change can still
 return to a playing hero. Entries from Pictures and About keep their
 original opener and reading position, including after reload.
 
+The hero cancellation tests open a picture by changing the hash.
+Scroll back to the hero after Escape to test resume, explicit pause
+and blocked playback with the film actually in view.
+
 ### Holding a gallery arrow in WebKit (t1078)
 
 Playwright WebKit 27.2 counts pushState and replaceState together.
