@@ -9,6 +9,11 @@
   const status = gallery.querySelector('.gallery-status');
   const count = gallery.querySelector('.gallery-count');
   const picker = gallery.querySelector('.gallery-picker select');
+  const zoomControls = gallery.querySelector('.gallery-zoom');
+  const smaller = zoomControls.querySelector('.gallery-zoom-out');
+  const larger = zoomControls.querySelector('.gallery-zoom-in');
+  const magnification = zoomControls.querySelector('output');
+  const maxLevel = 4;
   const captions = gallery.querySelector('.gallery-captions');
   const position = gallery.querySelector('.gallery-position');
   const caption = gallery.querySelector('.gallery-description');
@@ -87,6 +92,18 @@
     }
   });
 
+  function updateZoomControls(level, scale) {
+    // Keep a keyboard user inside the viewer when a limit disables their button.
+    if ((level === 0 && document.activeElement === smaller) ||
+        (level === maxLevel && document.activeElement === larger)) stage.focus({preventScroll: true});
+    smaller.disabled = level === 0;
+    larger.disabled = level === maxLevel;
+    const label = `${Math.round(scale * 10) / 10}×`;
+    if (magnification.value !== label) magnification.value = label;
+    stage.setAttribute('aria-label', zoomControls.hidden ? 'Image' : level
+      ? 'Zoomed image. Scroll or use arrow keys to pan. Press plus or minus to zoom, Enter to fit.'
+      : 'Enlarged image. Select it or press Enter to zoom in. Use plus and minus to zoom in steps.');
+  }
   function fitImage() {
     stageResize?.disconnect();
     zoom = null;
@@ -94,7 +111,7 @@
     stage.classList.remove('is-zoomed');
     stage.style.removeProperty('--zoom-width');
     stage.scrollTo(0, 0);
-    stage.setAttribute('aria-label', 'Enlarged image. Select it or press Enter to zoom in.');
+    updateZoomControls(0, 1);
   }
   function zoomReady() {
     return gallery.open && !pendingLoad && !picture.hidden && picture.naturalWidth > 0;
@@ -104,58 +121,81 @@
   }
   // A resize can clamp the old scroll offsets before ResizeObserver runs.
   // Only a pan in the recorded viewport should change the point we follow.
-  stage.addEventListener('scroll', () => {
+  function rememberPan() {
     if (!zoom || !sameStageSize()) return;
     const left = stage.scrollLeft, top = stage.scrollTop;
+    if (left === zoom.left && top === zoom.top) return;
+    zoom.point = null;
     if (left !== zoom.left) zoom.x = (left + zoom.viewWidth / 2) / zoom.width;
     if (top !== zoom.top) zoom.y = (top + zoom.viewHeight / 2) / zoom.height;
     zoom.left = left;
     zoom.top = top;
-  });
+  }
+  stage.addEventListener('scroll', rememberPan);
   const stageResize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
-    if (zoom && !sameStageSize() && stage.clientWidth && stage.clientHeight) placeZoom(zoom.x, zoom.y);
+    if (zoom && !sameStageSize() && stage.clientWidth && stage.clientHeight) placeZoom(zoom.level);
   });
-  function placeZoom(x, y, point) {
+  function placeZoom(level, point) {
     const viewWidth = stage.clientWidth, viewHeight = stage.clientHeight;
     const ratio = picture.naturalWidth / picture.naturalHeight;
-    const fit = Math.min(viewWidth, viewHeight * ratio);
+    // Measure the real fit, including desktop gutters and space for portrait
+    // arrows. Only a stage resize or a new zoom needs a fresh measurement.
+    let fit = zoom?.fit;
+    if (!zoom || !sameStageSize()) {
+      if (zoom) point = null;
+      stage.classList.remove('is-zoomed');
+      fit = picture.getBoundingClientRect().width;
+      stage.classList.add('is-zoomed');
+    }
+    // Equal ratios between steps. Keep the old two-axis pan room at the top.
     const cover = Math.max(viewWidth, viewHeight * ratio);
-    // Keep room to pan on both axes even in a very tall or wide window.
-    const width = Math.max(picture.naturalWidth, 2 * fit, 1.25 * cover);
+    const maximum = Math.max(picture.naturalWidth, 2 * Math.min(viewWidth, viewHeight * ratio), 1.25 * cover);
+    const width = fit * (maximum / fit) ** (level / maxLevel);
     const height = width / ratio;
     stage.style.setProperty('--zoom-width', `${width}px`);
-    const view = stage.getBoundingClientRect();
-    const anchorX = point ? point.clientX - view.left : viewWidth / 2;
-    const anchorY = point ? point.clientY - view.top : viewHeight / 2;
-    // Native scrolling clamps to the edges. Keep the unrounded target across
-    // consecutive resizes, including when a point is temporarily out of reach.
-    stage.scrollTo(x * width - anchorX, y * height - anchorY);
+    // A selected detail stays under the pointer until a pan or resize.
+    // Then follow the unrounded centre, even across a temporary edge.
+    let x = zoom?.x ?? .5, y = zoom?.y ?? .5;
+    stage.scrollTo(point ? point.x * width - point.left : x * width - viewWidth / 2,
+      point ? point.y * height - point.top : y * height - viewHeight / 2);
     const left = stage.scrollLeft, top = stage.scrollTop;
     if (zoom && gesture?.type === 'mouse') {
       gesture.left += left - zoom.left;
       gesture.top += top - zoom.top;
     }
     if (point) {
-      x = (left + viewWidth / 2) / width;
-      y = (top + viewHeight / 2) / height;
+      x = width > viewWidth ? (left + viewWidth / 2) / width : .5;
+      y = height > viewHeight ? (top + viewHeight / 2) / height : .5;
     }
-    zoom = { viewWidth, viewHeight, width, height, left, top, x, y };
+    zoom = { level, fit, point, viewWidth, viewHeight, width, height, left, top, x, y };
+    updateZoomControls(level, width / fit);
   }
-  // Zoom keeps the selected point under the pointer (or the centre for keyboard use).
-  function zoomIn(point) {
+  function stepZoom(delta, event) {
     if (!zoomReady()) return;
-    const rect = picture.getBoundingClientRect();
-    const fx = point ? Math.min(1, Math.max(0, (point.clientX - rect.left) / rect.width)) : .5;
-    const fy = point ? Math.min(1, Math.max(0, (point.clientY - rect.top) / rect.height)) : .5;
-    stage.classList.add('is-zoomed');
-    placeZoom(fx, fy, point);
+    const level = (zoom?.level ?? 0) + delta;
+    if (level < 0 || level > maxLevel) return;
+    // Pointer users can pan with arrows immediately. Keep keyboard activation
+    // on the button for repeated Enter or Space presses.
+    if (event?.detail) stage.focus({preventScroll: true});
+    if (!level) return fitImage();
+    rememberPan(); // A keyboard step can beat the next scroll event.
+    placeZoom(level, zoom?.point);
     stageResize?.observe(stage);
-    stage.setAttribute('aria-label', 'Zoomed image. Scroll or use arrow keys to pan; select it or press Enter to fit.');
-    stage.focus({preventScroll: true});
   }
-  function toggleZoom(point) {
-    if (stage.classList.contains('is-zoomed')) fitImage();
-    else zoomIn(point);
+  smaller.addEventListener('click', event => stepZoom(-1, event));
+  larger.addEventListener('click', event => stepZoom(1, event));
+  function toggleZoom(event) {
+    if (zoom) return fitImage();
+    if (!zoomReady()) return;
+    let point;
+    if (event) {
+      const rect = picture.getBoundingClientRect(), view = stage.getBoundingClientRect();
+      point = { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height,
+        left: event.clientX - view.left, top: event.clientY - view.top };
+    }
+    placeZoom(2, point);
+    stageResize?.observe(stage);
+    stage.focus({preventScroll: true});
   }
   function resetLoad() {
     stage.querySelector('canvas')?.remove();
@@ -192,9 +232,10 @@
     current = (index + links.length) % links.length;
     const link = links[current];
     const thumbnail = link.querySelector('img');
-    fitImage();
     // Do not leave keyboard focus on a control we are about to hide.
-    if (document.activeElement === retry) stage.focus({preventScroll: true});
+    if (document.activeElement === retry || zoomControls.contains(document.activeElement)) stage.focus({preventScroll: true});
+    zoomControls.hidden = true;
+    fitImage();
     retry.hidden = true;
     status.textContent = 'Loading image…';
     status.hidden = false;
@@ -230,6 +271,8 @@
         retry.hidden = false;
       } else {
         image.hidden = false;
+        zoomControls.hidden = false;
+        updateZoomControls(0, 1);
         status.textContent = '';
         status.hidden = true;
       }
@@ -293,6 +336,7 @@
     document.documentElement.style.overflow = oldOverflow;
     picture.removeAttribute('src');
     picture.hidden = true;
+    zoomControls.hidden = true;
     status.hidden = true;
     status.textContent = '';
     retry.hidden = true;
@@ -553,6 +597,13 @@
       return;
     }
     if (event.target === linkValue || event.target === picker) return;
+    if (zoomReady() && ['+', '=', '-', '0'].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === '0') fitImage();
+      else stepZoom(event.key === '-' ? -1 : 1);
+      stage.focus({preventScroll: true});
+      return;
+    }
     if (event.target === stage && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       toggleZoom();
@@ -574,7 +625,7 @@
       return;
     }
     if (event.target === picture) { toggleZoom(event); return; }
-    if (event.target.closest('button, input, label, .gallery-caption')) return;
+    if (event.target.closest('button, input, label, .gallery-caption, .gallery-zoom')) return;
     // The preview passes gestures to the stage. Only its empty margins close.
     const preview = stage.querySelector('canvas')?.getBoundingClientRect();
     if (preview && event.clientX >= preview.left && event.clientX <= preview.right &&

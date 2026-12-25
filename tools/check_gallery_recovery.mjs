@@ -44,7 +44,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       const stage = page.locator('.gallery-stage');
       const preview = stage.locator('canvas');
       async function activate(locator) { if (hasTouch) await locator.tap(); else await locator.press('Enter'); }
-      // Zoom lives on the picture: tap it, or press Enter on the focused image region.
+      // The picture shortcut still works as soon as the full image is ready.
       async function zoom() {
         if (hasTouch) await page.locator('.gallery-stage img').tap(); else await stage.press('Enter');
         assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
@@ -72,6 +72,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         assert(await page.locator('.gallery-status').isHidden());
         assert.equal(await page.locator('.gallery-status').textContent(), '');
         assert(await retry.isHidden());
+        assert(await page.locator('.gallery-zoom').isVisible());
         assert.equal(await stage.evaluate(el => el.classList.contains('is-zoomed')), zoomed);
         // Check decoded pixels, not just src/alt: a stale visible bitmap must fail too.
         const base64 = (await readFile(resolve(root, shots[index].path.slice(1)))).toString('base64');
@@ -99,6 +100,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         assert.equal(await stage.getAttribute('aria-busy'), 'false');
         assert.equal(await stage.evaluate(el => el.classList.contains('is-zoomed')), false);
         assert(await retry.isVisible());
+        assert(await page.locator('.gallery-zoom').isHidden());
         for (const button of await page.locator('#gallery button:visible').all()) {
           const box = await button.boundingBox();
           assert(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= viewport.height + 1);
@@ -120,6 +122,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
         }, index), 'The preview must match all pixels of the selected thumbnail');
       }
       async function loading() {
+        assert(await page.locator('.gallery-zoom').isHidden());
         assert.equal(await preview.count(), 0);
         assert.equal(await page.locator('.gallery-status').textContent(), 'Loading image…');
         assert.equal(await stage.getAttribute('aria-busy'), 'true');

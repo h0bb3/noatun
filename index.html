@@ -190,19 +190,30 @@
                            background: var(--deep); color: var(--foam); }
   .gallery-count { min-width: 5.6ch; text-align: center; font-size: .875rem; color: var(--mist);
                    font-variant-numeric: tabular-nums; white-space: nowrap; }
-  /* In short windows with large text the picker can occupy three lines.
-     Keep its accessible name and show the count and chevron on one line. */
-  @container (width < 16rem) and (height < 19rem) {
-    .gallery-picker-name { position: absolute; clip-path: inset(50%); }
-  }
-  @media (max-width: 359px) {
-    .gallery-picker { column-gap: 5px; padding-inline: 8px 24px; }
-    .gallery-picker::after { right: 10px; }
-  }
   .gallery button { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0;
                     border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--mist); }
   .gallery button:focus-visible { outline-offset: 2px; }
   .gallery-toolbar button { width: 44px; height: 44px; }
+  .gallery-zoom { display: flex; align-items: center; background: rgba(4,22,29,.5); border-radius: 22px;
+                  outline: 1px solid var(--line); outline-offset: -1px; }
+  .gallery-zoom button { touch-action: manipulation; }
+  .gallery-zoom button:disabled { cursor: default; color: var(--quiet); opacity: .55; }
+  .gallery-zoom output { width: 3.4em; text-align: center; font-size: .875rem; font-variant-numeric: tabular-nums; }
+  /* Keep the same targets on one line, including during loading and at 200% text. */
+  @container (width < calc(216px + 18rem)) {
+    .gallery-picker-name { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+    .gallery-picker { padding-inline: 8px 24px; }
+    .gallery-picker::after { right: 10px; }
+  }
+  @container (width < calc(232px + 8rem)) {
+    .gallery-toolbar { gap: 2px; }
+    .gallery-picker { padding-inline: 5px 20px; }
+    .gallery-picker::after { right: 8px; }
+    .gallery-zoom output { width: 3em; }
+  }
+  @container (width < calc(214px + 6.6rem)) {
+    .gallery-zoom output { position: absolute; clip-path: inset(50%); }
+  }
   .gallery-copied, .gallery-copy.is-copied svg:first-child { display: none; }
   .gallery-copy.is-copied .gallery-copied { display: block; color: var(--glow); }
   .gallery-stage { grid-row: 2; grid-column: 1; position: relative; min-height: 0; display: grid; place-items: center;
@@ -210,9 +221,10 @@
                    container-type: size; touch-action: pinch-zoom; }
   .gallery-stage img { display: block; width: 100%; height: 100%; object-fit: contain; cursor: zoom-in; user-select: none; -webkit-user-drag: none; }
   @supports (width: 1cqw) { .gallery-stage img { width: min(100cqw, 100cqh * 16 / 9); height: auto; } }
-  .gallery-stage.is-zoomed { display: block; place-items: normal; touch-action: auto; scrollbar-width: none; }
+  .gallery-stage.is-zoomed { display: flex; place-items: normal; touch-action: auto; scrollbar-width: none; overflow-anchor: none; }
   .gallery-stage.is-zoomed::-webkit-scrollbar { display: none; }
-  .gallery-stage.is-zoomed img { width: var(--zoom-width); height: auto; max-width: none; max-height: none; cursor: zoom-out; }
+  /* Auto margins centre a short axis and collapse on a scrollable one. */
+  .gallery-stage.is-zoomed img { flex: none; margin: auto; width: var(--zoom-width); height: auto; max-width: none; max-height: none; cursor: zoom-out; }
   .gallery-stage.is-dragging img { cursor: grabbing; }
   .gallery-notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center;
                     gap: 14px; padding: 16px; text-align: center; pointer-events: none; }
@@ -385,7 +397,7 @@
     .film-preview:hover .film-play { color: var(--glow); border-color: var(--glow); background: rgba(4,22,29,.55); }
     .filmlink a:hover { color: var(--glow); text-decoration-color: currentColor; }
     .gallery-picker:hover { outline-color: var(--glow); }
-    .gallery button:hover { color: var(--foam); background: rgba(233,247,246,.08); }
+    .gallery button:where(:enabled):hover { color: var(--foam); background: rgba(233,247,246,.08); }
     .gallery .gallery-retry:hover { border-color: var(--glow); }
     .gallery .gallery-nav:hover { border-color: rgba(127,227,212,.7); background: rgba(4,22,29,.75); color: var(--glow); }
     .shots a:hover img { outline: 1px solid var(--glow); outline-offset: 3px; }
@@ -596,6 +608,11 @@
         <span class="gallery-count" aria-hidden="true"></span>
         <select autocomplete="off"></select>
       </label>
+      <div class="gallery-zoom" role="group" aria-label="Image zoom" hidden>
+        <button class="gallery-zoom-out" type="button" aria-label="Zoom out" aria-controls="gallery-stage" title="Zoom out (−)" disabled><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+        <output aria-label="Magnification">1×</output>
+        <button class="gallery-zoom-in" type="button" aria-label="Zoom in" aria-controls="gallery-stage" title="Zoom in (+)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      </div>
       <button class="gallery-copy" type="button" aria-label="Copy image link"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-copied"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="gallery-close" type="button" aria-label="Close" autofocus><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </header>
