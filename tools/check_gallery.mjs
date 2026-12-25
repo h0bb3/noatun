@@ -17,7 +17,7 @@ import { checkAccessibility } from './check_accessibility.mjs';
 import { checkLoadBudget } from './check_load_budget.mjs';
 import { checkReadability } from './check_readability.mjs';
 import { checkLoadBudgetFailures } from './check_load_budget_failures.mjs';
-import { denyClipboard } from './recovery_fixtures.mjs';
+import { denyClipboard, missingImage } from './recovery_fixtures.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const webkitOnly = process.argv[2] === '--webkit';
@@ -176,13 +176,18 @@ async function checkPortraitArrows() {
   const { context, page, errors } = await setup({ viewport: { width: 390, height: 844 },
     isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce' });
   const url = new URL('#image-great-white', origin).href;
-  await page.goto(url);
+  await page.goto(new URL('#pictures', origin).href);
+  const thumbnail = page.locator('[data-gallery-id="hammerheads"] img');
+  await thumbnail.scrollIntoViewIfNeeded();
+  await thumbnail.evaluate(img => img.decode());
+  await page.locator('[data-gallery-id="great-white"]').tap();
   await count(page, 1);
   const stage = page.locator('.gallery-stage');
   const prev = page.locator('.gallery-prev'), next = page.locator('.gallery-next');
   async function checkButtons() {
     const photo = await stage.locator('img').boundingBox();
     const view = await stage.boundingBox();
+    assert(photo.y >= view.y, 'The fitted photo stays inside the stage');
     for (const button of [prev, next]) {
       const box = await button.boundingBox();
       assert(box.width >= 44 && box.height >= 44 && box.y >= photo.y + photo.height &&
@@ -202,9 +207,30 @@ async function checkPortraitArrows() {
   // Only 52px remain below the photo when the caption wraps in DejaVu Sans.
   await page.setViewportSize({ width: 320, height: 390 });
   await checkButtons();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await checkButtons();
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   assert.deepEqual(errors, []);
-  await context.close();
   passed('Portrait arrows clear the fitted picture, tail taps zoom and fit, both arrows wrap');
+
+  // Two distinct presses at the same point must still browse if the
+  // intervening image fails. A locator tap would follow a moving arrow.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = await next.boundingBox();
+  const browse = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await page.route('**/img/hammerheads.webp', route => route.fulfill(missingImage), { times: 1 });
+  await browse();
+  await page.locator('.gallery-retry').waitFor();
+  assert(await stage.locator('canvas').isVisible());
+  assert.deepEqual(await next.boundingBox(), box, 'A failed image must not move Next');
+  await page.waitForTimeout(400); // Beyond the 300ms double-tap window.
+  await browse();
+  await count(page, 3);
+  assert.equal(page.url(), new URL('#image-longship', origin).href);
+  assert.deepEqual(errors.filter(error => !/Failed to load resource:.*404/.test(error)), []);
+  await context.close();
+  passed('Portrait Next stays under the finger through a failed image and preview');
 }
 
 async function checkZoomResize(phone) {

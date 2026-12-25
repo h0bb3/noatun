@@ -770,18 +770,31 @@ history or starting media requests.
 - Before/after screenshots (390 px and desktop) were shown to the owner in
   circus; `.local/gallery-qa/` regenerates current ones with `npm test`.
 
-### Portrait gallery arrows (t1063)
+### Portrait gallery arrows (t1063, t1075)
 
 Below 720px the fitted photo can use the whole width. In portrait,
 offset both arrows from the centre of their grid row by half the
 16:9 photo height plus a gap and half a button. Limit the offset
 against the actual row height. At 320 × 390 the wrapped caption in
 DejaVu Sans leaves just 52px below the photo. Reserving an extra 8px
-put 4px of each button on the photo. Keep the targets steady through
-loading and zoom. At 390 × 844, returning Previous to the centre on
-zoom would put it back under the finger on the shark's tail at
-(46, 428). The second tap should fit the photo. The error layout
-keeps its side controls clear of the message and Try again.
+put 4px of each button on the photo. At 320 × 568 with 200% text,
+each margin can be just 36px. Move the fitted photo up only as far
+as needed to clear the arrows, within the space above it.
+
+Keep the targets steady through loading, zoom and failure. At 390 × 844,
+returning Previous to the centre on zoom would put it back under the
+finger on the shark's tail at (46, 428). The second tap should fit the
+photo. Moving Next back on a 404 made a second press at (358, 574)
+close the viewer. Test two distinct taps at the same coordinates.
+A Playwright locator would follow the moving button and miss the bug.
+
+The arrow offset uses the grid row height, which is also the height
+of the stage containing the notice. Align Try again between the arrows
+using that same offset. Simply centring the whole error message put
+the last line over the buttons with 200% text at 360 × 640. At
+320 × 390 with 200% text the wrapped picker can leave only 195px for
+the entire notice. Size the status to fit there and leave space for
+the Retry focus ring.
 
 ## Published-file receipt (t263, t310)
 
