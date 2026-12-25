@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
 import { checkGalleryHistory, checkRapidHistory } from './check_gallery_history.mjs';
 import { checkGalleryOpeners } from './check_gallery_openers.mjs';
+import { checkZoomSteps } from './check_gallery_zoom.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
 import { checkFilmPlayer } from './check_film_player.mjs';
 import { checkNavigation } from './check_navigation.mjs';
@@ -128,6 +129,7 @@ try {
   }
   if (webkitOnly) {
     const { checkGalleryWebKit } = await import('./check_gallery_webkit.mjs');
+    await checkZoomSteps({ setup, origin, output, passed, loaded });
     await checkRapidHistory({ setup, origin, passed, loaded, closed });
     await checkPortraitArrows();
     await checkGalleryWebKit({ setup, origin, output, passed, loaded });
@@ -297,6 +299,10 @@ async function checkZoomResize(phone) {
   const entry = () => page.evaluate(() => [location.href, history.length, history.state]);
   const original = await entry();
   if (phone) await picture.tap(); else await stage.press('Enter');
+  // Use the largest level for the two-axis edge and in-progress drag checks.
+  await page.keyboard.press('+');
+  await page.keyboard.press('+');
+  assert(await page.getByRole('button', { name: 'Zoom in' }).isDisabled());
 
   // Measure the rendered image, independently of the viewer's zoom/scroll math.
   async function measure(step) {
@@ -413,6 +419,7 @@ async function checkZoomResize(phone) {
 async function checkAll() {
   if (process.argv[2] !== '--functional') await checkReports();
   await checkPortraitArrows();
+  await checkZoomSteps({ setup, origin, output, passed, loaded });
   await checkZoomResize(true);
   await checkZoomResize(false);
   await checkGalleryOpeners({ setup, origin, output, passed, loaded });
@@ -447,6 +454,8 @@ async function checkAll() {
     await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-copy');
     await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-zoom-in');
+    await page.keyboard.press('Shift+Tab');
     assert(await picker.evaluate(el => document.activeElement === el));
     await page.keyboard.press('Shift+Tab');
     assert(await page.evaluate(() => document.activeElement.classList.contains('gallery-next')));
@@ -475,7 +484,7 @@ async function checkAll() {
     assert(choice.x + choice.width <= (await page.locator('.gallery-copy').boundingBox()).x);
     await page.screenshot({ path: resolve(output, `${name}-gallery-night.png`), scale: 'css' });
     await page.keyboard.press('Home'); await count(page, 1);
-    for (const key of ['gallery-copy', 'gallery-close', 'gallery-prev', 'gallery-stage', 'gallery-next']) {
+    for (const key of ['gallery-zoom-in', 'gallery-copy', 'gallery-close', 'gallery-prev', 'gallery-stage', 'gallery-next']) {
       await page.keyboard.press('Tab');
       assert(await page.locator('.' + key).evaluate(el => document.activeElement === el));
     }
@@ -493,8 +502,8 @@ async function checkAll() {
       assert(box.x >= 0 && box.x + box.width <= viewport.width);
     }
     await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
-    // No zoom/copy text buttons: icons only, and zoom is on the picture itself.
-    assert.equal(await page.locator('#gallery button:visible').count(), 4);
+    // Icon buttons only. The scale between minus and plus is a readout.
+    assert.equal(await page.locator('#gallery button:visible').count(), 6);
     assert.equal(await page.locator('#gallery button:visible').evaluateAll(buttons => buttons.filter(b => b.textContent.trim()).length), 0);
     const stage = page.locator('.gallery-stage');
     const picture = page.locator('.gallery-stage img');
@@ -505,6 +514,8 @@ async function checkAll() {
     else { await stage.focus(); await page.keyboard.press('Enter'); }
     assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
     assert.match(await stage.getAttribute('aria-label'), /Zoomed/);
+    // In landscape the middle level can still fit horizontally.
+    if (name === 'landscape') await page.getByRole('button', { name: 'Zoom in' }).tap();
     // Panning without browser scrollbars over the picture.
     assert(await stage.evaluate(el => getComputedStyle(el).scrollbarWidth === 'none' && el.offsetWidth === el.clientWidth && el.offsetHeight === el.clientHeight));
     assert(await stage.evaluate(el => document.activeElement === el));

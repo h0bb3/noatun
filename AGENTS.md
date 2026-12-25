@@ -284,9 +284,9 @@ make an automated link check pass.
   gallery controls. Left/right arrows browse except on the focused, zoomed
   image region, where they pan. Touch uses 44px-minimum controls and native
   image scrolling; pinch zoom is not disabled.
-- Fit shows the full picture. Zoom uses at least the 1280px image width or
-  twice its fitted width and allows scrolling; it resets on image changes.
-  Zoom moves focus to the image region so keyboard arrows can pan at once.
+- Fit shows the full picture. Maximum zoom uses at least the 1280px image
+  width or twice its fitted width. Changing pictures resets the zoom.
+  Keyboard shortcuts move focus to the image region so arrows can pan at once.
   Keep Close/navigation reachable at small viewport sizes (see t234 for the
   current full-window layout and zoom gestures).
 - `tools/check_gallery.mjs` exercises Chromium at 390 × 844, 844 × 390 and
@@ -305,7 +305,7 @@ make an automated link check pass.
   the new size. Ignore scroll events with stale dimensions. Keep the
   unrounded target across consecutive resizes, even at a temporary edge,
   so rotating back recovers the subject. Fit, Next and Close clear it.
-- The zoomed image covers the unpadded stage with at least 25% extra
+- At maximum zoom the image covers the unpadded stage with at least 25% extra
   room for panning on each axis. At 390 × 844 the stage is 736px tall,
   already taller than the 720px source. Keep using the selected WebP.
 - `tools/check_gallery.mjs` records rendered image fractions in
@@ -317,6 +317,35 @@ make an automated link check pass.
   the toolbar or caption can turn the drag into a Fit click, and release
   outside the window can leave an active drag for the next resize. Leave
   touch scrolling and pinch gestures to the browser.
+
+### Stepping through magnifications (t1090)
+
+The scale is relative to the fitted picture. Measure it with the actual
+fit CSS, including the desktop gutters or space for portrait arrows.
+Keep four equal-ratio steps to the t763 maximum and preserve the step
+on resize. At 390 × 844 Hammerheads goes through widths of 390, 558,
+799, 1143 and 1636 CSS px. A tap or Enter opens the middle step.
+The same action fits again. The toolbar and plain + and − keys step
+both ways. Zero fits. Leave browser zoom, the picker and copy field alone.
+
+Keep the original image point and pointer position for further steps
+until a pan or resize. Then follow the image point at the stage centre.
+Read scroll offsets before stepping because a pan can precede its scroll
+event. A picture can now fit on just one axis. Flex auto margins centre
+that axis and leave the full overflow reachable on the other one.
+
+Hide the zoom group until the full image loads, including on preview
+and retry. The scale stays accessible when large text leaves room for
+only the two buttons. Keep the 44px targets steady at both limits.
+Both browser suites run `tools/check_gallery_zoom.mjs` with Hammerheads.
+The resize and drag checks in `check_gallery.mjs` still use maximum zoom
+so both axes can scroll.
+
+Measure the actual pan before stepping. In WebKit at 320 × 390 and
+200% text a 197.609375px stage rounded a requested 164.71px scroll
+down to 164px. Comparing the next step to the request gave a 2.20px
+error. The visible point moved only 0.84px. Check the pan and the
+subsequent zoom separately against the same 2px limit.
 
 ## Reproducible browser checks (t186)
 
@@ -435,11 +464,15 @@ owned Close goes Back, and discard pending writes on history traversal
 or direct Close. A delayed write must never change the preceding page.
 
 Back before keyup can leave the entry's URL one or more pictures behind.
-WebKit and Chromium keep the same NavigationHistoryEntry object across
-Back and Forward within a document. Remember the pending selection on
-that entry only, so returning shows the last choice without fetching
-the superseded image. Another visit to the same URL is a different entry.
-Without the Navigation API, traversal uses the last saved fragment.
+Remember the pending selection by NavigationHistoryEntry.id and forget
+it on write or disposal. Another visit to the same URL is a different
+entry. Without the Navigation API, traversal uses the last saved fragment.
+
+During t1090, WebKit 27.2 sometimes returned to the longship after the
+visitor had chosen Hammerheads. Garbage collection between Back and
+Forward changed the JavaScript wrapper while the entry ID stayed the
+same. A WeakMap lost the selection. Keep the requestGC() in the rapid
+history check to exercise this even when the browser has memory to spare.
 
 If the quota is already spent, WebKit retains history.state when
 location.replace changes just the fragment. Removing the fragment
@@ -777,15 +810,15 @@ history or starting media requests.
   caption), a link icon (copy) and × (Close). Round 48px chevron buttons
   flank the image region in DOM/Tab order (see t1063 for portrait).
   The caption is small, centred at the bottom.
-- Zoom has no button. Click/tap on the picture toggles zoom at that point;
-  Enter/Space on the focused image region zooms at the centre; arrows pan
+- Since t1090 the toolbar also offers zoom steps. Click or tap on the
+  picture to toggle zoom at that point. Enter or Space on the focused
+  image region zooms at the centre. Arrows pan
   while the zoomed region is focused. Mouse drag pans a zoomed picture
   without fitting; a horizontal touch swipe (>50px, mostly horizontal)
   on a fitted picture browses. The fitted image is sized with container
   query units to its 16:9 box, so a click beside it is an "empty area"
   click: it fits a zoomed picture, otherwise closes like a backdrop.
-  Zoomed mode resets `place-items` (centring in block mode clips the left
-  overflow so it cannot be scrolled).
+  Zoomed mode resets `place-items` to keep the left edge reachable.
 - Fitted stage uses `touch-action: pinch-zoom` so swipes reach JS; zoomed
   mode restores `auto` for native touch panning. No transitions inside the
   dialog (t139 asserts none); the film preview's hover fade only runs with

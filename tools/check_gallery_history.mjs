@@ -76,6 +76,8 @@ export async function checkRapidHistory({ setup, origin, passed, loaded, closed 
       });
       assert.notEqual(oldHash, '#image-hammerheads');
       await closed(page, 0);
+      // WebKit may collect the JS wrapper while the entry is in Forward history.
+      await page.requestGC();
       await page.waitForTimeout(350);
       assert.equal(page.url(), pictures);
       await page.goForward();
