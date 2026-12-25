@@ -218,7 +218,8 @@
   // The dialog can cover a visible hero. Sample its position on close and
   // start a fresh observation so a trip to Pictures and back in one frame
   // cannot leave playback stuck with an offscreen measurement.
-  const viewport = new IntersectionObserver(([entry]) => syncViewport(entry.isIntersecting));
+  // Both the exit and return can arrive together. Only the last one applies.
+  const viewport = new IntersectionObserver(entries => syncViewport(entries[entries.length - 1].isIntersecting));
   if (!gallery.open) viewport.observe(hero);
   new MutationObserver(() => {
     if (gallery.open) viewport.unobserve(hero);

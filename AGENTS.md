@@ -468,6 +468,8 @@ to the top in the same frame as Close can otherwise leave the hero
 marked offscreen even when Play is pressed. Chromium never observed
 it leaving the viewport, so it reports no change on return. The
 playback test scrolls back just after the dialog observer runs.
+Chromium also delivered two entries in a single callback on a quick
+return, first offscreen and then visible. Read the last one.
 
 With the history quota exhausted, WebKit 27.2 can scroll back to the
 top on a bare `#` even after hashchange and two animation frames if
