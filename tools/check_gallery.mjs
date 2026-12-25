@@ -496,6 +496,29 @@ async function checkAll() {
     if (touch) await page.getByRole('button', { name: 'Next image', exact: true }).tap();
     else await page.getByRole('button', { name: 'Next image', exact: true }).click();
     await count(page, 1);
+    // Home and End jump directly to the first and last pictures, without reloading when already there.
+    const jumpLength = await page.evaluate(() => history.length);
+    const noopRequests = [];
+    const recordNoop = request => {
+      const path = new URL(request.url()).pathname;
+      if (path.endsWith('.webp')) noopRequests.push(path);
+    };
+    page.on('request', recordNoop);
+    await page.keyboard.press('Home'); await count(page, 1);
+    assert.deepEqual(noopRequests, [], 'Home on the first picture must not reload');
+    page.off('request', recordNoop);
+    await page.keyboard.press('End'); await count(page, 12);
+    assert.equal(page.url(), origin + '/#image-night');
+    assert.equal(await page.evaluate(() => history.length), jumpLength);
+    page.on('request', recordNoop);
+    await page.keyboard.press('End'); await count(page, 12);
+    assert.deepEqual(noopRequests, [], 'End on the last picture must not reload');
+    page.off('request', recordNoop);
+    await page.keyboard.press('Home'); await count(page, 1);
+    assert.equal(page.url(), origin + '/#image-great-white');
+    await page.locator('.gallery-stage').focus();
+    await page.keyboard.press('End'); await count(page, 12);
+    await page.keyboard.press('Home'); await count(page, 1);
     assert.equal(await page.locator('.gallery-description').textContent(), 'A great white beyond the drop-off');
     for (const button of await page.locator('#gallery button:visible').all()) {
       const box = await button.boundingBox();
@@ -545,6 +568,11 @@ async function checkAll() {
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(left => document.querySelector('.gallery-stage').scrollLeft > left, zoomed.left);
     }
+    // Home and End must stay with the focused zoomed stage instead of navigating.
+    await page.keyboard.press('End');
+    await page.keyboard.press('Home');
+    assert.equal(page.url(), origin + '/#image-great-white');
+    assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
     assert.equal(await page.evaluate(() => window.scrollY), initialScroll);
     await page.screenshot({ path: resolve(output, `${name}-zoom.png`) });
     if (touch) await picture.tap(); else await page.keyboard.press('Enter');

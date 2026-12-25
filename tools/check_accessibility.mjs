@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { denyClipboard, missingImage, routePlayer } from './recovery_fixtures.mjs';
 
 const require = createRequire(import.meta.url);
-const STATES = ['rest', 'gallery', 'player', 'gallery-error', 'player-slow', 'clipboard-denied'];
+const STATES = ['rest', 'gallery', 'player', 'gallery-error', 'player-slow', 'clipboard-denied', 'clipboard-copied'];
 
 async function checkControl(page, selector, role, name, tabs = 1) {
   const control = page.locator(selector);
@@ -61,11 +61,19 @@ async function showState({ context, page, origin, state, loaded }) {
     });
     return { ...control, ...layout };
   }
-  if (state === 'gallery' || state === 'clipboard-denied') {
+  if (state === 'gallery' || state === 'clipboard-denied' || state === 'clipboard-copied') {
     const tile = page.locator('.shots a').first();
     await tile.scrollIntoViewIfNeeded();
     await tile.click();
     await loaded(page);
+    if (state === 'clipboard-copied') {
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } });
+      });
+      await page.getByRole('button', { name: 'Copy image link', exact: true }).press('Enter');
+      await page.locator('.gallery-copy-status').waitFor({ state: 'visible' });
+      assert.equal(await page.locator('.gallery-copy-status').textContent(), 'Link copied');
+    }
     if (state === 'clipboard-denied') {
       await page.evaluate(denyClipboard);
       await page.getByRole('button', { name: 'Copy image link', exact: true }).press('Enter');
@@ -114,13 +122,14 @@ export async function checkAccessibility({ setup, origin, root, output, passed, 
         // The player's iframe is YouTube's document; its element on our page is still checked.
         const result = await page.evaluate(contrast => window.axe.run(document, {
           iframes: false, resultTypes: contrast ? ['violations', 'passes'] : ['violations'],
-        }), state === 'gallery-error');
+        }), state === 'gallery-error' || state === 'clipboard-copied');
         const run = { width, state, url: page.url(), control, violations: [] };
-        if (state === 'gallery-error') {
+        if (state === 'gallery-error' || state === 'clipboard-copied') {
           // A skipped or inconclusive contrast check over an image is not a pass.
           const nodes = result.passes.find(rule => rule.id === 'color-contrast')?.nodes || [];
           run.contrast = {};
-          for (const selector of ['.gallery-status', '.gallery-retry']) {
+          const selectors = state === 'gallery-error' ? ['.gallery-status', '.gallery-retry'] : ['.gallery-copy-status'];
+          for (const selector of selectors) {
             const node = nodes.find(node => node.target.includes(selector));
             run.contrast[selector] = node?.any.find(check => check.id === 'color-contrast')?.data?.contrastRatio ?? null;
           }
@@ -150,14 +159,16 @@ export async function checkAccessibility({ setup, origin, root, output, passed, 
     assert.deepEqual(report.unusedBaseline, [], 'baseline entries that no longer occur: remove them');
     // Let axe report unnamed controls at all widths before failing a control check.
     for (const { width, state, control, contrast } of report.runs) {
+      if (contrast) {
+        for (const [selector, ratio] of Object.entries(contrast)) {
+          assert(ratio >= 4.5, `${width} ${selector}: expected at least 4.5:1 text contrast, got ${ratio}`);
+        }
+      }
       if (!control) continue;
       assert(control.visible && control.named && control.keyboard,
         `${width} ${state}: expected a visible, named, keyboard-reachable control: ${JSON.stringify(control)}`);
       if (state === 'gallery-error') {
         assert(control.previewFits && control.focusVisible, `${width}: clipped preview or Retry focus ring`);
-        for (const [selector, ratio] of Object.entries(contrast)) {
-          assert(ratio >= 4.5, `${width} ${selector}: expected at least 4.5:1 text contrast, got ${ratio}`);
-        }
       }
     }
     passed(`axe-core ${axeVersion}: ${STATES.join(', ')} at 390/1440 and gallery-error at 844, no serious/critical outside the baseline (${report.baselined.length} baselined)`);

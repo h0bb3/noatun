@@ -456,11 +456,19 @@ An inconclusive result over an image would otherwise pass unnoticed.
 - Unknown or unrelated fragments are left untouched and close an open viewer;
   ordinary anchor navigation keeps its native scroll behavior. Returning to
   the preceding entry restores focus to the opener and the saved scroll position.
-- **Copy image link** (an icon button with that aria-label; it switches to
-  a check mark and **Link copied**) uses Clipboard API when available. Denial or missing API
-  reveals a selected, readonly field for manual copy. Arrow keys in that field
-  edit the selection rather than switching images. Late clipboard results are
-  ignored after a new selection or close, just like late image responses.
+- **Copy image link** (an icon button with that `aria-label` and `title`; it switches to
+  a check mark and **Link copied**) uses Clipboard API when available. Success shows
+  a floating **Link copied** status pill (`role="status"`, kept in the DOM when empty
+  with clip-path hiding so screen readers announce updates) below the toolbar for 2.5 s
+  without shifting toolbar controls or the image, then resets the icon, tooltip and label;
+  a repeat copy restarts the timer, and switching images or closing clears it immediately (t1132).
+  Denial or missing API reveals a selected, readonly field for manual copy. Arrow, Home and
+  End keys in that field edit the selection rather than switching images. Late clipboard
+  results (resolve or reject) are ignored after a new selection or close, just like late image responses.
+- **Home** and **End** in the open viewer jump directly to the first (`1 / 12`) and last
+  (`12 / 12`) picture when focus is not in the picture `<select>`, the manual copy `<input>`
+  or on a zoomed `.gallery-stage`; pressing them when already at that end is a no-op with
+  no redundant image request (t1132).
 - `npm test` includes `tools/check_gallery_history.mjs`, alongside both existing
   suites. Its controlled requests verify history during 404/timeout/retry and
   pending loads, with no neighbour requests. See `docs/t206-gallery-history.md`.
