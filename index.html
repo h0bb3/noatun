@@ -225,8 +225,22 @@
   @media (width < 720px) and (orientation: portrait) {
     /* From the stage centre, clear half the 16:9 photo, a 16px gap and
        half the button. Stop at the bottom of the stage on short screens. */
-    .gallery-shell:has(.gallery-retry[hidden]) .gallery-nav {
-      position: relative; top: clamp(0px, 50% - 24px, 100vw * 9 / 32 + 40px);
+    .gallery-shell { --half-photo: calc(100vw * 9 / 32);
+                     --arrow-offset: clamp(0px, 50% - 24px, var(--half-photo) + 40px); }
+    .gallery .gallery-nav { position: relative; top: var(--arrow-offset); }
+    /* With large text, borrow space above the photo for the 48px controls
+       and an 8px gap. Never move the top of the photo outside the stage. */
+    .gallery-stage:not(.is-zoomed) img {
+      --margin: calc(50cqh - var(--half-photo));
+      position: relative; bottom: clamp(0px, 56px - var(--margin), var(--margin));
+    }
+    /* Keep Retry between the arrows and the status above them. */
+    .gallery-notice:has(.gallery-retry:not([hidden])) {
+      bottom: calc(50% - var(--arrow-offset) - 24px); padding-bottom: 6px; align-content: end;
+    }
+    .gallery-notice:has(canvas) { justify-content: end; }
+    @container (height < 9rem) {
+      .gallery-status { font-size: clamp(16px, 11cqh, .95rem); line-height: 1.4; }
     }
   }
   .gallery-bottom { min-height: 0; overflow: auto; padding: 10px 20px 18px; text-align: center; }
