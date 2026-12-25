@@ -64,6 +64,26 @@ export async function checkRapidHistory({ setup, origin, passed, loaded, closed 
     }
     await page.goForward();
     await longship();
+    if (!direct) {
+      // Traverse from inside a burst, before keyup or the scheduled
+      // replacement. Forward must recover the picture the visitor saw.
+      const oldHash = await page.evaluate(() => {
+        const next = document.querySelector('.gallery-next');
+        for (let i = 0; i < 11; i++) next.click();
+        const hash = location.hash;
+        history.back();
+        return hash;
+      });
+      assert.notEqual(oldHash, '#image-hammerheads');
+      await closed(page, 0);
+      await page.waitForTimeout(350);
+      assert.equal(page.url(), pictures);
+      await page.goForward();
+      await page.waitForURL(image('hammerheads'));
+      await loaded(page);
+      assert.equal(await page.locator('.gallery-picker select').inputValue(), 'hammerheads');
+      assert.deepEqual(await entry(), original);
+    }
     await page.locator('.gallery-close').click();
     await closed(page, direct ? 2 : 0);
     assert.equal(page.url(), direct ? base : pictures);

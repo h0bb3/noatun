@@ -434,6 +434,13 @@ Keep that allowance across openings. Save the last choice before an
 owned Close goes Back, and discard pending writes on history traversal
 or direct Close. A delayed write must never change the preceding page.
 
+Back before keyup can leave the entry's URL one or more pictures behind.
+WebKit and Chromium keep the same NavigationHistoryEntry object across
+Back and Forward within a document. Remember the pending selection on
+that entry only, so returning shows the last choice without fetching
+the superseded image. Another visit to the same URL is a different entry.
+Without the Navigation API, traversal uses the last saved fragment.
+
 If the quota is already spent, WebKit retains history.state when
 location.replace changes just the fragment. Removing the fragment
 entirely this way reloads the document, so use a bare # for this rare
