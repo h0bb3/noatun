@@ -100,6 +100,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         await page.locator('#gallery[open]').waitFor();
         await page.keyboard.press('Escape');
         await page.waitForURL(origin + '/');
+        // Check the playback policy with the hero back in view.
+        await page.evaluate(() => window.scrollTo(0, 0));
         await page.clock.fastForward(16000);
         await state(expected); await requestCount(before);
       }
@@ -203,7 +205,17 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       if (cancel === 'pause') await t.activate();
       if (cancel === 'motion') await t.page.emulateMedia({ reducedMotion: 'no-preference' });
       if (cancel === 'visibility') await t.hidden(false);
-      if (cancel === 'gallery') await t.page.keyboard.press('Escape');
+      if (cancel === 'gallery') {
+        // Return after the dialog observer runs but before the next frame.
+        const bottom = await t.page.evaluate(async () => {
+          document.querySelector('.gallery-close').click();
+          await Promise.resolve();
+          const bottom = document.querySelector('.hero').getBoundingClientRect().bottom;
+          window.scrollTo(0, 0);
+          return bottom;
+        });
+        assert(bottom <= 0, 'Close first lands in Pictures');
+      }
       await t.play(); await t.requestCount(2);
       await t.requests[0].fulfill({ path: resolve(root, 'tools/fixtures/hero.mp4'), contentType: 'video/mp4' });
       await t.page.evaluate(() => {

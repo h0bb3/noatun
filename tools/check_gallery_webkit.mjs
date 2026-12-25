@@ -1,6 +1,7 @@
 // WebKit coverage for gallery history, layout, tap handling and keyboard focus.
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { checkSharedTile } from './check_gallery_history.mjs';
 import { denyClipboard, missingImage } from './recovery_fixtures.mjs';
 
 async function checkHistoryLimit({ setup, origin, loaded, passed }) {
@@ -44,8 +45,12 @@ async function checkHistoryLimit({ setup, origin, loaded, passed }) {
     await page.locator('#gallery').waitFor({ state: 'hidden' });
     await page.waitForTimeout(350);
     assert.equal(await page.evaluate(() => location.hash), direct ? '' : '#pictures');
-    assert(await page.locator('[data-gallery-id="great-white"]').evaluate(el => el === document.activeElement));
+    const focused = direct ? 'hammerheads' : 'great-white';
+    assert(await page.locator(`[data-gallery-id="${focused}"]`).evaluate(el => el === document.activeElement));
     if (direct) {
+      // The bare # fallback can jump to the top after restoring focus.
+      await checkSharedTile(page, focused);
+      assert.deepEqual(await page.evaluate(() => [history.length, history.state]), original);
       // The quota is shared with pushState. Without a new history entry
       // an ordinary link must still take the visitor to its full picture.
       await page.locator('[data-gallery-id="great-white"]').click();

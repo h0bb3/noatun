@@ -448,6 +448,36 @@ An inconclusive result over an image would otherwise pass unnoticed.
   suites. Its controlled requests verify history during 404/timeout/retry and
   pending loads, with no neighbour requests. See `docs/t206-gallery-history.md`.
 
+### Closing a shared picture (t1108)
+
+For Close, Escape or a margin click, check who created the history
+entry before clearing the fragment. With no gallery opener, focus the
+tile for the last selection. Use `current` even while an image is
+loading or the address bar trails a burst of key presses. Measure the
+tile after unlocking scroll. Centre it below the live navigation or
+align its top with room for the focus ring if it is too tall.
+
+Finish scrolling in the same turn as closing the dialog. The hero
+observer samples the page then, and a delayed scroll can start a film
+request at the top. Browser Back after a manual hash change can still
+return to a playing hero. Entries from Pictures and About keep their
+original opener and reading position, including after reload.
+
+Observe hero intersection only while the dialog is closed. Returning
+to the top in the same frame as Close can otherwise leave the hero
+marked offscreen even when Play is pressed. Chromium never observed
+it leaving the viewport, so it reports no change on return. The
+playback test scrolls back just after the dialog observer runs.
+Chromium also delivered two entries in a single callback on a quick
+return, first offscreen and then visible. Read the last one.
+
+With the history quota exhausted, WebKit 27.2 can scroll back to the
+top on a bare `#` even after hashchange and two animation frames if
+an image is still loading. The right tile still has focus. Intercept
+only that direct Close navigation for manual scrolling and focus.
+An intercepted replacement can clear history.state, so keep ordinary
+fragment replacements for image changes and entries with an opener.
+
 ### Holding a gallery arrow in WebKit (t1078)
 
 Playwright WebKit 27.2 counts pushState and replaceState together.
@@ -491,7 +521,7 @@ Keep the version 1 history key `opener` equal to the bare image ID for
 thumbnails, including old entries. The two text links use `about:<id>`
 so changing pictures, Forward and reload can recover the original link
 even when the current fragment names a different picture. A direct
-`#image-<id>` without an owned entry still falls back to the thumbnail.
+`#image-<id>` closes at the last selection's thumbnail (t1108).
 
 ### Returning to a link and opening with a mouse (t989–t991)
 
