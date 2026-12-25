@@ -641,9 +641,9 @@ async function checkAll() {
 
       const zoomed = () => stage.evaluate(el => el.classList.contains('is-zoomed'));
       const open = () => picker.evaluate(el => el.matches(':open'));
-      const box = await picker.boundingBox();
       for (const dismissal of ['drag', 'space', 'escape']) {
         await link.click(); await count(page, 1);
+        const box = await picker.boundingBox();
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         if (dismissal === 'drag') {
           // Releasing over the picture leaves the list open here.
