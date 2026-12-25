@@ -759,14 +759,15 @@ leaves the list open in headless Chromium.
   Reloading keeps `data-open` set so the hero does not flicker.
 - `hero-playback.js` observes `data-open` on `#film-player` (like
   `#gallery[open]`) and gates `allowed()` and `awaitingPoster()` on it,
-  pausing and aborting background video decoding whenever the YouTube
-  player is open (including on tall screens or when scrolling up). While
-  the player is open, `.motion-toggle` and `.hero-status` are hidden
-  (`.hero-controls` keeps `min-height: 46px` so the hero foot does not
-  shift) so no inert Play button is shown or able to clear `userPaused`.
-  Closing the player restores the control and lets the hero resume as
-  usual unless user-paused, errored, blocked, held, reduced-motion or out
-  of view.
+  unobserving the hero while either overlay is open and starting a fresh
+  `IntersectionObserver` observation on close so a same-frame scroll back
+  to the hero cannot leave `inView` stuck false. While the player is open,
+  background video decoding is aborted and `.motion-toggle` and
+  `.hero-status` are hidden (`.hero-controls` keeps `min-height: 46px` so
+  the hero foot does not shift) so no inert Play button is shown or able
+  to clear `userPaused`. Closing the player restores the control and lets
+  the hero resume as usual unless user-paused, errored, blocked, held,
+  reduced-motion or out of view.
 - There are no YouTube/ytimg/googlevideo requests before Play. The preview
   retains the exact hero poster URL. No-JS visitors keep the ordinary link;
   reduced-motion users can still explicitly play this separate film.

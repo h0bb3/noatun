@@ -218,19 +218,22 @@
   });
   motion.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
-  // The dialog can cover a visible hero. Sample its position on close and
-  // start a fresh observation so a trip to Pictures and back in one frame
-  // cannot leave playback stuck with an offscreen measurement.
+  // The dialog or embedded player can hold the hero off while the viewport moves.
+  // Unobserve while either is open and start a fresh observation on close so a
+  // scroll back to the hero in one frame cannot leave playback stuck with an
+  // offscreen measurement.
   // Both the exit and return can arrive together. Only the last one applies.
+  const heldByOverlay = () => gallery.open || playerOpen();
   const viewport = new IntersectionObserver(entries => syncViewport(entries[entries.length - 1].isIntersecting));
-  if (!gallery.open) viewport.observe(hero);
-  new MutationObserver(() => {
-    if (gallery.open) viewport.unobserve(hero);
-    else viewport.observe(hero);
+  function syncOverlay() {
+    viewport.unobserve(hero);
+    if (!heldByOverlay()) viewport.observe(hero);
     syncViewport();
-  }).observe(gallery, { attributes: true, attributeFilter: ['open'] });
+  }
+  if (!heldByOverlay()) viewport.observe(hero);
+  new MutationObserver(syncOverlay).observe(gallery, { attributes: true, attributeFilter: ['open'] });
   if (filmPlayer) {
-    new MutationObserver(() => syncViewport()).observe(filmPlayer, {
+    new MutationObserver(syncOverlay).observe(filmPlayer, {
       attributes: true,
       attributeFilter: ['data-open'],
     });
