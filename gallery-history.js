@@ -309,7 +309,7 @@
     focusControl(link, focusVisible);
     let [x, y] = returnPoint.scroll;
     // Keep the exact reading position, even for a partly visible tile, unless
-    // reflow changed the limits. Direct links and older entries have no range.
+    // reflow changed the limits. Older entries have no range.
     if (returnPoint.range) {
       const [min, max] = openerRange(link);
       if (min !== returnPoint.range[0] || max !== returnPoint.range[1]) {
@@ -321,6 +321,7 @@
   function openImage(index) {
     if (!gallery.open) {
       const entry = ownedEntry();
+      // Even a manually changed hash can be undone with browser Back.
       returnPoint = entry ?? { opener: links[index].dataset.galleryId, scroll: [window.scrollX, window.scrollY] };
       baseHash = entry ? new URL(entry.base, location.href).hash : '';
       oldOverflow = document.documentElement.style.overflow;
@@ -329,7 +330,7 @@
       showImage(index);
     } else if (index !== current) showImage(index);
   }
-  function closeImage(focusVisible) {
+  function closeImage(action) {
     if (!gallery.open) return;
     gallery.close();
     resetLoad();
@@ -344,16 +345,24 @@
     stage.setAttribute('aria-busy', 'false');
     fitImage();
     // Let unrelated fragment navigation keep its native anchor scrolling.
-    if (!location.hash || location.hash === baseHash) restoreOpener(focusVisible);
+    if (location.hash && location.hash !== baseHash) return;
+    if (action?.direct) {
+      // A shared link has no opener. Centre the last selection below the
+      // sticky nav, or show its top if the tile is taller than the space.
+      const link = links[current];
+      focusControl(link, action.focusVisible);
+      const [min, max] = openerRange(link);
+      window.scrollTo(window.scrollX, Math.min(max, (min + max) / 2));
+    } else restoreOpener(action?.focusVisible);
   }
   function syncLocation() {
     cancelWrite();
-    const focusVisible = closing?.focusVisible;
+    const action = closing;
     closing = null;
     escapeDown = false;
     lastHash = location.hash;
     const index = selectedIndex();
-    if (index < 0) return closeImage(focusVisible);
+    if (index < 0) return closeImage(action);
     // Back can interrupt a burst before keyup. On Forward recover only
     // this entry's pending choice, without loading its older image first.
     const pending = pendingSelections.get(window.navigation?.currentEntry?.id);
@@ -439,10 +448,10 @@
     guardDoubleClick(event);
     // Keep the closing input across the asynchronous Back. A native cancel
     // without an Escape press leaves the focus cue to the browser.
-    closing = {};
+    closing = { direct: !ownedEntry() };
     if (event) closing.focusVisible = !event.pointerType;
     else if (escapeDown) closing.focusVisible = true;
-    if (ownedEntry()) {
+    if (!closing.direct) {
       // Only a step created by a gallery opener has a known on-site predecessor.
       if (writeTimer) writeSelection(); // Forward should recover the last choice.
       history.back();

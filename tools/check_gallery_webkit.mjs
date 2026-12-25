@@ -44,7 +44,8 @@ async function checkHistoryLimit({ setup, origin, loaded, passed }) {
     await page.locator('#gallery').waitFor({ state: 'hidden' });
     await page.waitForTimeout(350);
     assert.equal(await page.evaluate(() => location.hash), direct ? '' : '#pictures');
-    assert(await page.locator('[data-gallery-id="great-white"]').evaluate(el => el === document.activeElement));
+    const focused = direct ? 'hammerheads' : 'great-white';
+    assert(await page.locator(`[data-gallery-id="${focused}"]`).evaluate(el => el === document.activeElement));
     if (direct) {
       // The quota is shared with pushState. Without a new history entry
       // an ordinary link must still take the visitor to its full picture.

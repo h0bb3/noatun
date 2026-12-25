@@ -4,6 +4,18 @@ import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
 import { denyClipboard } from './recovery_fixtures.mjs';
 
+// Measure before any interaction can scroll the focused tile into view.
+async function checkSharedTile(page, id) {
+  const box = await page.locator(`[data-gallery-id="${id}"]`).evaluate(link => {
+    const { top, bottom, height } = link.getBoundingClientRect();
+    const nav = document.querySelector('.site-nav').getBoundingClientRect().bottom;
+    return { top: top - nav, bottom: innerHeight - bottom, height, available: innerHeight - nav };
+  });
+  const fits = box.height + 16 <= box.available;
+  assert(box.top >= 7 && (fits ? box.bottom >= 7 : box.top <= 9),
+    `Show ${id} below the sticky nav with room for its focus ring: ${JSON.stringify(box)}`);
+}
+
 // Exercise the real history budget. Advancing a page clock cannot advance
 // WebKit's own ten-second window.
 export async function checkRapidHistory({ setup, origin, passed, loaded, closed }) {
@@ -89,7 +101,8 @@ export async function checkRapidHistory({ setup, origin, passed, loaded, closed 
     await page.locator('.gallery-close').click();
     await closed(page, direct ? 2 : 0);
     assert.equal(page.url(), direct ? base : pictures);
-    assert.equal(await page.evaluate(() => scrollY), scroll);
+    if (direct) await checkSharedTile(page, 'longship');
+    else assert.equal(await page.evaluate(() => scrollY), scroll);
     assert.deepEqual(errors, []);
     await context.close();
     passed(`110 ArrowRight presses from ${direct ? 'direct link' : 'thumbnail'}: every choice, link, Back, Forward and Close`);
@@ -174,7 +187,8 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       release();
       await selected(page, 'whale'); await quiet();
       await activate(page.locator('.gallery-close')); await closed(page, ids.indexOf('whale'));
-      assert.equal(await page.evaluate(() => scrollY), 0);
+      await checkSharedTile(page, 'whale'); await quiet();
+      await page.evaluate(() => window.scrollTo(0, 0));
       await playing();
       // Open over a playing hero without scrolling to a thumbnail first.
       await page.waitForFunction(() => document.querySelector('#hero-video').currentTime > 0.5);
@@ -196,9 +210,12 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await page.goBack(); await closed(page, ids.indexOf('shark')); await playing(2);
       assert(await page.locator('#hero-video').evaluate((v, time) => v.currentTime >= time, time), 'Resume at saved time');
       await page.goForward(); await selected(page, 'shark'); await quiet(2);
-      await page.keyboard.press('Escape'); await closed(page, ids.indexOf('shark')); await playing(3);
+      await page.keyboard.press('Escape'); await closed(page, ids.indexOf('shark'));
+      await checkSharedTile(page, 'shark'); await quiet(2);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await playing(3);
       await finish();
-      passed(`${name}: no film behind direct image, retry or reload, one start on Close, pause and resume across Back/Forward`);
+      passed(`${name}: direct link, retry, reload and Close stay quiet, Back and scrolling to the hero resume playback`);
     }
     {
       const { page, quiet, playing, finish } = await visit('#pictures');
@@ -226,18 +243,27 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
       await context.route(`${origin}/outside`, route => route.fulfill({contentType: 'text/html', body: '<p>Previous document</p>'}));
       await page.goto(`${origin}/outside`); // A direct link must never close back to this document.
-      await page.goto(url('longship')); await selected(page, 'longship');
+      await page.goto(url('orca')); await selected(page, 'orca');
       const length = await page.evaluate(() => history.length);
-      await page.reload(); await selected(page, 'longship');
-      await activate(page.locator('.gallery-close')); await closed(page, 2);
+      await page.reload(); await selected(page, 'orca');
+      await activate(page.locator('.gallery-next')); await selected(page, 'shark');
+      await activate(page.locator('.gallery-close')); await closed(page, ids.indexOf('shark'));
       assert.equal(page.url(), `${origin}/`);
       assert.equal(await page.evaluate(() => history.length), length);
-      assert.equal(await page.evaluate(() => window.scrollY), 0);
+      await checkSharedTile(page, 'shark');
+      if (!touch) {
+        const scroll = await page.evaluate(() => scrollY);
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => document.activeElement.dataset.galleryId), 'whale');
+        assert.equal(await page.evaluate(() => scrollY), scroll, 'Tab continues in the visible row');
+      }
       for (const id of ids) {
         await page.goto(url(id)); await selected(page, id);
       }
       await page.keyboard.press('Escape');
       await page.waitForURL(`${origin}/`);
+      await closed(page, ids.indexOf('night'));
+      await checkSharedTile(page, 'night');
       assert(await page.locator('#hero-video').evaluate(video => !video.querySelector('source').hasAttribute('src')));
       for (const hash of ['#film', '#image-missing', '#image-%E0%A4%A']) {
         await page.goto(`${origin}/${hash}`);
@@ -246,7 +272,7 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       }
       assert.deepEqual(errors, []);
       await context.close();
-      passed(`${name}: all stable direct links, reload, safe direct close, unknown fragments, reduced motion`);
+      passed(`${name}: shared Orcas link closes at Reef shark, all direct links, Escape, unknown fragments, reduced motion`);
     }
     {
       const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });

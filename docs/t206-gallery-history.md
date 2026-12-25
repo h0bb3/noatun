@@ -14,6 +14,11 @@ En direktladdad länk utan sådan historikmarkering stängs genom att fragmentet
 tas bort på plats; en tidigare extern sida öppnas aldrig av stängknappen.
 Andra fragment och okända bild-ID:n skrivs inte om.
 
+Sedan t1108 visar och fokuserar sidan miniatyren för den senast valda
+bilden när en direktlänk stängs. Den som går från Orcas till Reef shark
+kan fortsätta med Tab till Humpback & calf. Den som öppnade från Pictures
+eller About återvänder till den ursprungliga länken och läsplatsen.
+
 **Copy image link** kopierar sidans fullständiga adress med bildfragmentet.
 Om Clipboard API saknas eller nekas visas ett markerat textfält för manuell
 kopiering. Bildbyte och stängning ogiltigförklarar väntande kopieringssvar.
@@ -55,6 +60,9 @@ bilden täckte hela fönstret. Filmen fortsatte spela vid bildbyte. Tabellen
 visar det sammanlagda antalet MP4-anrop i Chromium 158 från före navigation
 med tom cache och rörelse tillåten. Provet väntade 11,5 sekunder efter
 öppning och omladdning på en lokal server.
+
+Tabellen visar det tidigare beteendet vid stängning. Sedan t1108 stannar
+besökaren i galleriet efter stängning och antalet filmanrop är då noll.
 
 | Fönster | Version | Haj | Byte till val | Omladdning | Stäng vid toppen |
 | --- | --- | ---: | ---: | ---: | ---: |

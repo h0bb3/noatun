@@ -407,7 +407,7 @@ async function checkZoomResize(phone) {
     }
   }
   await page.keyboard.press('Escape');
-  await closed(page, 3);
+  await closed(page, 4); // Direct Orcas link, then Next to Reef shark.
   assert.equal(page.url(), origin + '/');
   assert.equal(await picture.getAttribute('src'), null);
   assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
