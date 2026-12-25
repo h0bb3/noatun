@@ -685,6 +685,9 @@ on the same spot. Moving to a different element can hide a stale
 open state. Also switch windows with the pointer parked on Next and
 click without moving. No pointer or focus event reliably signals that
 the list closed in this case. Only observe `:open` while it is open.
+Sample it on `pointerover` and release as well. A click can follow Space
+or Escape within a frame, and dragging from the picker to the picture
+leaves the list open in headless Chromium.
 
 ## Hero playback recovery (t228)
 

@@ -496,6 +496,8 @@
     stopPickerWatch();
     if (supportsOpen && picker.matches(':open')) pickerFrame = requestAnimationFrame(syncPicker);
   }
+  // A press can beat the next frame, just after opening or closing the list.
+  gallery.addEventListener('pointerover', syncPicker);
   function cancelPicker() {
     stopPickerWatch();
     pickerPressed = false;
@@ -566,7 +568,8 @@
     if (event.target !== picker) {
       if (pickerPressed) suppressClick = true;
       // Keyboard opening can also yield a lone release, with no press.
-      stopPickerWatch();
+      // After a drag off the picker the list can still be open.
+      syncPicker();
     }
     pickerPressed = false;
   });

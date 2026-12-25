@@ -638,6 +638,39 @@ async function checkAll() {
         await closed(page, 0);
       }
       passed('desktop: after Space and a lone outside release, the next click on the same spot zooms or closes');
+
+      const zoomed = () => stage.evaluate(el => el.classList.contains('is-zoomed'));
+      const open = () => picker.evaluate(el => el.matches(':open'));
+      const box = await picker.boundingBox();
+      for (const dismissal of ['drag', 'space', 'escape']) {
+        await link.click(); await count(page, 1);
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        if (dismissal === 'drag') {
+          // Releasing over the picture leaves the list open here.
+          await page.mouse.down();
+          await page.mouse.move(...centre);
+          await page.mouse.up();
+          assert(await open());
+        } else {
+          await picker.focus();
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+          await page.keyboard.press('Space');
+        }
+        if (dismissal === 'escape') {
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          assert(await open());
+          await page.keyboard.down('Escape'); // Already closed: this click belongs to the picture.
+        } else {
+          await page.mouse.click(...centre);
+          assert(!await open());
+          assert(!await zoomed(), `${dismissal}: the first outside click only dismisses the list`);
+        }
+        await page.mouse.click(...centre);
+        if (dismissal === 'escape') await page.keyboard.up('Escape');
+        assert(await zoomed(), `${dismissal}: the next click zooms`);
+        await page.keyboard.press('Escape'); await closed(page, 0);
+      }
+      passed('desktop: a click right after Space, Escape or a drag from the picker dismisses or zooms, never both');
     }
 
     // Neither a loss of focus nor a cancelled press will produce a dismissal click.
