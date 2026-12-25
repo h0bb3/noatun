@@ -1,6 +1,7 @@
 (() => {
   const hero = document.querySelector('.hero');
   const gallery = document.querySelector('#gallery');
+  const filmPlayer = document.querySelector('#film-player');
   let video = document.querySelector('#hero-video');
   const template = video.cloneNode(true);
   const toggle = document.querySelector('.motion-toggle');
@@ -52,10 +53,11 @@
   // Hold autoplay until that initial jump, without fetching a movie en route.
   let awaitingAnchor = !!initialTarget && !hero.contains(initialTarget) &&
     hero.getBoundingClientRect().bottom > 0 && initialTarget.getBoundingClientRect().top >= innerHeight;
+  const playerOpen = () => !!filmPlayer && filmPlayer.hasAttribute('data-open');
   // Autoplay is pending only on the poster: the button already offers Pause, as during loading.
-  const awaitingPoster = () => state === 'poster' && !posterReady && !held && !awaitingAnchor && !userPaused && !motion.matches;
+  const awaitingPoster = () => state === 'poster' && !posterReady && !held && !awaitingAnchor && !userPaused && !motion.matches && !playerOpen();
   const allowed = () => posterReady && !held && !awaitingAnchor && inView && !gallery.open &&
-    !document.hidden && !motion.matches && !userPaused;
+    !playerOpen() && !document.hidden && !motion.matches && !userPaused;
 
   function render() {
     hero.dataset.playback = state;
@@ -226,6 +228,12 @@
     else viewport.observe(hero);
     syncViewport();
   }).observe(gallery, { attributes: true, attributeFilter: ['open'] });
+  if (filmPlayer) {
+    new MutationObserver(() => syncViewport()).observe(filmPlayer, {
+      attributes: true,
+      attributeFilter: ['data-open'],
+    });
+  }
   function posterSettled() {
     if (posterReady || posterWaiting) return;
     posterWaiting = true;

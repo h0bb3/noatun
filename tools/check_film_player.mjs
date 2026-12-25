@@ -24,6 +24,7 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       }
       const play = page.locator('.film-preview');
       const reload = page.getByRole('button', { name: 'Reload player', exact: true });
+      const close = page.getByRole('button', { name: 'Close player', exact: true });
       const status = page.locator('.film-status');
       const external = page.locator('.filmlink a');
       async function activate(button) { if (touch) await button.tap(); else await button.press('Enter'); }
@@ -32,25 +33,46 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
         assert.equal(await external.getAttribute('href'), 'https://youtu.be/LKpfEWuEbvA');
         assert(await external.isVisible());
       }
-      // Loading/neutral messages are for assistive technology only; nothing visible but the player.
-      async function quiet() {
+      // Loading/neutral messages are for assistive technology only; Close player is shown only while open.
+      async function quiet(open = false) {
         assert(await reload.isHidden());
         assert.equal(await status.evaluate(el => el.classList.contains('is-shown')), false);
         assert(await status.evaluate(el => el.getBoundingClientRect().width <= 1));
-        assert.equal(await page.locator('.film-meta button:visible').count(), 0);
+        if (open) {
+          assert(await close.isVisible());
+          const box = await close.boundingBox();
+          assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
+          assert.equal(await page.locator('.film-meta button:visible').count(), 1);
+        } else {
+          assert(await close.isHidden());
+          assert.equal(await page.locator('.film-meta button:visible').count(), 0);
+        }
       }
       async function trouble() {
         assert.match(await status.textContent(), /taking a while/);
         assert(await status.isVisible());
         assert(await reload.isVisible());
-        const box = await reload.boundingBox();
-        assert(box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
+        assert(await close.isVisible());
+        for (const button of [reload, close]) {
+          const box = await button.boundingBox();
+          assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
+        }
         assert.doesNotMatch(await status.textContent(), /ready|playing/i);
       }
       async function framed() {
         assert.equal(await page.locator('.film iframe').count(), 1);
+        assert.equal(await page.locator('#film-player').evaluate(el => el.hasAttribute('data-open')), true);
         assert(await play.isHidden());
         assert(await page.locator('.film iframe').evaluate(el => document.activeElement === el), 'Play moves focus into the player');
+      }
+      async function closed() {
+        assert.equal(await page.locator('.film iframe').count(), 0);
+        assert.equal(await page.locator('#film-player').evaluate(el => el.hasAttribute('data-open')), false);
+        assert.equal(await page.locator('#film-player').getAttribute('aria-busy'), null);
+        assert(await play.isVisible());
+        assert(await play.evaluate(el => document.activeElement === el), 'Close returns focus to Play');
+        assert.equal(await status.textContent(), '');
+        await quiet(false);
       }
       async function finish(checkExternal = false) {
         // Only the manual pause case needs to return to the hero. Scrolling
@@ -71,15 +93,16 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
         }
         await context.close();
       }
-      return { context, page, requests, fixture, play, reload, status, external, activate, count, quiet, trouble, framed, finish };
+      return { context, page, requests, fixture, play, reload, close, status, external, activate, count, quiet, trouble, framed, closed, finish };
     }
 
     {
       const t = await prepare();
       await t.play.scrollIntoViewIfNeeded(); await t.count(0);
       assert.equal(await t.page.locator('.film iframe').count(), 0);
+      assert.equal(await t.page.locator('#film-player').evaluate(el => el.hasAttribute('data-open')), false);
       assert.equal(await t.page.locator('.film-preview img').getAttribute('src'), await t.page.locator('#hero-video').getAttribute('poster'));
-      await t.quiet();
+      await t.quiet(false);
       await t.activate(t.play); await t.count(1);
       await t.page.waitForFunction(() => document.querySelector('.film').getAttribute('aria-busy') === 'false');
       await t.framed();
@@ -87,14 +110,24 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       const src = new URL(await t.page.locator('.film iframe').getAttribute('src'));
       for (const [key, value] of [['autoplay', '1'], ['rel', '0'], ['playsinline', '1'], ['iv_load_policy', '3']]) assert.equal(src.searchParams.get(key), value);
       assert.equal(await t.status.textContent(), '');
-      await t.quiet();
+      await t.quiet(true);
       await t.page.clock.runFor(300);
       await t.page.waitForFunction(() => window.playerTicks > 0);
       await t.page.clock.runFor(16000);
-      await t.quiet(); await t.count(1); // A loaded player never grows recovery controls or retries.
+      await t.quiet(true); await t.count(1); // A loaded player never grows recovery controls or retries.
       await t.page.screenshot({ path: resolve(output, `${name}-film-playing.png`) });
+      // Close removes the iframe, stops its browsing context, restores Play with focus, and allows reopening.
+      await t.activate(t.close);
+      await t.closed();
+      const ticksAtClose = await t.page.evaluate(() => window.playerTicks);
+      await t.page.clock.runFor(1000);
+      assert.equal(await t.page.evaluate(() => window.playerTicks), ticksAtClose);
+      await t.activate(t.play); await t.count(2);
+      await t.page.waitForFunction(() => document.querySelector('.film').getAttribute('aria-busy') === 'false');
+      await t.framed(); await t.quiet(true);
+      await t.activate(t.close); await t.closed();
       await t.finish();
-      passed(`${name}: film Play creates one iframe, focuses it, keeps recovery hidden, hero pause preserved`);
+      passed(`${name}: film Play opens with Close player, Close restores preview and focus, reopen works, hero pause preserved`);
     }
 
     {
@@ -103,7 +136,7 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       await t.activate(t.play); await t.count(1);
       await t.framed();
       assert.match(await t.status.textContent(), /Loading/);
-      await t.quiet();
+      await t.quiet(true);
       await t.page.evaluate(() => { window.oldFrame = document.querySelector('.film iframe'); });
       await t.page.clock.runFor(12001);
       await t.trouble(); await t.count(1); // The deadline offers Reload but never retries.
@@ -111,7 +144,7 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       await t.activate(t.reload); await t.count(2);
       assert.equal(await t.page.evaluate(() => window.oldFrame.isConnected), false);
       await t.framed();
-      await t.quiet();
+      await t.quiet(true);
       await t.requests[1].fulfill({ contentType: 'text/html', body: t.fixture });
       await t.page.waitForFunction(() => document.querySelector('.film').getAttribute('aria-busy') === 'false');
       await t.page.clock.runFor(300);
@@ -122,9 +155,32 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       await t.page.clock.runFor(13000);
       assert.equal(await t.page.locator('.film iframe').count(), 1);
       assert.equal(await t.status.textContent(), '');
-      await t.quiet(); await t.count(2);
+      await t.quiet(true); await t.count(2);
       await t.finish();
       passed(`${name}: slow embed shows Reload only after the deadline, one replacement iframe, late events ignored`);
+    }
+
+    {
+      // Closing before or after the slow-load deadline cancels the timer and ignores late loads.
+      const t = await prepare('held', { reducedMotion: 'reduce' });
+      await t.activate(t.play); await t.count(1);
+      await t.framed(); await t.quiet(true);
+      await t.page.evaluate(() => { window.closedFrame = document.querySelector('.film iframe'); });
+      await t.activate(t.close); await t.closed();
+      assert.equal(await t.page.evaluate(() => window.closedFrame.isConnected), false);
+      await t.page.clock.runFor(16000);
+      await t.page.evaluate(() => window.closedFrame.dispatchEvent(new Event('load')));
+      await t.requests[0].fulfill({ contentType: 'text/html', body: t.fixture }).catch(() => {});
+      await t.closed(); await t.count(1);
+      // Reopen, let the slow deadline fire, then close from recovery.
+      await t.activate(t.play); await t.count(2);
+      await t.page.clock.runFor(12001);
+      await t.trouble();
+      await t.activate(t.close); await t.closed();
+      await t.page.clock.runFor(16000);
+      await t.closed(); await t.count(2);
+      await t.finish();
+      passed(`${name}: closing while loading or slow stops the timer, hides Reload and ignores late loads`);
     }
 
     {
@@ -134,7 +190,7 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       await t.page.clock.runFor(13000);
       // A blocked frame still fires load; claim nothing and leave the YouTube link as the way out.
       assert.equal(await t.status.textContent(), '');
-      await t.quiet(); await t.count(1);
+      await t.quiet(true); await t.count(1);
       await t.finish(true);
       passed(`${name}: blocked embed makes no playback claim; external film link remains`);
     }
@@ -145,6 +201,7 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       assert.equal(await t.page.locator('.film iframe').count(), 0);
       assert.equal(await t.play.getAttribute('href'), 'https://youtu.be/LKpfEWuEbvA');
       assert(await t.reload.isHidden());
+      assert(await t.close.isHidden());
       await t.play.click();
       await t.page.waitForURL('https://youtu.be/LKpfEWuEbvA');
       assert.equal(t.requests.length, 1);

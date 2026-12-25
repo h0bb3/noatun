@@ -167,8 +167,12 @@
                margin: 6px 0 0; font-size: .9rem; color: var(--mist); }
   .film-status { margin: 0 auto 0 0; }
   .film-status:not(.is-shown) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .film-reload { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--glow);
-                 text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
+  .film-reload, .film-close { min-height: 44px; padding: 0 2px; border: 0; background: none;
+                              text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
+  .film-reload { color: var(--glow); }
+  .film-close { color: var(--mist); text-decoration-color: rgba(159,198,200,.4); }
+  .film-status:not(.is-shown) ~ .film-close { margin-right: auto; }
+  .film-meta :focus-visible { outline-offset: 2px; }
   .filmlink { display: flex; align-items: center; min-height: 44px; margin: 0; letter-spacing: .02em; }
   .filmlink a { display: inline-flex; align-items: center; min-height: 44px; padding: 0;
                 color: var(--mist); text-decoration-color: rgba(159,198,200,.4); }
@@ -403,7 +407,7 @@
     .motion-toggle:hover { border-color: var(--glow); color: var(--glow); }
     .film-preview:hover img { opacity: .9; }
     .film-preview:hover .film-play { color: var(--glow); border-color: var(--glow); background: rgba(4,22,29,.55); }
-    .filmlink a:hover { color: var(--glow); text-decoration-color: currentColor; }
+    .filmlink a:hover, .film-close:hover { color: var(--glow); text-decoration-color: currentColor; }
     .gallery-picker:hover { outline-color: var(--glow); }
     .gallery button:where(:enabled):hover { color: var(--foam); background: rgba(233,247,246,.08); }
     .gallery .gallery-retry:hover { border-color: var(--glow); }
@@ -488,6 +492,7 @@
       <div class="film-meta">
         <p class="film-status" role="status"></p>
         <button class="film-reload" type="button" aria-controls="film-player" hidden>Reload player</button>
+        <button class="film-close" type="button" aria-controls="film-player" hidden>Close player</button>
         <p class="filmlink"><a href="https://youtu.be/LKpfEWuEbvA">Watch on YouTube</a> <span>4K, 85 seconds</span></p>
       </div>
     </div>

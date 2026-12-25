@@ -742,12 +742,25 @@ leaves the list open in headless Chromium.
   controlled play promises, media events, visibility and browser time.
   Browser assertions have a 10-second limit (navigation: 20 seconds).
 
-## Embedded film lifecycle (t229, revised by t234)
+## Embedded film lifecycle (t229, revised by t234, t1143)
 
 - `film-player.js` enhances the existing external preview link into a Play
-  button. Play creates one YouTube-nocookie iframe and moves focus into it.
-  There is no Stop control: the YouTube player has its own pause, and t234
-  removed the always-visible Stop/Reload buttons and help text.
+  button. Play creates one YouTube-nocookie iframe, marks `#film-player`
+  with `data-open` and moves focus into the iframe. While the player is
+  open, a discreet **Close player** button (`.film-close`) appears in
+  `.film-meta` (hidden at rest and without JavaScript, styled in `--mist`
+  like the external link, left-aligned on desktop while `.film-status` is
+  hidden so **Watch on YouTube** stays anchored).
+- Activating **Close player** destroys the iframe, cancels the 12-second
+  loading timer, clears `data-open`, `aria-busy` and any slow-load status/
+  Reload button, restores **Play the film** and returns focus to it.
+  Reloading keeps `data-open` set so the hero does not flicker.
+- `hero-playback.js` observes `data-open` on `#film-player` (like
+  `#gallery[open]`) and gates `allowed()` and `awaitingPoster()` on it,
+  pausing and aborting background video decoding whenever the YouTube
+  player is open (including on tall screens or when scrolling up). Closing
+  the player lets the hero resume as usual unless user-paused, errored,
+  blocked, held, reduced-motion or out of view.
 - There are no YouTube/ytimg/googlevideo requests before Play. The preview
   retains the exact hero poster URL. No-JS visitors keep the ordinary link;
   reduced-motion users can still explicitly play this separate film.
@@ -759,11 +772,13 @@ leaves the list open in headless Chromium.
   so after load nothing is claimed and nothing extra is shown: the discreet
   **Watch on YouTube** link under the film is the permanent fallback.
   Removed frames' load events and timers cannot change the active player.
-- `npm test` includes `tools/check_film_player.mjs`. Controlled cross-origin
-  iframe documents, blocked requests and held loads verify keyboard/touch,
-  focus, no-JS, reduced motion, exact request/frame counts, hidden recovery
-  until the deadline and inert replaced frames at desktop/phone/landscape.
-  These checks do not depend on the availability of the real YouTube player.
+- `npm test` includes `tools/check_film_player.mjs` and
+  `tools/check_hero_playback.mjs`. Controlled cross-origin iframe
+  documents, blocked requests and held loads verify keyboard/touch, focus,
+  no-JS, reduced motion, exact request/frame counts, hidden recovery until
+  the deadline, inert replaced/closed frames and hero pause/resume at
+  desktop (including 1440 × 1200), phone and landscape. These checks do
+  not depend on the availability of the real YouTube player.
 
 ## Section navigation (t227)
 

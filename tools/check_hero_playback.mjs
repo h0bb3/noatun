@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
+import { routePlayer } from './recovery_fixtures.mjs';
 
 // A real 160x90 H.264 fixture, independent of the site's large delivery film.
 export async function checkHeroPlayback({ setup, origin, root, output, passed }) {
@@ -12,7 +13,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
     // t287: windows up to 1000 x 1000 px (phones, either way round) get the 960x540 encode.
     let film = viewport.width <= 1000 && viewport.height <= 1000 ? '/img/hero-540.mp4' : '/img/hero.mp4';
     async function prepare(mode = 'success', { holdPoster = false, slowPoster = false, clock = true, ...options } = {}, connection = null) {
-      const { context, page, errors } = await setup({ viewport, hasTouch: touch, isMobile: touch, ...options });
+      const view = options.viewport || viewport;
+      const { context, page, errors } = await setup({ viewport: view, hasTouch: touch, isMobile: touch, ...options });
       if (slowPoster) {
         // Throttles real server responses (the poster); routed MP4 fixtures are fulfilled directly.
         const cdp = await context.newCDPSession(page);
@@ -87,8 +89,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         assert.equal(await toggle.textContent(), 'Pause background video');
         assert.equal(await toggle.getAttribute('data-action'), 'pause');
         const box = await toggle.boundingBox();
-        assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
-        assert(box.y >= 0 && box.y + box.height <= viewport.height, 'Pause must fit in the initial viewport');
+        assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= view.width);
+        assert(box.y >= 0 && box.y + box.height <= view.height, 'Pause must fit in the initial viewport');
       }
       async function activate() { if (touch) await toggle.tap(); else await toggle.press('Enter'); }
       async function hidden(value) {
@@ -336,6 +338,70 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.activate(); await t.play(); await t.requestCount(1);
       await t.finish();
       passed(`${name}: ${connection.saveData ? 'Save-Data' : '2G'} keeps the poster until Play, then plays ${film}`);
+    }
+
+    {
+      // t1143: opening the embedded YouTube player pauses the hero video even when
+      // scrolled back into view; closing it restores normal hero playback (unless user-paused).
+      const t = await prepare();
+      await routePlayer(t.context, 'loaded');
+      await t.play(); await t.requestCount(1);
+      const filmPlay = t.page.locator('.film-preview');
+      const filmClose = t.page.getByRole('button', { name: 'Close player', exact: true });
+      await filmPlay.scrollIntoViewIfNeeded();
+      if (touch) await filmPlay.tap(); else await filmPlay.press('Enter');
+      await t.page.waitForFunction(() => document.querySelector('#film-player').hasAttribute('data-open'));
+      await t.state('poster'); await t.poster();
+      // Scrolling back to the hero while the YouTube player is open must not resume or fetch hero.mp4.
+      await t.page.evaluate(() => window.scrollTo(0, 0));
+      await t.page.waitForFunction(() => window.scrollY === 0);
+      await t.page.clock.fastForward(16000);
+      await t.state('poster'); await t.poster(); await t.requestCount(1);
+      assert(await t.page.locator('#hero-video').evaluate(v => v.paused && !v.querySelector('source').hasAttribute('src')));
+      await filmClose.scrollIntoViewIfNeeded();
+      if (touch) await filmClose.tap(); else await filmClose.press('Enter');
+      await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
+      await t.page.evaluate(() => window.scrollTo(0, 0));
+      await t.play(); await t.requestCount(2);
+      // User-paused hero stays paused across opening and closing the YouTube player.
+      await t.activate(); await t.state('paused');
+      await filmPlay.scrollIntoViewIfNeeded();
+      if (touch) await filmPlay.tap(); else await filmPlay.press('Enter');
+      await t.page.waitForFunction(() => document.querySelector('#film-player').hasAttribute('data-open'));
+      await filmClose.scrollIntoViewIfNeeded();
+      if (touch) await filmClose.tap(); else await filmClose.press('Enter');
+      await t.page.evaluate(() => window.scrollTo(0, 0));
+      await t.page.clock.fastForward(16000);
+      await t.state('paused'); await t.requestCount(2);
+      await t.finish();
+      passed(`${name}: open YouTube player keeps scrolled-in hero paused; Close resumes unless user-paused`);
+    }
+
+    if (name === 'desktop') {
+      // Tall desktop: hero and #film-player are simultaneously visible when Play/Close are clicked.
+      const t = await prepare('success', { viewport: { width: 1440, height: 1200 } });
+      await routePlayer(t.context, 'loaded');
+      await t.play(); await t.requestCount(1);
+      const filmPlay = t.page.locator('.film-preview');
+      const filmClose = t.page.getByRole('button', { name: 'Close player', exact: true });
+      await t.page.evaluate(() => {
+        const bottom = document.querySelector('.film-meta').getBoundingClientRect().bottom;
+        window.scrollTo(0, Math.max(0, bottom - innerHeight + 40));
+      });
+      const heroBottom = await t.page.evaluate(() => document.querySelector('.hero').getBoundingClientRect().bottom);
+      assert(heroBottom > 0, `Expected hero still visible alongside #film-player at 1440x1200, got bottom=${heroBottom}`);
+      await t.state('playing');
+      await filmPlay.click();
+      await t.page.waitForFunction(() => document.querySelector('#film-player').hasAttribute('data-open'));
+      await t.state('poster'); await t.poster(); await t.requestCount(1);
+      assert(await t.page.locator('#hero-video').evaluate(v => v.paused && !v.querySelector('source').hasAttribute('src')));
+      await t.page.clock.fastForward(16000);
+      await t.state('poster'); await t.requestCount(1);
+      await filmClose.click();
+      await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
+      await t.play(); await t.requestCount(2);
+      await t.finish();
+      passed('desktop 1440x1200: Play pauses visible hero immediately; Close resumes it without scrolling');
     }
 
     {
