@@ -43,6 +43,9 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
           const box = await close.boundingBox();
           assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
           assert.equal(await page.locator('.film-meta button:visible').count(), 1);
+          // Close player and Watch on YouTube share one 44px row without stair-stepping.
+          const linkBox = await external.boundingBox();
+          assert(Math.abs(box.y - linkBox.y) <= 1, 'Close player and Watch on YouTube should share one row');
         } else {
           assert(await close.isHidden());
           assert.equal(await page.locator('.film-meta button:visible').count(), 0);

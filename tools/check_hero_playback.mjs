@@ -352,29 +352,34 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       if (touch) await filmPlay.tap(); else await filmPlay.press('Enter');
       await t.page.waitForFunction(() => document.querySelector('#film-player').hasAttribute('data-open'));
       await t.state('poster'); await t.poster();
-      // Scrolling back to the hero while the YouTube player is open must not resume or fetch hero.mp4.
+      // Scrolling back to the hero while the YouTube player is open must not resume or fetch hero.mp4,
+      // and the hero toggle stays hidden so it cannot present a dead control or clear userPaused.
       await t.page.evaluate(() => window.scrollTo(0, 0));
       await t.page.waitForFunction(() => window.scrollY === 0);
       await t.page.clock.fastForward(16000);
       await t.state('poster'); await t.poster(); await t.requestCount(1);
+      assert(await t.toggle.isHidden());
       assert(await t.page.locator('#hero-video').evaluate(v => v.paused && !v.querySelector('source').hasAttribute('src')));
       await filmClose.scrollIntoViewIfNeeded();
       if (touch) await filmClose.tap(); else await filmClose.press('Enter');
       await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
       await t.page.evaluate(() => window.scrollTo(0, 0));
+      assert(await t.toggle.isVisible());
       await t.play(); await t.requestCount(2);
       // User-paused hero stays paused across opening and closing the YouTube player.
       await t.activate(); await t.state('paused');
       await filmPlay.scrollIntoViewIfNeeded();
       if (touch) await filmPlay.tap(); else await filmPlay.press('Enter');
       await t.page.waitForFunction(() => document.querySelector('#film-player').hasAttribute('data-open'));
+      assert(await t.toggle.isHidden());
       await filmClose.scrollIntoViewIfNeeded();
       if (touch) await filmClose.tap(); else await filmClose.press('Enter');
       await t.page.evaluate(() => window.scrollTo(0, 0));
       await t.page.clock.fastForward(16000);
       await t.state('paused'); await t.requestCount(2);
+      assert(await t.toggle.isVisible());
       await t.finish();
-      passed(`${name}: open YouTube player keeps scrolled-in hero paused; Close resumes unless user-paused`);
+      passed(`${name}: open YouTube player hides hero toggle and keeps scrolled-in hero paused; Close resumes unless user-paused`);
     }
 
     if (name === 'desktop') {
@@ -394,14 +399,16 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await filmPlay.click();
       await t.page.waitForFunction(() => document.querySelector('#film-player').hasAttribute('data-open'));
       await t.state('poster'); await t.poster(); await t.requestCount(1);
+      assert(await t.toggle.isHidden());
       assert(await t.page.locator('#hero-video').evaluate(v => v.paused && !v.querySelector('source').hasAttribute('src')));
       await t.page.clock.fastForward(16000);
       await t.state('poster'); await t.requestCount(1);
       await filmClose.click();
       await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
+      assert(await t.toggle.isVisible());
       await t.play(); await t.requestCount(2);
       await t.finish();
-      passed('desktop 1440x1200: Play pauses visible hero immediately; Close resumes it without scrolling');
+      passed('desktop 1440x1200: Play pauses visible hero and hides toggle immediately; Close restores both without scrolling');
     }
 
     {

@@ -749,8 +749,10 @@ leaves the list open in headless Chromium.
   with `data-open` and moves focus into the iframe. While the player is
   open, a discreet **Close player** button (`.film-close`) appears in
   `.film-meta` (hidden at rest and without JavaScript, styled in `--mist`
-  like the external link, left-aligned on desktop while `.film-status` is
-  hidden so **Watch on YouTube** stays anchored).
+  like the external link, left-aligned while `.film-status` is hidden so
+  **Watch on YouTube** stays anchored). Up to 500 px wide, the `4K, 85
+  seconds` suffix hides while **Close player** is open in the normal state
+  so both controls share one 44 px row without jumping the layout.
 - Activating **Close player** destroys the iframe, cancels the 12-second
   loading timer, clears `data-open`, `aria-busy` and any slow-load status/
   Reload button, restores **Play the film** and returns focus to it.
@@ -758,9 +760,13 @@ leaves the list open in headless Chromium.
 - `hero-playback.js` observes `data-open` on `#film-player` (like
   `#gallery[open]`) and gates `allowed()` and `awaitingPoster()` on it,
   pausing and aborting background video decoding whenever the YouTube
-  player is open (including on tall screens or when scrolling up). Closing
-  the player lets the hero resume as usual unless user-paused, errored,
-  blocked, held, reduced-motion or out of view.
+  player is open (including on tall screens or when scrolling up). While
+  the player is open, `.motion-toggle` and `.hero-status` are hidden
+  (`.hero-controls` keeps `min-height: 46px` so the hero foot does not
+  shift) so no inert Play button is shown or able to clear `userPaused`.
+  Closing the player restores the control and lets the hero resume as
+  usual unless user-paused, errored, blocked, held, reduced-motion or out
+  of view.
 - There are no YouTube/ytimg/googlevideo requests before Play. The preview
   retains the exact hero poster URL. No-JS visitors keep the ordinary link;
   reduced-motion users can still explicitly play this separate film.

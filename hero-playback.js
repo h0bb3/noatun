@@ -64,7 +64,8 @@
     // t291: a long rebuffer keeps the frozen film frame under the loading line;
     // the poster returns only before the first frame, on pause and on failure.
     video.hidden = !(state === 'playing' || (state === 'loading' && active && active.shown));
-    toggle.hidden = motion.matches;
+    const player = playerOpen();
+    toggle.hidden = motion.matches || player;
     // The icon and the accessible name must describe the same action, even while waiting.
     const action = state === 'error' ? 'Retry' :
       state === 'loading' && message ? 'Cancel' :
@@ -72,7 +73,7 @@
     toggle.dataset.action = action.toLowerCase();
     toggle.title = toggle.textContent = action + ' background video';
     status.textContent = message;
-    status.hidden = !message || motion.matches;
+    status.hidden = !message || motion.matches || player;
   }
   function setState(next, text = '') { state = next; message = text; render(); }
   function stop() {
