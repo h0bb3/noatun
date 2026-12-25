@@ -411,6 +411,9 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       assert.deepEqual(await page.locator('.gallery-stage img').boundingBox(), beforePicture,
         `${name}: copy feedback must not move the picture`);
       assert.equal(await page.evaluate(() => window.copiedText), url('great-white'));
+      // Clicking or tapping the confirmation pill must not close the viewer or fit a zoomed picture.
+      if (touch) await copyStatus.tap(); else await copyStatus.click();
+      assert(await page.locator('#gallery').evaluate(el => el.open), `${name}: clicking the copy pill must not close the viewer`);
       await page.screenshot({ path: resolve(output, `${name}-gallery-copied.png`), scale: 'css' });
       // Confirmation stays for ~2.5 s, restarts on repeat copy, then resets cleanly.
       await page.clock.runFor(2400);
@@ -427,6 +430,17 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       assert(await copyButton.evaluate(el => !el.classList.contains('is-copied')));
       assert.deepEqual(await toolbarBoxes(), beforeToolbar);
       assert.deepEqual(await page.locator('.gallery-stage img').boundingBox(), beforePicture);
+      // Tapping/clicking the copy pill while zoomed must keep zoom intact.
+      await page.locator('.gallery-zoom-in').click();
+      assert(await page.locator('.gallery-stage').evaluate(el => el.classList.contains('is-zoomed')));
+      await activate(copyButton);
+      assert.equal(await copyStatus.textContent(), 'Link copied');
+      if (touch) await copyStatus.tap(); else await copyStatus.click();
+      assert(await page.locator('#gallery').evaluate(el => el.open));
+      assert(await page.locator('.gallery-stage').evaluate(el => el.classList.contains('is-zoomed')),
+        `${name}: clicking the copy pill while zoomed must not fit the picture`);
+      await page.keyboard.press('0');
+      assert(await page.locator('.gallery-stage').evaluate(el => !el.classList.contains('is-zoomed')));
       // Navigating before the timer expires clears feedback immediately.
       await activate(copyButton);
       assert.equal(await copyStatus.textContent(), 'Link copied');

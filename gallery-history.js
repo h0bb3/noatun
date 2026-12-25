@@ -700,7 +700,7 @@
       return;
     }
     if (event.target === picture) { toggleZoom(event); return; }
-    if (event.target.closest('button, input, label, .gallery-caption, .gallery-zoom')) return;
+    if (event.target.closest('button, input, label, .gallery-caption, .gallery-zoom, .gallery-copy-status')) return;
     // The preview passes gestures to the stage. Only its empty margins close.
     const preview = stage.querySelector('canvas')?.getBoundingClientRect();
     if (preview && event.clientX >= preview.left && event.clientX <= preview.right &&

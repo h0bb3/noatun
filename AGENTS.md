@@ -459,9 +459,11 @@ An inconclusive result over an image would otherwise pass unnoticed.
 - **Copy image link** (an icon button with that `aria-label` and `title`; it switches to
   a check mark and **Link copied**) uses Clipboard API when available. Success shows
   a floating **Link copied** status pill (`role="status"`, kept in the DOM when empty
-  with clip-path hiding so screen readers announce updates) below the toolbar for 2.5 s
-  without shifting toolbar controls or the image, then resets the icon, tooltip and label;
-  a repeat copy restarts the timer, and switching images or closing clears it immediately (t1132).
+  with clip-path hiding and `pointer-events: none` so screen readers announce updates;
+  clicking/tapping the visible pill does not close the viewer or fit a zoomed image)
+  below the toolbar for 2.5 s without shifting toolbar controls or the image, then resets
+  the icon, tooltip and label; a repeat copy restarts the timer, and switching images or
+  closing clears it immediately (t1132).
   Denial or missing API reveals a selected, readonly field for manual copy. Arrow, Home and
   End keys in that field edit the selection rather than switching images. Late clipboard
   results (resolve or reject) are ignored after a new selection or close, just like late image responses.
