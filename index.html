@@ -178,7 +178,7 @@
              border: 0; background: #02090d; color: var(--foam); overflow: hidden; }
   .gallery::backdrop { background: rgba(2,10,14,.8); }
   .gallery-shell { position: relative; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr);
-                   grid-template-rows: auto minmax(0, 1fr) auto; }
+                   grid-template-rows: auto minmax(min(40%, 120px), 1fr) auto; container-type: size; }
   .gallery-toolbar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px; }
   .gallery-picker { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px;
                     min-height: 44px; margin-right: auto; padding: 2px 34px 2px 14px; font-size: 1rem; line-height: 1.4;
@@ -190,6 +190,11 @@
                            background: var(--deep); color: var(--foam); }
   .gallery-count { min-width: 5.6ch; text-align: center; font-size: .875rem; color: var(--mist);
                    font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* In short windows with large text the picker can occupy three lines.
+     Keep its accessible name and show the count and chevron on one line. */
+  @container (width < 16rem) and (height < 19rem) {
+    .gallery-picker-name { position: absolute; clip-path: inset(50%); }
+  }
   @media (max-width: 359px) {
     .gallery-picker { column-gap: 5px; padding-inline: 8px 24px; }
     .gallery-picker::after { right: 10px; }
@@ -228,27 +233,45 @@
     .gallery-shell { --half-photo: calc(100vw * 9 / 32);
                      --arrow-offset: clamp(0px, 50% - 24px, var(--half-photo) + 40px); }
     .gallery .gallery-nav { position: relative; top: var(--arrow-offset); }
-    /* With large text, borrow space above the photo for the 48px controls
-       and an 8px gap. Never move the top of the photo outside the stage. */
+    /* Borrow space above the photo first. Only shrink it if the full
+       stage cannot fit the 48px controls and an 8px gap as well. */
     .gallery-stage:not(.is-zoomed) img {
+      width: min(100cqw, (100cqh - 56px) * 16 / 9);
       --margin: calc(50cqh - var(--half-photo));
-      position: relative; bottom: clamp(0px, 56px - var(--margin), var(--margin));
+      position: relative; bottom: clamp(0px, 56px - var(--margin), 28px);
     }
     /* Keep Retry between the arrows and the status above them. */
     .gallery-notice:has(.gallery-retry:not([hidden])) {
       bottom: calc(50% - var(--arrow-offset) - 24px); padding-bottom: 6px; align-content: end;
     }
     .gallery-notice:has(canvas) { justify-content: end; }
-    @container (height < 9rem) {
-      .gallery-status { font-size: clamp(16px, 11cqh, .95rem); line-height: 1.4; }
-    }
   }
-  .gallery-bottom { min-height: 0; overflow: auto; padding: 10px 20px 18px; text-align: center; }
-  .gallery-caption { margin: 0; color: var(--mist); font-size: 1rem; letter-spacing: .04em; line-height: 1.5; }
+  @container (height < 9rem) {
+    .gallery-status { font-size: clamp(16px, 11cqh, .95rem); line-height: 1.4; }
+    .gallery .gallery-retry { line-height: 1.4; }
+  }
+  @media (width < 720px) and (orientation: landscape) {
+    .gallery-notice { padding-inline: 64px; }
+  }
+  .gallery-bottom { min-height: 0; overflow: auto; scroll-padding-block: 8px; padding: 10px 20px 18px; text-align: center; }
+  /* Size the row to the tallest caption at the current width and text size.
+     Only the selected caption belongs in the live region. */
+  .gallery-captions { display: grid; color: var(--mist); font-size: 1rem; letter-spacing: .04em;
+                      line-height: 1.5; overflow-wrap: anywhere; text-wrap: balance; }
+  .gallery-captions > * { grid-area: 1 / 1; }
+  .gallery-captions > span { visibility: hidden; }
+  .gallery-caption { margin: 0; align-content: center; }
   .gallery-link { max-width: 520px; margin: 10px auto 0; text-align: left; }
   .gallery-link label { display: block; margin-bottom: 4px; font-size: .8rem; color: var(--mist); }
   .gallery-link input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid rgba(233,247,246,.25);
                         border-radius: 6px; background: rgba(11,51,64,.6); color: var(--foam); font: inherit; font-size: .85rem; }
+  @container (height < 16rem) {
+    .gallery-bottom { padding-inline: 10px; }
+    .gallery-captions { line-height: 1.4; letter-spacing: normal; }
+    .gallery-link { margin-top: 8px; }
+    .gallery-link label { position: absolute; clip-path: inset(50%); }
+    .gallery-link input { display: block; line-height: 1.2; padding-block: 4px; }
+  }
   @media (min-width: 720px) {
     .gallery-toolbar { padding: 14px 16px 6px; }
     .gallery-stage { padding: 0 88px; }
@@ -259,6 +282,7 @@
   }
   @media (max-height: 500px) {
     .gallery-toolbar { padding-top: 2px; padding-bottom: 0; }
+    .gallery-toolbar button:focus-visible { outline-offset: -3px; }
     .gallery-notice:has(canvas) { gap: 8px; padding-block: 8px; }
     .gallery-bottom { padding-top: 4px; padding-bottom: 8px; }
   }
@@ -568,7 +592,7 @@
     <header class="gallery-toolbar">
       <h2 class="gallery-title visually-hidden" id="gallery-title">Noatun in pictures</h2>
       <label class="gallery-picker">
-        Choose picture
+        <span class="gallery-picker-name">Choose picture</span>
         <span class="gallery-count" aria-hidden="true"></span>
         <select autocomplete="off"></select>
       </label>
@@ -585,9 +609,11 @@
     </div>
     <button class="gallery-nav gallery-next" type="button" aria-label="Next image"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="gallery-bottom">
-      <p class="gallery-caption" id="gallery-caption" aria-live="polite" aria-atomic="true">
-        <span class="gallery-position visually-hidden"></span><span class="gallery-description"></span>
-      </p>
+      <div class="gallery-captions">
+        <p class="gallery-caption" id="gallery-caption" aria-live="polite" aria-atomic="true">
+          <span class="gallery-position visually-hidden"></span><span class="gallery-description"></span>
+        </p>
+      </div>
       <div class="gallery-link" hidden>
         <label for="gallery-link-value">Copy this link</label>
         <input id="gallery-link-value" type="text" readonly>

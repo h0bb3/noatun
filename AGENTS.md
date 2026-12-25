@@ -796,6 +796,27 @@ the last line over the buttons with 200% text at 360 × 640. At
 the entire notice. Size the status to fit there and leave space for
 the Retry focus ring.
 
+### Changing captions with large text (t1076)
+
+At 320 × 568 with 200% root text, changing from the great white to
+Hammerheads used to move both arrows down 76px. The second tap zoomed
+the new photo or closed the viewer on a 404. Measure both buttons from
+the first picture, even when opening on a short caption. Test repeated
+presses at fixed coordinates in both directions.
+
+All twelve thumbnail labels share one grid cell with the visible caption.
+Their hidden text still participates in layout, so the tallest wrapping
+sets the height again after rotation or a font change. Keep those labels
+outside the live region. Only the selected caption and position should
+be announced. Opening or dismissing the manual link field can still
+resize the stage independently of the caption.
+
+In short windows with large text, the picker can otherwise consume three
+lines above the image. Keep the count and chevron visible and the full
+accessible name. At 320 × 390, check the copy field's focus ring and
+the whole 16:9 picture together. Once the space above the photo runs
+out, fit it within the stage height minus 56px for the arrows and gap.
+
 ## Published-file receipt (t263, t310)
 
 - `tools/check_published.py --commit <rev>` is the documented last

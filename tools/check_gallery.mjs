@@ -184,12 +184,14 @@ async function checkPortraitArrows() {
   await count(page, 1);
   const stage = page.locator('.gallery-stage');
   const prev = page.locator('.gallery-prev'), next = page.locator('.gallery-next');
+  const arrows = () => Promise.all([prev.boundingBox(), next.boundingBox()]);
+  const tap = box => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   async function checkButtons() {
     const photo = await stage.locator('img').boundingBox();
     const view = await stage.boundingBox();
-    assert(photo.y >= view.y, 'The fitted photo stays inside the stage');
-    for (const button of [prev, next]) {
-      const box = await button.boundingBox();
+    assert(photo.height > 0 && photo.y >= view.y - .1 && photo.x >= view.x && photo.x + photo.width <= view.x + view.width &&
+      Math.abs(photo.height - photo.width * 9 / 16) < 1, 'The whole fitted photo stays inside the stage');
+    for (const box of await arrows()) {
       assert(box.width >= 44 && box.height >= 44 && box.y >= photo.y + photo.height &&
         box.y + box.height <= view.y + view.height, `Arrow must fit below the photo: ${JSON.stringify({ box, photo, view })}`);
     }
@@ -207,30 +209,77 @@ async function checkPortraitArrows() {
   // Only 52px remain below the photo when the caption wraps in DejaVu Sans.
   await page.setViewportSize({ width: 320, height: 390 });
   await checkButtons();
-  await page.setViewportSize({ width: 320, height: 568 });
-  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
-  await checkButtons();
-  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   assert.deepEqual(errors, []);
   passed('Portrait arrows clear the fitted picture, tail taps zoom and fit, both arrows wrap');
 
   // Two distinct presses at the same point must still browse if the
   // intervening image fails. A locator tap would follow a moving arrow.
-  await page.setViewportSize({ width: 390, height: 844 });
-  const box = await next.boundingBox();
-  const browse = () => page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-  await page.route('**/img/hammerheads.webp', route => route.fulfill(missingImage), { times: 1 });
-  await browse();
-  await page.locator('.gallery-retry').waitFor();
-  assert(await stage.locator('canvas').isVisible());
-  assert.deepEqual(await next.boundingBox(), box, 'A failed image must not move Next');
-  await page.waitForTimeout(400); // Beyond the 300ms double-tap window.
-  await browse();
+  const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
+  for (const [width, height, size] of [[390, 844, '100%'], [320, 568, '200%']]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+    await picker.selectOption('great-white');
+    await count(page, 1);
+    await checkButtons();
+    const start = await arrows();
+    await page.route('**/img/hammerheads.webp', route => route.fulfill(missingImage), { times: 1 });
+    await tap(start[1]);
+    await page.locator('.gallery-retry').waitFor();
+    assert(await stage.locator('canvas').isVisible());
+    assert.deepEqual(await arrows(), start, 'A failed image must not move either arrow');
+    await page.waitForTimeout(400); // Beyond the 300ms double-tap window.
+    await tap(start[1]);
+    await count(page, 3);
+    assert.equal(page.url(), new URL('#image-longship', origin).href);
+    passed(`Portrait Next stays under the finger through a failed image and preview at ${width}px, ${size}`);
+  }
+
+  // Start on a short caption. Reserving extra space only after the first
+  // long caption appears would still lose the second press on Previous.
+  const start = await arrows();
+  for (const n of [2, 1, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]) {
+    await tap(start[0]);
+    await count(page, n);
+    await checkButtons();
+    assert.deepEqual(await arrows(), start, `Caption ${n} moved the arrows`);
+    const caption = await page.locator('.gallery-description').boundingBox();
+    assert(caption.y >= start[0].y + start[0].height && caption.y + caption.height <= 568,
+      `Caption ${n} must fit below the controls`);
+  }
+  assert.doesNotMatch(await page.locator('.gallery-bottom').ariaSnapshot(), /Hammerheads/,
+    'Only the current caption belongs in the accessibility tree');
+  await tap(start[1]);
+  await count(page, 2);
+  await page.waitForTimeout(1200);
+  await tap(start[1]);
   await count(page, 3);
-  assert.equal(page.url(), new URL('#image-longship', origin).href);
+  passed('At 200% text both arrows stay under the finger across all twelve captions');
+
+  await page.evaluate(denyClipboard);
+  await picker.selectOption('great-white');
+  await count(page, 1);
+  await page.locator('.gallery-copy').tap();
+  const field = page.getByRole('textbox', { name: 'Copy this link' });
+  await field.waitFor();
+  await checkButtons();
+  await page.setViewportSize({ width: 568, height: 320 });
+  const landscape = await stage.locator('img').boundingBox();
+  assert(landscape.height > 0 && landscape.x >= (await prev.boundingBox()).x + 48 &&
+    landscape.x + landscape.width <= (await next.boundingBox()).x, 'Rotated picture fits between the arrows');
+  await page.setViewportSize({ width: 320, height: 390 });
+  await checkButtons();
+  assert(await field.evaluate(el => el === document.activeElement));
+  const input = await field.boundingBox();
+  assert(input.y >= 7 && input.y + input.height + 7 <= 390, 'Manual copy focus ring must fit');
+  await next.tap();
+  await count(page, 2);
+  assert(await field.isHidden());
+  await checkButtons();
+  await page.setViewportSize({ width: 320, height: 568 });
+  assert.deepEqual(await arrows(), start, 'Restore the original arrow positions after rotation and copy');
   assert.deepEqual(errors.filter(error => !/Failed to load resource:.*404/.test(error)), []);
   await context.close();
-  passed('Portrait Next stays under the finger through a failed image and preview');
+  passed('Large text, rotation and manual copy keep the fitted photo and navigation accessible');
 }
 
 async function checkZoomResize(phone) {

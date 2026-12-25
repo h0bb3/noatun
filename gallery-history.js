@@ -9,6 +9,7 @@
   const status = gallery.querySelector('.gallery-status');
   const count = gallery.querySelector('.gallery-count');
   const picker = gallery.querySelector('.gallery-picker select');
+  const captions = gallery.querySelector('.gallery-captions');
   const position = gallery.querySelector('.gallery-position');
   const caption = gallery.querySelector('.gallery-description');
   const close = gallery.querySelector('.gallery-close');
@@ -418,7 +419,9 @@
   // Keep the original v1 thumbnail keys. About links open the same pictures
   // but must return to the text even after navigation and a reload.
   links.forEach((link, index) => {
-    picker.add(new Option(link.querySelector('span').textContent, link.dataset.galleryId));
+    const label = link.querySelector('span');
+    picker.add(new Option(label.textContent, link.dataset.galleryId));
+    captions?.append(label.cloneNode(true));
     bindOpener(link, index, link.dataset.galleryId);
   });
   document.querySelectorAll('a[data-gallery-open]').forEach(link => {
