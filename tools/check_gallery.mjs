@@ -418,6 +418,7 @@ async function checkZoomResize(phone) {
 
 async function checkAll() {
   if (process.argv[2] !== '--functional') await checkReports();
+  if (process.argv[2] === '--reports') return;
   await checkPortraitArrows();
   await checkZoomSteps({ setup, origin, output, passed, loaded });
   await checkZoomResize(true);
@@ -610,6 +611,67 @@ async function checkAll() {
     if (touch) await press(...backdrop); else await page.mouse.click(2, 2);
     await closed(page, 0);
     passed(`${name}: an outside click dismisses just the list, the next backdrop click closes the viewer`);
+
+    if (!touch) {
+      // Reproduce X11 after Space: only the release reaches the page.
+      // Keep the pointer on one target so pointerover cannot mask stale state.
+      for (const point of [centre, backdrop]) {
+        await link.click(); await count(page, 1);
+        await page.mouse.move(...point);
+        await picker.press('Space');
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+        assert(await picker.evaluate(el => el.matches(':open')));
+        await page.evaluate(() => {
+          function consume(event) { event.preventDefault(); event.stopPropagation(); }
+          for (const type of ['pointerdown', 'click']) {
+            window.addEventListener(type, consume, { once: true, capture: true });
+          }
+        });
+        await page.mouse.click(...point);
+        assert(await picker.evaluate(el => !el.matches(':open') && document.activeElement === el));
+        assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+        await page.mouse.click(...point);
+        if (point === centre) {
+          assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+          await page.keyboard.press('Escape');
+        }
+        await closed(page, 0);
+      }
+      passed('desktop: after Space and a lone outside release, the next click on the same spot zooms or closes');
+
+      const zoomed = () => stage.evaluate(el => el.classList.contains('is-zoomed'));
+      const open = () => picker.evaluate(el => el.matches(':open'));
+      for (const dismissal of ['drag', 'space', 'escape']) {
+        await link.click(); await count(page, 1);
+        const box = await picker.boundingBox();
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        if (dismissal === 'drag') {
+          // Releasing over the picture leaves the list open here.
+          await page.mouse.down();
+          await page.mouse.move(...centre);
+          await page.mouse.up();
+          assert(await open());
+        } else {
+          await picker.focus();
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+          await page.keyboard.press('Space');
+        }
+        if (dismissal === 'escape') {
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          assert(await open());
+          await page.keyboard.down('Escape'); // Already closed: this click belongs to the picture.
+        } else {
+          await page.mouse.click(...centre);
+          assert(!await open());
+          assert(!await zoomed(), `${dismissal}: the first outside click only dismisses the list`);
+        }
+        await page.mouse.click(...centre);
+        if (dismissal === 'escape') await page.keyboard.up('Escape');
+        assert(await zoomed(), `${dismissal}: the next click zooms`);
+        await page.keyboard.press('Escape'); await closed(page, 0);
+      }
+      passed('desktop: a click right after Space, Escape or a drag from the picker dismisses or zooms, never both');
+    }
 
     // Neither a loss of focus nor a cancelled press will produce a dismissal click.
     // The very next action must still zoom, browse or close on the first attempt.

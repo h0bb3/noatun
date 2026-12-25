@@ -679,6 +679,16 @@ before the list opens. In either case the next press belongs to the
 viewer. Clearing the picker state on blur must still leave an outside
 click already in progress suppressed.
 
+After opening with Space, X11 can deliver just a pointer release
+outside the list, with no press or click (t829). Test a second click
+on the same spot. Moving to a different element can hide a stale
+open state. Also switch windows with the pointer parked on Next and
+click without moving. No pointer or focus event reliably signals that
+the list closed in this case. Only observe `:open` while it is open.
+Sample it on `pointerover` and release as well. A click can follow Space
+or Escape within a frame, and dragging from the picker to the picture
+leaves the list open in headless Chromium.
+
 ## Hero playback recovery (t228)
 
 - `hero-playback.js` owns poster/loading/playing/paused/blocked/error states.
@@ -1429,6 +1439,9 @@ done
 For release validation keep using `CHROMIUM=/usr/bin/chromium npm test`.
 It also runs the load budget, negative delivery fixtures, readability and
 axe. Keep the timed load budget away from concurrent local stress runs.
+To run just those, use `npm test -- --reports`. Together with
+`--functional` it covers the full set. Parallel runs need separate
+checkouts because each run replaces the files in `.local/gallery-qa/`.
 Site checks runs the full set once per push or PR. For ten independent
 jobs on one commit, manually dispatch Site checks with `repeat` checked.
 Each job keeps its own artifact and a failure never retries or cancels
