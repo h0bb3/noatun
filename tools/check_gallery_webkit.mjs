@@ -1,7 +1,66 @@
-// WebKit coverage for the gallery's layout, tap handling and keyboard focus.
+// WebKit coverage for gallery history, layout, tap handling and keyboard focus.
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { missingImage } from './recovery_fixtures.mjs';
+import { denyClipboard, missingImage } from './recovery_fixtures.mjs';
+
+async function checkHistoryLimit({ setup, origin, loaded, passed }) {
+  for (const direct of [false, true]) {
+    const { context, page, errors } = await setup({ reducedMotion: 'reduce' });
+    await page.addInitScript(denyClipboard);
+    await page.goto(origin + (direct ? '/#image-great-white' : '/#pictures'));
+    if (!direct) await page.locator('[data-gallery-id="great-white"]').click();
+    await loaded(page);
+    const original = await page.evaluate(() => [history.length, history.state]);
+    // Spend the rest of the real WebKit quota outside the gallery. Issue
+    // the clicks in one task so a hashchange cannot arrive between them.
+    const pending = await page.evaluate(() => {
+      for (let i = 0; i < 101; i++) {
+        try { history.replaceState(history.state, ''); }
+        catch (error) {
+          if (error.name !== 'SecurityError') throw error;
+          break;
+        }
+        if (i === 100) throw new Error('Expected the WebKit history limit');
+      }
+      const next = document.querySelector('.gallery-next');
+      for (let i = 0; i < 11; i++) next.click();
+      document.querySelector('.gallery-copy').click();
+      return location.hash;
+    });
+    assert.notEqual(pending, '#image-night', 'Copy while the address is still catching up');
+    const night = origin + '/#image-night';
+    await page.waitForURL(night);
+    await loaded(page);
+    assert.equal(await page.locator('.gallery-picker select').inputValue(), 'night');
+    assert.equal(await page.locator('#gallery-link-value').inputValue(), night);
+    assert.deepEqual(await page.evaluate(() => [history.length, history.state]), original);
+    // Close with another write pending. It must not reopen the dialog or
+    // overwrite the previous page. Forward should recover the final choice.
+    await page.evaluate(() => {
+      const prev = document.querySelector('.gallery-prev');
+      for (let i = 0; i < 10; i++) prev.click();
+      document.querySelector('.gallery-close').click();
+    });
+    await page.locator('#gallery').waitFor({ state: 'hidden' });
+    await page.waitForTimeout(350);
+    assert.equal(await page.evaluate(() => location.hash), direct ? '' : '#pictures');
+    assert(await page.locator('[data-gallery-id="great-white"]').evaluate(el => el === document.activeElement));
+    if (direct) {
+      // The quota is shared with pushState. Without a new history entry
+      // an ordinary link must still take the visitor to its full picture.
+      await page.locator('[data-gallery-id="great-white"]').click();
+      await page.waitForURL(origin + '/img/great-white.webp');
+    } else {
+      await page.goForward();
+      await page.waitForURL(origin + '/#image-hammerheads');
+      await loaded(page);
+      assert.deepEqual(await page.evaluate(() => [history.length, history.state]), original);
+    }
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed(`WebKit with full history quota: copy and close during rapid changes from ${direct ? 'direct link' : 'thumbnail'}`);
+  }
+}
 
 async function checkLayout(page, state) {
   const viewport = { x: 0, y: 0, ...page.viewportSize() };
@@ -226,6 +285,7 @@ async function checkDesktopFocus({ setup, origin, output, passed, loaded }) {
 
 export async function checkGalleryWebKit(options) {
   const { setup, origin, output, passed, loaded } = options;
+  await checkHistoryLimit(options);
   await checkDoubleTaps(options, 390, 844);
   await checkDoubleTaps(options, 844, 390);
   await checkDesktopFocus(options);

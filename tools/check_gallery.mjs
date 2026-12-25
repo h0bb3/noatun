@@ -8,7 +8,7 @@ import { constants, createReadStream } from 'node:fs';
 import { resolve, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
-import { checkGalleryHistory } from './check_gallery_history.mjs';
+import { checkGalleryHistory, checkRapidHistory } from './check_gallery_history.mjs';
 import { checkGalleryOpeners } from './check_gallery_openers.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
 import { checkFilmPlayer } from './check_film_player.mjs';
@@ -128,6 +128,7 @@ try {
   }
   if (webkitOnly) {
     const { checkGalleryWebKit } = await import('./check_gallery_webkit.mjs');
+    await checkRapidHistory({ setup, origin, passed, loaded, closed });
     await checkPortraitArrows();
     await checkGalleryWebKit({ setup, origin, output, passed, loaded });
   } else if (readabilityOnly) await readability();
@@ -742,5 +743,6 @@ async function checkAll() {
   await checkHeroPlayback({ setup, origin, root, output, passed });
   await checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed });
   await checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed });
+  await checkRapidHistory({ setup, origin, passed, loaded, closed });
   console.log(JSON.stringify(results, null, 2));
 }

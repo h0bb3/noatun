@@ -419,6 +419,36 @@ An inconclusive result over an image would otherwise pass unnoticed.
   suites. Its controlled requests verify history during 404/timeout/retry and
   pending loads, with no neighbour requests. See `docs/t206-gallery-history.md`.
 
+### Holding a gallery arrow in WebKit (t1078)
+
+Playwright WebKit 27.2 counts pushState and replaceState together.
+Opening the great white from its tile used one of 100 calls per ten
+seconds. With ArrowRight every 35 ms the 100th press threw SecurityError
+and left Orcas selected. Use real time for this test. The browser's
+quota clock is independent of Playwright's page clock.
+
+Show every selection immediately and copy from that selection. Only
+the address bar can lag. After eight quick changes, allow one write
+per 150 ms. Releasing a held arrow can use the next interval early.
+Keep that allowance across openings. Save the last choice before an
+owned Close goes Back, and discard pending writes on history traversal
+or direct Close. A delayed write must never change the preceding page.
+
+Back before keyup can leave the entry's URL one or more pictures behind.
+WebKit and Chromium keep the same NavigationHistoryEntry object across
+Back and Forward within a document. Remember the pending selection on
+that entry only, so returning shows the last choice without fetching
+the superseded image. Another visit to the same URL is a different entry.
+Without the Navigation API, traversal uses the last saved fragment.
+
+If the quota is already spent, WebKit retains history.state when
+location.replace changes just the fragment. Removing the fragment
+entirely this way reloads the document, so use a bare # for this rare
+direct Close. Ignore the fallback's queued hashchange when the address
+is already accounted for. It can otherwise undo a newer selection.
+The WebKit test spends the quota first and issues several clicks in
+one task to exercise that ordering.
+
 ### Opening pictures from About (t971)
 
 Only `.shots` defines the gallery IDs, captions and order. Each About

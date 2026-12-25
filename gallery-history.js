@@ -19,6 +19,10 @@
   const linkValue = gallery.querySelector('#gallery-link-value');
   const stateKey = 'noatunGallery';
   const loadTimeout = 15000;
+  const historyInterval = 150;
+  const pendingSelections = new WeakMap();
+  let nextWrite = -Infinity;
+  let writeTimer;
   let pendingLoad;
   let retryCount = 0;
   let current = 0;
@@ -298,13 +302,18 @@
     if (!location.hash || location.hash === baseHash) restoreOpener(focusVisible);
   }
   function syncLocation() {
+    cancelWrite();
     const focusVisible = closing?.focusVisible;
     closing = null;
     escapeDown = false;
     lastHash = location.hash;
     const index = selectedIndex();
-    if (index >= 0) openImage(index);
-    else closeImage(focusVisible);
+    if (index < 0) return closeImage(focusVisible);
+    // Back can interrupt a burst before keyup. On Forward recover only
+    // this entry's pending choice, without loading its older image first.
+    const pending = pendingSelections.get(window.navigation?.currentEntry);
+    openImage(pending ?? index);
+    if (pending !== undefined) writeSelection();
   }
   function plainClick(event) {
     return event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
@@ -349,6 +358,34 @@
     }
     watchNextPress();
   }
+  function cancelWrite() {
+    clearTimeout(writeTimer);
+    writeTimer = undefined;
+  }
+  function replaceURL(url) {
+    try {
+      history.replaceState(history.state, '', url);
+    } catch (error) {
+      if (error.name !== 'SecurityError') throw error;
+      // Other scripts can exhaust the shared allowance. WebKit retains
+      // the entry's state on fragment replacement. A bare # avoids a reload.
+      location.replace(url.hash || '#');
+    }
+    lastHash = location.hash;
+  }
+  function writeSelection() {
+    cancelWrite();
+    // A native traversal can have changed the URL before hashchange runs.
+    if (!gallery.open || location.hash !== lastHash) return;
+    pendingSelections.delete(window.navigation?.currentEntry);
+    const url = imageURL(current);
+    if (url.hash === lastHash) return;
+    // WebKit allows 100 push/replace calls in ten seconds. Allow eight
+    // immediate changes, then earn one more every 150 ms, leaving room
+    // for opening and closing. Only the URL waits, never the selection.
+    nextWrite = Math.max(nextWrite, performance.now() - 7 * historyInterval) + historyInterval;
+    replaceURL(url);
+  }
   function requestClose(event) {
     if (closing || !gallery.open) return;
     guardDoubleClick(event);
@@ -359,20 +396,24 @@
     else if (escapeDown) closing.focusVisible = true;
     if (ownedEntry()) {
       // Only a step created by a gallery opener has a known on-site predecessor.
+      if (writeTimer) writeSelection(); // Forward should recover the last choice.
       history.back();
     } else {
+      cancelWrite();
       const url = new URL(location.href);
       url.hash = '';
-      history.replaceState(history.state, '', url);
-      syncLocation();
+      replaceURL(url);
+      if (!location.hash) syncLocation();
     }
   }
   function navigate(index) {
     if (closing) return;
-    index = (index + links.length) % links.length;
-    history.replaceState(history.state, '', imageURL(index));
-    lastHash = location.hash;
     showImage(index);
+    const delay = nextWrite - performance.now();
+    if (delay <= 0) return writeSelection();
+    const entry = window.navigation?.currentEntry;
+    if (entry) pendingSelections.set(entry, current);
+    if (!writeTimer) writeTimer = setTimeout(writeSelection, Math.ceil(delay));
   }
   retry.addEventListener('click', event => {
     showImage(current, true);
@@ -404,12 +445,18 @@
     link.addEventListener('click', event => {
       // Modified clicks retain the normal open-in-new-tab behaviour.
       if (!plainClick(event)) return;
-      event.preventDefault();
-      if (closing) return;
-      history.pushState({...history.state, [stateKey]: {
+      if (closing) return event.preventDefault();
+      const state = {...history.state, [stateKey]: {
         version: 1, base: location.href, opener: key,
         scroll: [window.scrollX, window.scrollY], range: openerRange(link),
-      }}, '', imageURL(index));
+      }};
+      try {
+        history.pushState(state, '', imageURL(index));
+      } catch (error) {
+        if (error.name === 'SecurityError') return; // Follow the original WebP link.
+        throw error;
+      }
+      event.preventDefault();
       lastHash = location.hash;
       openImage(index);
       if (event.pointerType) focusControl(close, false);
@@ -483,7 +530,13 @@
     if (gesture?.id === event.pointerId) endGesture();
   });
   stage.addEventListener('dragstart', event => event.preventDefault());
-  gallery.addEventListener('keyup', () => { escapeDown = false; });
+  gallery.addEventListener('keyup', event => {
+    escapeDown = false;
+    // Settle a held arrow on release. Borrow at most one interval so a
+    // rapid series of separate down/up pairs is still rate limited.
+    if (writeTimer && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+        nextWrite - performance.now() <= historyInterval) writeSelection();
+  });
   window.addEventListener('blur', () => { escapeDown = false; });
   gallery.addEventListener('keydown', event => {
     escapeDown = event.key === 'Escape';
@@ -534,6 +587,10 @@
   window.addEventListener('popstate', () => {
     if (location.hash === lastHash) syncLocation();
   });
-  window.addEventListener('hashchange', syncLocation);
+  window.addEventListener('hashchange', () => {
+    // A fallback replacement also queues hashchange. Its old selection
+    // must not cancel a newer press waiting to update the same entry.
+    if (location.hash !== lastHash) syncLocation();
+  });
   syncLocation();
 })();
