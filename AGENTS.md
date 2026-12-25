@@ -458,11 +458,15 @@ owned Close goes Back, and discard pending writes on history traversal
 or direct Close. A delayed write must never change the preceding page.
 
 Back before keyup can leave the entry's URL one or more pictures behind.
-WebKit and Chromium keep the same NavigationHistoryEntry object across
-Back and Forward within a document. Remember the pending selection on
-that entry only, so returning shows the last choice without fetching
-the superseded image. Another visit to the same URL is a different entry.
-Without the Navigation API, traversal uses the last saved fragment.
+Remember the pending selection by NavigationHistoryEntry.id and forget
+it on write or disposal. Another visit to the same URL is a different
+entry. Without the Navigation API, traversal uses the last saved fragment.
+
+During t1090, WebKit 27.2 sometimes returned to the longship after the
+visitor had chosen Hammerheads. Garbage collection between Back and
+Forward changed the JavaScript wrapper while the entry ID stayed the
+same. A WeakMap lost the selection. Keep the requestGC() in the rapid
+history check to exercise this even when the browser has memory to spare.
 
 If the quota is already spent, WebKit retains history.state when
 location.replace changes just the fragment. Removing the fragment

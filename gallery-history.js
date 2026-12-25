@@ -25,7 +25,8 @@
   const stateKey = 'noatunGallery';
   const loadTimeout = 15000;
   const historyInterval = 150;
-  const pendingSelections = new WeakMap();
+  // WebKit can recreate the JS wrapper for the same entry after Back.
+  const pendingSelections = new Map();
   let nextWrite = -Infinity;
   let writeTimer;
   let pendingLoad;
@@ -355,7 +356,7 @@
     if (index < 0) return closeImage(focusVisible);
     // Back can interrupt a burst before keyup. On Forward recover only
     // this entry's pending choice, without loading its older image first.
-    const pending = pendingSelections.get(window.navigation?.currentEntry);
+    const pending = pendingSelections.get(window.navigation?.currentEntry?.id);
     openImage(pending ?? index);
     if (pending !== undefined) writeSelection();
   }
@@ -402,6 +403,9 @@
     }
     watchNextPress();
   }
+  function forgetSelection(event) {
+    pendingSelections.delete(event.target.id);
+  }
   function cancelWrite() {
     clearTimeout(writeTimer);
     writeTimer = undefined;
@@ -421,7 +425,7 @@
     cancelWrite();
     // A native traversal can have changed the URL before hashchange runs.
     if (!gallery.open || location.hash !== lastHash) return;
-    pendingSelections.delete(window.navigation?.currentEntry);
+    pendingSelections.delete(window.navigation?.currentEntry?.id);
     const url = imageURL(current);
     if (url.hash === lastHash) return;
     // WebKit allows 100 push/replace calls in ten seconds. Allow eight
@@ -456,7 +460,10 @@
     const delay = nextWrite - performance.now();
     if (delay <= 0) return writeSelection();
     const entry = window.navigation?.currentEntry;
-    if (entry) pendingSelections.set(entry, current);
+    if (entry) {
+      entry.addEventListener('dispose', forgetSelection, { once: true });
+      pendingSelections.set(entry.id, current);
+    }
     if (!writeTimer) writeTimer = setTimeout(writeSelection, Math.ceil(delay));
   }
   retry.addEventListener('click', event => {
