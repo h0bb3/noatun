@@ -12,6 +12,7 @@
   const zoomControls = gallery.querySelector('.gallery-zoom');
   const smaller = zoomControls.querySelector('.gallery-zoom-out');
   const larger = zoomControls.querySelector('.gallery-zoom-in');
+  const reset = zoomControls.querySelector('.gallery-zoom-fit');
   const magnification = zoomControls.querySelector('output');
   const maxLevel = 4;
   const captions = gallery.querySelector('.gallery-captions');
@@ -42,6 +43,8 @@
   let gesture = null;
   let touchStart = null;
   let zoom = null;
+  let wheelTravel = 0;
+  let wheelTime = -Infinity;
   let suppressClick = false;
   let pickerPressed = false;
   let pickerFrame = null;
@@ -94,13 +97,17 @@
   });
 
   function updateZoomControls(level, scale) {
+    wheelTravel = 0; // Part of a pinch must not carry over to a new scale or picture.
     // Keep a keyboard user inside the viewer when a limit disables their button.
-    if ((level === 0 && document.activeElement === smaller) ||
+    if ((level === 0 && [smaller, reset].includes(document.activeElement)) ||
         (level === maxLevel && document.activeElement === larger)) stage.focus({preventScroll: true});
     smaller.disabled = level === 0;
     larger.disabled = level === maxLevel;
     const label = `${Math.round(scale * 10) / 10}×`;
     if (magnification.value !== label) magnification.value = label;
+    reset.disabled = level === 0;
+    reset.textContent = label;
+    reset.setAttribute('aria-label', `Reset zoom from ${label}`);
     stage.setAttribute('aria-label', zoomControls.hidden ? 'Image' : level
       ? 'Zoomed image. Scroll or use arrow keys to pan. Press plus or minus to zoom, Enter to fit.'
       : 'Enlarged image. Select it or press Enter to zoom in. Use plus and minus to zoom in steps.');
@@ -134,6 +141,8 @@
   }
   stage.addEventListener('scroll', rememberPan);
   const stageResize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    // Larger text can take away the scale while it has focus.
+    if ([reset, document.body].includes(document.activeElement) && !reset.getClientRects().length) stage.focus({preventScroll: true});
     if (zoom && !sameStageSize() && stage.clientWidth && stage.clientHeight) placeZoom(zoom.level);
   });
   function placeZoom(level, point) {
@@ -171,7 +180,14 @@
     zoom = { level, fit, point, viewWidth, viewHeight, width, height, left, top, x, y };
     updateZoomControls(level, width / fit);
   }
-  function stepZoom(delta, event) {
+  // The image point under the pointer, or the nearest edge beside the picture.
+  function pointAt(event) {
+    const rect = picture.getBoundingClientRect(), view = stage.getBoundingClientRect();
+    const share = value => Math.min(1, Math.max(0, value));
+    return { x: share((event.clientX - rect.left) / rect.width), y: share((event.clientY - rect.top) / rect.height),
+      left: event.clientX - view.left, top: event.clientY - view.top };
+  }
+  function stepZoom(delta, event, point) {
     if (!zoomReady()) return;
     const level = (zoom?.level ?? 0) + delta;
     if (level < 0 || level > maxLevel) return;
@@ -180,21 +196,36 @@
     if (event?.detail) stage.focus({preventScroll: true});
     if (!level) return fitImage();
     rememberPan(); // A keyboard step can beat the next scroll event.
-    placeZoom(level, zoom?.point);
+    placeZoom(level, point ?? zoom?.point);
     stageResize?.observe(stage);
   }
   smaller.addEventListener('click', event => stepZoom(-1, event));
   larger.addEventListener('click', event => stepZoom(1, event));
+  reset.addEventListener('click', event => {
+    if (event.detail) stage.focus({preventScroll: true});
+    fitImage();
+  });
+  // Browsers report a trackpad pinch as a wheel with ctrlKey. Its small deltas
+  // add up to a step; a mouse notch passes the threshold and counts just once.
+  // The arrows lie over the picture, so include them. Keep the page itself
+  // from zooming at both limits too. An ordinary wheel still pans.
+  gallery.addEventListener('wheel', event => {
+    if (!event.ctrlKey || !zoomReady() || !event.target.closest('.gallery-stage, .gallery-nav')) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode ? 40 : 1); // Lines or pages, else pixels.
+    if (event.timeStamp - wheelTime > 300 || delta * wheelTravel < 0) wheelTravel = 0;
+    wheelTime = event.timeStamp;
+    wheelTravel += delta;
+    if (Math.abs(wheelTravel) < 30) return;
+    stepZoom(wheelTravel < 0 ? 1 : -1, null, pointAt(event));
+    wheelTravel = 0;
+    // As after a click, arrows should pan at once, but without a keyboard ring.
+    if (document.activeElement !== stage) stage.focus({preventScroll: true, focusVisible: false});
+  }, { passive: false });
   function toggleZoom(event) {
     if (zoom) return fitImage();
     if (!zoomReady()) return;
-    let point;
-    if (event) {
-      const rect = picture.getBoundingClientRect(), view = stage.getBoundingClientRect();
-      point = { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height,
-        left: event.clientX - view.left, top: event.clientY - view.top };
-    }
-    placeZoom(2, point);
+    placeZoom(2, event && pointAt(event));
     stageResize?.observe(stage);
     stage.focus({preventScroll: true});
   }

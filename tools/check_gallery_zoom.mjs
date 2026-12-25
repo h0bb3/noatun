@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 
 // Use the rendered bitmap, independent of the viewer's scroll and scale state.
 export async function checkZoomSteps({ setup, origin, output, passed, loaded }) {
-  for (const [width, height, text] of [[390, 844, 100], [1440, 1000, 100], [844, 390, 100], [320, 390, 200]]) {
+  for (const [width, height, text] of [[390, 844, 100], [1440, 1000, 100], [844, 390, 100], [320, 568, 100], [320, 390, 200]]) {
     const touch = width < 1000;
     const { context, page, errors } = await setup({ viewport: { width, height }, hasTouch: touch, isMobile: touch,
       deviceScaleFactor: touch ? 2 : 1, reducedMotion: 'reduce' });
@@ -14,6 +14,7 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     const picture = stage.locator('img');
     const plus = page.getByRole('button', { name: 'Zoom in', exact: true });
     const minus = page.getByRole('button', { name: 'Zoom out', exact: true });
+    const reset = page.locator('.gallery-zoom-fit');
     const press = button => touch ? button.tap() : button.click();
     const entry = () => page.evaluate(() => [location.href, history.length, history.state]);
     const original = await entry();
@@ -22,7 +23,7 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     const view = await stage.boundingBox();
     const fit = await picture.boundingBox();
     const toolbar = () => page.locator('.gallery-toolbar :is(select, button)').evaluateAll(controls =>
-      controls.map(el => el.getBoundingClientRect().toJSON()));
+      controls.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().toJSON()));
     const buttons = await toolbar();
     let right = 0;
     for (const box of buttons) {
@@ -42,6 +43,12 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
       assert.equal(await plus.isDisabled(), level === 4);
       assert.equal(await stage.evaluate(el => el.classList.contains('is-zoomed')), level > 0);
       assert.equal(await page.locator('.gallery-zoom output').textContent(), `${Math.round(img.width / fit.width * 10) / 10}×`);
+      const label = await page.locator('.gallery-zoom output').textContent();
+      assert.equal(await reset.textContent(), label);
+      assert.equal(await reset.getAttribute('aria-label'), `Reset zoom from ${label}`);
+      assert.equal(await reset.isDisabled(), level === 0);
+      // Only the narrow viewer at 200% text has no room for the scale.
+      assert.equal(await reset.isVisible(), text === 100);
       assert.deepEqual(await toolbar(), buttons);
       if (level === 0) assert.deepEqual(img, fit);
       if (widths[level]) near(img.width, widths[level]);
@@ -116,6 +123,35 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     }
     await page.keyboard.press('0');
     await check(0);
+    if (text === 100) {
+      for (const level of [1, 4]) {
+        for (let step = 0; step < level; step++) await press(plus);
+        await check(level);
+        await press(reset);
+        await check(0);
+        assert(await stage.evaluate(el => el === document.activeElement));
+      }
+      await press(plus);
+      await reset.press('Enter');
+      await check(0);
+      assert(await stage.evaluate(el => el === document.activeElement));
+    }
+    if (width === 390) {
+      // Doubling the text hides the scale. Focus must stay in the viewer.
+      const resize = size => page.evaluate(async size => {
+        document.documentElement.style.fontSize = size;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, size);
+      await press(plus);
+      await reset.focus();
+      await resize('200%');
+      assert(await reset.isHidden());
+      assert(await stage.evaluate(el => el === document.activeElement));
+      await page.keyboard.press('0');
+      await resize('');
+      await check(0);
+    }
+    if (!touch) await checkWheel({ page, stage, picture, view, check });
     await page.keyboard.press('=');
     await check(1);
     await page.keyboard.press('Space');
@@ -134,4 +170,96 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     await context.close();
     passed(`Zoom ${width}×${height}, ${text}%: ${widths.map(Math.round).join(' → ')}px, point, pan, fit, focus and reset`);
   }
+}
+
+// Ctrl+wheel is also how browsers report a trackpad pinch.
+async function checkWheel({ page, stage, picture, view, check }) {
+  await page.evaluate(() => {
+    window.wheels = [];
+    window.addEventListener('wheel', event => wheels.push(event.defaultPrevented));
+  });
+  let sent = 0;
+  const wheel = async delta => {
+    await page.mouse.wheel(0, delta);
+    await page.waitForFunction(count => wheels.length >= count, ++sent);
+    return page.evaluate(() => wheels.at(-1));
+  };
+  const size = () => page.evaluate(() => [innerWidth, devicePixelRatio, visualViewport.scale]);
+  const before = await size();
+  const fit = await picture.boundingBox();
+  const x = Math.round(fit.x + fit.width * .3), y = Math.round(fit.y + fit.height * .4);
+  // The picture point under the pointer stays there on each step, except
+  // where an edge or a centred short axis decides the position.
+  const under = async level => {
+    const old = await picture.boundingBox();
+    return async () => {
+      const img = await check(level);
+      const place = (at, start, length, next, origin, room) => next <= room ? origin + (room - next) / 2
+        : Math.min(origin, Math.max(origin + room - next, at - (at - start) / length * next));
+      for (const [got, want] of [
+        [img.x, place(x, old.x, old.width, img.width, view.x, view.width)],
+        [img.y, place(y, old.y, old.height, img.height, view.y, view.height)],
+      ]) assert(Math.abs(got - want) <= 2, `Wheel step ${level}: expected ${want}, got ${got}`);
+    };
+  };
+  await page.mouse.move(x, y);
+  await page.keyboard.down('Control');
+  for (const level of [1, 2, 3, 4]) {
+    const verify = await under(level);
+    assert.equal(await wheel(-120), true);
+    await verify();
+  }
+  assert.equal(await wheel(-120), true, 'The page must not zoom at the largest step');
+  await check(4);
+  await page.keyboard.up('Control');
+  assert.equal(await wheel(60), false, 'An ordinary wheel keeps its native pan');
+  await check(4);
+  await page.keyboard.down('Control');
+  for (const level of [3, 2, 1, 0]) {
+    assert.equal(await wheel(120), true);
+    await check(level);
+  }
+  assert.equal(await wheel(120), true, 'The page must not zoom out from the whole picture');
+  await check(0);
+  // Pinch deltas are small. A pause or a change of direction starts over.
+  // The events share a task so a busy machine cannot stretch the gaps.
+  const pinch = deltas => stage.evaluate((el, deltas) => {
+    for (const deltaY of deltas) el.dispatchEvent(new WheelEvent('wheel',
+      { deltaY, ctrlKey: true, bubbles: true, cancelable: true, clientX: 700, clientY: 400 }));
+  }, deltas);
+  await pinch([-10, -10, 10, -10, -10]);
+  await check(0);
+  await page.waitForTimeout(350);
+  await pinch([-10, -10]);
+  await check(0);
+  await page.waitForTimeout(350);
+  await pinch([-10, -10, -10]);
+  await check(1);
+  await page.waitForTimeout(350);
+  await pinch([10, 10, 10]);
+  await check(0);
+  // Half a step must not carry over when another control changes the scale.
+  await page.locator('.gallery-zoom-in').click();
+  await stage.evaluate(el => {
+    const half = () => el.dispatchEvent(new WheelEvent('wheel',
+      { deltaY: -15, ctrlKey: true, bubbles: true, cancelable: true, clientX: 700, clientY: 400 }));
+    half();
+    document.querySelector('.gallery-zoom-fit').click();
+    half();
+  });
+  await check(0);
+  sent = await page.evaluate(() => wheels.length);
+  // The arrows cover the edges of the picture. Beside it, use its edge.
+  const next = await page.locator('.gallery-next').boundingBox();
+  await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2);
+  assert.equal(await wheel(-120), true);
+  await check(1);
+  assert.equal(await wheel(120), true);
+  await check(0);
+  // Outside the picture area the browser's own zoom is left alone.
+  await page.mouse.move(view.x + view.width / 2, view.y / 2);
+  assert.equal(await wheel(-120), false);
+  await check(0);
+  await page.keyboard.up('Control');
+  assert.deepEqual(await size(), before);
 }

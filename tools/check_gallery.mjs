@@ -503,9 +503,10 @@ async function checkAll() {
       assert(box.x >= 0 && box.x + box.width <= viewport.width);
     }
     await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
-    // Icon buttons only. The scale between minus and plus is a readout.
-    assert.equal(await page.locator('#gallery button:visible').count(), 6);
-    assert.equal(await page.locator('#gallery button:visible').evaluateAll(buttons => buttons.filter(b => b.textContent.trim()).length), 0);
+    // Icon buttons only, apart from the scale between minus and plus.
+    assert.equal(await page.locator('#gallery button:visible').count(), 7);
+    assert.deepEqual(await page.locator('#gallery button:visible').evaluateAll(buttons =>
+      buttons.map(b => b.textContent.trim()).filter(Boolean)), ['1×']);
     const stage = page.locator('.gallery-stage');
     const picture = page.locator('.gallery-stage img');
     // The fitted picture is the clickable target; its box keeps the 16:9 delivery ratio.

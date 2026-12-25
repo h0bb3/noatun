@@ -347,6 +347,23 @@ down to 164px. Comparing the next step to the request gave a 2.20px
 error. The visible point moved only 0.84px. Check the pan and the
 subsequent zoom separately against the same 2px limit.
 
+### Pinch on a trackpad and reset (t1117)
+
+Chromium and Firefox report a trackpad pinch as wheel events with
+`ctrlKey`, the same as Ctrl+wheel. Over the picture and its arrows they
+step through the t1090 levels around the pointer. Pinch deltas are
+small, so 30px in one direction makes a step. A mouse notch of about
+120px still makes only one. Prevent the event at both limits too, or
+the page starts zooming there. Leave the ordinary wheel, touch pinch and
+browser zoom over the toolbar and caption alone. Desktop Safari sends its own gesture
+events for a pinch and is not covered.
+
+The visible scale is a button that fits the picture. It is disabled at
+1× and keeps its width. A separate visually hidden `output` announces
+the scale, because assistive technology ignores live regions inside a
+button. Where large text leaves no room, remove the button rather than
+clip it, so Tab never lands on something invisible.
+
 ## Reproducible browser checks (t186)
 
 - Use Node.js 20+ and npm. From a clean clone run `npm ci`, then
@@ -1442,6 +1459,8 @@ axe. Keep the timed load budget away from concurrent local stress runs.
 To run just those, use `npm test -- --reports`. Together with
 `--functional` it covers the full set. Parallel runs need separate
 checkouts because each run replaces the files in `.local/gallery-qa/`.
+Run `test_render_hero.py` in the foreground. A shell script's `&` makes
+its children ignore SIGINT, and the interrupt test then times out.
 Site checks runs the full set once per push or PR. For ten independent
 jobs on one commit, manually dispatch Site checks with `repeat` checked.
 Each job keeps its own artifact and a failure never retries or cancels
