@@ -424,8 +424,12 @@
       history.replaceState(history.state, '', url);
     } catch (error) {
       if (error.name !== 'SecurityError') throw error;
-      // Other scripts can exhaust the shared allowance. WebKit retains
-      // the entry's state on fragment replacement. A bare # avoids a reload.
+      // Other scripts can exhaust the shared allowance. A bare # avoids a
+      // reload on direct Close. Stop its native jump to the top, which
+      // WebKit can apply again when a pending image finally loads.
+      if (!url.hash) window.navigation?.addEventListener('navigate', event => {
+        if (event.hashChange && event.canIntercept) event.intercept({ scroll: 'manual', focusReset: 'manual' });
+      }, { once: true });
       location.replace(url.hash || '#');
     }
     lastHash = location.hash;

@@ -215,10 +215,16 @@
   });
   motion.addEventListener('change', sync);
   document.addEventListener('visibilitychange', sync);
-  // The dialog covers the hero without changing its intersection. Read geometry
-  // after gallery-history has restored the opener's scroll position on close.
-  new MutationObserver(() => syncViewport()).observe(gallery, { attributes: true, attributeFilter: ['open'] });
-  new IntersectionObserver(([entry]) => syncViewport(entry.isIntersecting)).observe(hero);
+  // The dialog can cover a visible hero. Sample its position on close and
+  // start a fresh observation so a trip to Pictures and back in one frame
+  // cannot leave playback stuck with an offscreen measurement.
+  const viewport = new IntersectionObserver(([entry]) => syncViewport(entry.isIntersecting));
+  if (!gallery.open) viewport.observe(hero);
+  new MutationObserver(() => {
+    if (gallery.open) viewport.unobserve(hero);
+    else viewport.observe(hero);
+    syncViewport();
+  }).observe(gallery, { attributes: true, attributeFilter: ['open'] });
   function posterSettled() {
     if (posterReady || posterWaiting) return;
     posterWaiting = true;

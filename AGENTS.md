@@ -463,9 +463,18 @@ request at the top. Browser Back after a manual hash change can still
 return to a playing hero. Entries from Pictures and About keep their
 original opener and reading position, including after reload.
 
-The hero cancellation tests open a picture by changing the hash.
-Scroll back to the hero after Escape to test resume, explicit pause
-and blocked playback with the film actually in view.
+Observe hero intersection only while the dialog is closed. Returning
+to the top in the same frame as Close can otherwise leave the hero
+marked offscreen even when Play is pressed. Chromium never observed
+it leaving the viewport, so it reports no change on return. The
+playback test scrolls back just after the dialog observer runs.
+
+With the history quota exhausted, WebKit 27.2 can scroll back to the
+top on a bare `#` even after hashchange and two animation frames if
+an image is still loading. The right tile still has focus. Intercept
+only that direct Close navigation for manual scrolling and focus.
+An intercepted replacement can clear history.state, so keep ordinary
+fragment replacements for image changes and entries with an opener.
 
 ### Holding a gallery arrow in WebKit (t1078)
 

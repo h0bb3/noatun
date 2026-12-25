@@ -5,7 +5,7 @@ import { routeLog } from './route_log.mjs';
 import { denyClipboard } from './recovery_fixtures.mjs';
 
 // Measure before any interaction can scroll the focused tile into view.
-async function checkSharedTile(page, id) {
+export async function checkSharedTile(page, id) {
   const box = await page.locator(`[data-gallery-id="${id}"]`).evaluate(link => {
     const { top, bottom, height } = link.getBoundingClientRect();
     const nav = document.querySelector('.site-nav').getBoundingClientRect().bottom;
