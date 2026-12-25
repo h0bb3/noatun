@@ -128,6 +128,7 @@ try {
   }
   if (webkitOnly) {
     const { checkGalleryWebKit } = await import('./check_gallery_webkit.mjs');
+    await checkPortraitArrows();
     await checkGalleryWebKit({ setup, origin, output, passed, loaded });
   } else if (readabilityOnly) await readability();
   else await checkAll();
@@ -169,6 +170,41 @@ async function checkReports() {
   ]) await check().catch(error => { console.error(error); failed.push(error); });
   if (failed.length) throw failed.length === 1 ? failed[0] : new AggregateError(failed, failed.map(error => error.message).join('; '));
   await checkLoadBudgetFailures({ setup, origin, root, output, passed });
+}
+
+async function checkPortraitArrows() {
+  const { context, page, errors } = await setup({ viewport: { width: 390, height: 844 },
+    isMobile: true, hasTouch: true, deviceScaleFactor: 2, reducedMotion: 'reduce' });
+  const url = new URL('#image-great-white', origin).href;
+  await page.goto(url);
+  await count(page, 1);
+  const stage = page.locator('.gallery-stage');
+  const prev = page.locator('.gallery-prev'), next = page.locator('.gallery-next');
+  async function checkButtons() {
+    const photo = await stage.locator('img').boundingBox();
+    const view = await stage.boundingBox();
+    for (const button of [prev, next]) {
+      const box = await button.boundingBox();
+      assert(box.width >= 44 && box.height >= 44 && box.y >= photo.y + photo.height &&
+        box.y + box.height <= view.y + view.height, `Arrow must fit below the photo: ${JSON.stringify({ box, photo, view })}`);
+    }
+  }
+  await checkButtons();
+  // The old Previous button intercepted the great white's tail here.
+  await page.touchscreen.tap(46, 428);
+  assert.equal(page.url(), url);
+  assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+  await page.touchscreen.tap(46, 428);
+  assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+  await prev.tap(); await count(page, 12);
+  await next.tap(); await count(page, 1);
+  assert.equal(page.url(), url);
+  // Only 52px remain below the photo when the caption wraps in DejaVu Sans.
+  await page.setViewportSize({ width: 320, height: 390 });
+  await checkButtons();
+  assert.deepEqual(errors, []);
+  await context.close();
+  passed('Portrait arrows clear the fitted picture, tail taps zoom and fit, both arrows wrap');
 }
 
 async function checkZoomResize(phone) {
@@ -300,6 +336,7 @@ async function checkZoomResize(phone) {
 
 async function checkAll() {
   if (process.argv[2] !== '--functional') await checkReports();
+  await checkPortraitArrows();
   await checkZoomResize(true);
   await checkZoomResize(false);
   await checkGalleryOpeners({ setup, origin, output, passed, loaded });

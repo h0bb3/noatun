@@ -443,6 +443,16 @@ even when the current fragment names a different picture. A direct
   horizontal space for its inset keyboard outline even before focus so
   wrapping stays stable. The separate film control keeps its own styling.
 
+### Wrapped About links in WebKit (t1069)
+
+Playwright WebKit 27.2 needs `-webkit-box-decoration-break: clone`
+before the standard property. At 844 × 390 on Windows the unprefixed
+rule alone left zero space after “Viking” and before “longship”.
+Compare each link fragment with a Range around its text. With the
+prefix the two gaps were 3px and 2px, enough for the inset outline,
+and the paragraph stayed 140px high. If the system font keeps the
+link on one line, narrow the paragraph only for the wrapped-link test.
+
 ### Double-clicks and double-taps across the dialog (t991, t1002, t1003, t1039)
 
 The second press can land on the empty stage, decoded picture or a
@@ -734,9 +744,9 @@ history or starting media requests.
   85 seconds**. Slow-load recovery: see t229.
 - Gallery viewer: an opaque full-window dialog (#02090d). Top row: counter
   (`1 / 12`, aria-hidden; screen readers get "Image 1 of 12:" in the live
-  caption), a link icon (copy) and × (Close). Round 48px chevron buttons sit
-  over the image edges (prev before the image region and next after it in
-  DOM/Tab order). The caption is small, centred at the bottom.
+  caption), a link icon (copy) and × (Close). Round 48px chevron buttons
+  flank the image region in DOM/Tab order (see t1063 for portrait).
+  The caption is small, centred at the bottom.
 - Zoom has no button. Click/tap on the picture toggles zoom at that point;
   Enter/Space on the focused image region zooms at the centre; arrows pan
   while the zoomed region is focused. Mouse drag pans a zoomed picture
@@ -759,6 +769,19 @@ history or starting media requests.
   assert all three.
 - Before/after screenshots (390 px and desktop) were shown to the owner in
   circus; `.local/gallery-qa/` regenerates current ones with `npm test`.
+
+### Portrait gallery arrows (t1063)
+
+Below 720px the fitted photo can use the whole width. In portrait,
+offset both arrows from the centre of their grid row by half the
+16:9 photo height plus a gap and half a button. Limit the offset
+against the actual row height. At 320 × 390 the wrapped caption in
+DejaVu Sans leaves just 52px below the photo. Reserving an extra 8px
+put 4px of each button on the photo. Keep the targets steady through
+loading and zoom. At 390 × 844, returning Previous to the centre on
+zoom would put it back under the finger on the shark's tail at
+(46, 428). The second tap should fit the photo. The error layout
+keeps its side controls clear of the message and Try again.
 
 ## Published-file receipt (t263, t310)
 
