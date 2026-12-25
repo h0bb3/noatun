@@ -44,7 +44,7 @@
   let zoom = null;
   let suppressClick = false;
   let pickerPressed = false;
-  let pickerOpen = false;
+  let pickerFrame = null;
   gallery.hidden = false;
 
   function imageURL(index) {
@@ -229,7 +229,7 @@
   function showImage(index, retrying = false) {
     resetLoad();
     resetCopy();
-    pickerOpen = false;
+    cancelPicker();
     current = (index + links.length) % links.length;
     const link = links[current];
     const thumbnail = link.querySelector('img');
@@ -484,17 +484,21 @@
     guardDoubleClick(event); // Bind to the new attempt, even if it fails immediately.
   });
   picker.addEventListener('change', () => navigate(picker.selectedIndex));
-  // The native list may already be closed by the time an outside press
-  // reaches the page. Remember it at activation, including keyboard opening.
+  // An outside press can arrive after :open clears. Remember the open
+  // state between frames, but watch only while the list is open: a window
+  // switch can dismiss it without blur, click or pointer movement.
   const supportsOpen = CSS.supports('selector(select:open)');
-  function syncPicker() {
-    pickerOpen = supportsOpen && picker.matches(':open');
+  function stopPickerWatch() {
+    if (pickerFrame !== null) cancelAnimationFrame(pickerFrame);
+    pickerFrame = null;
   }
-  // A system window switch can close the popup without a page blur.
-  // Sample it again when the pointer returns, before the next press.
-  gallery.addEventListener('pointerover', syncPicker);
+  function syncPicker() {
+    stopPickerWatch();
+    if (supportsOpen && picker.matches(':open')) pickerFrame = requestAnimationFrame(syncPicker);
+  }
   function cancelPicker() {
-    pickerPressed = pickerOpen = false;
+    stopPickerWatch();
+    pickerPressed = false;
   }
   picker.addEventListener('pointercancel', cancelPicker);
   picker.addEventListener('blur', cancelPicker);
@@ -552,14 +556,18 @@
   }
   gallery.addEventListener('pointerdown', event => {
     pickerPressed = event.target === picker;
-    suppressClick = pickerOpen && !pickerPressed;
-    pickerOpen = false;
+    suppressClick = pickerFrame !== null && !pickerPressed;
+    stopPickerWatch();
     if (suppressClick) event.stopPropagation();
   }, true);
   // A system popup can consume the press and send only the release to
   // the page, followed by a click on the shared parent of both targets.
   gallery.addEventListener('pointerup', event => {
-    if (pickerPressed && event.target !== picker) suppressClick = true;
+    if (event.target !== picker) {
+      if (pickerPressed) suppressClick = true;
+      // Keyboard opening can also yield a lone release, with no press.
+      stopPickerWatch();
+    }
     pickerPressed = false;
   });
   stage.addEventListener('pointerdown', event => {
