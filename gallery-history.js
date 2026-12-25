@@ -97,6 +97,7 @@
   });
 
   function updateZoomControls(level, scale) {
+    wheelTravel = 0; // Part of a pinch must not carry over to a new scale or picture.
     // Keep a keyboard user inside the viewer when a limit disables their button.
     if ((level === 0 && [smaller, reset].includes(document.activeElement)) ||
         (level === maxLevel && document.activeElement === larger)) stage.focus({preventScroll: true});
@@ -140,6 +141,8 @@
   }
   stage.addEventListener('scroll', rememberPan);
   const stageResize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    // Larger text can take away the scale while it has focus.
+    if ([reset, document.body].includes(document.activeElement) && !reset.getClientRects().length) stage.focus({preventScroll: true});
     if (zoom && !sameStageSize() && stage.clientWidth && stage.clientHeight) placeZoom(zoom.level);
   });
   function placeZoom(level, point) {

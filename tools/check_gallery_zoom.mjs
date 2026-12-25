@@ -136,6 +136,21 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
       await check(0);
       assert(await stage.evaluate(el => el === document.activeElement));
     }
+    if (width === 390) {
+      // Doubling the text hides the scale. Focus must stay in the viewer.
+      const resize = size => page.evaluate(async size => {
+        document.documentElement.style.fontSize = size;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, size);
+      await press(plus);
+      await reset.focus();
+      await resize('200%');
+      assert(await reset.isHidden());
+      assert(await stage.evaluate(el => el === document.activeElement));
+      await page.keyboard.press('0');
+      await resize('');
+      await check(0);
+    }
     if (!touch) await checkWheel({ page, stage, picture, view, check });
     await page.keyboard.press('=');
     await check(1);
@@ -222,6 +237,16 @@ async function checkWheel({ page, stage, picture, view, check }) {
   await check(1);
   await page.waitForTimeout(350);
   await pinch([10, 10, 10]);
+  await check(0);
+  // Half a step must not carry over when another control changes the scale.
+  await page.locator('.gallery-zoom-in').click();
+  await stage.evaluate(el => {
+    const half = () => el.dispatchEvent(new WheelEvent('wheel',
+      { deltaY: -15, ctrlKey: true, bubbles: true, cancelable: true, clientX: 700, clientY: 400 }));
+    half();
+    document.querySelector('.gallery-zoom-fit').click();
+    half();
+  });
   await check(0);
   sent = await page.evaluate(() => wheels.length);
   // The arrows cover the edges of the picture. Beside it, use its edge.
