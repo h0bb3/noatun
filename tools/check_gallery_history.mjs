@@ -379,28 +379,80 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
     }
     {
       const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
+      await page.clock.install();
       await page.addInitScript(() => {
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
           writeText: async text => { window.copiedText = text; },
         }});
       });
       await page.goto(url('great-white')); await selected(page, 'great-white');
-      await activate(page.locator('.gallery-copy'));
+      const copyButton = page.locator('.gallery-copy');
+      const copyStatus = page.locator('.gallery-copy-status');
+      const toolbarBoxes = () => page.locator('.gallery-toolbar :is(select, button)').evaluateAll(controls =>
+        controls.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().toJSON()));
+      assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyStatus.getAttribute('role'), 'status');
+      assert.equal(await copyStatus.textContent(), '');
+      const beforeToolbar = await toolbarBoxes();
+      const beforePicture = await page.locator('.gallery-stage img').boundingBox();
+      await page.clock.pauseAt(Date.now());
+      await activate(copyButton);
       await page.getByRole('button', { name: 'Link copied', exact: true }).waitFor();
+      assert.equal(await copyButton.getAttribute('title'), 'Link copied');
+      assert.equal(await copyStatus.textContent(), 'Link copied');
+      assert(await copyStatus.isVisible());
+      const badge = await copyStatus.boundingBox();
+      const toolbarRect = await page.locator('.gallery-toolbar').boundingBox();
+      assert(badge.width > 20 && badge.height > 16 && badge.x >= 0 && badge.y >= toolbarRect.y + toolbarRect.height &&
+        badge.x + badge.width <= viewport.width && badge.y + badge.height <= viewport.height,
+        `${name}: copy badge must sit below toolbar inside viewport: ${JSON.stringify({ badge, toolbarRect, viewport })}`);
+      assert.deepEqual(await toolbarBoxes(), beforeToolbar, `${name}: copy feedback must not shift toolbar controls`);
+      assert.deepEqual(await page.locator('.gallery-stage img').boundingBox(), beforePicture,
+        `${name}: copy feedback must not move the picture`);
       assert.equal(await page.evaluate(() => window.copiedText), url('great-white'));
+      await page.screenshot({ path: resolve(output, `${name}-gallery-copied.png`), scale: 'css' });
+      // Confirmation stays for ~2.5 s, restarts on repeat copy, then resets cleanly.
+      await page.clock.runFor(2400);
+      assert.equal(await copyButton.getAttribute('aria-label'), 'Link copied');
+      assert.equal(await copyStatus.textContent(), 'Link copied');
+      await activate(copyButton);
+      await page.clock.runFor(2400);
+      assert.equal(await copyButton.getAttribute('aria-label'), 'Link copied');
+      assert.equal(await copyStatus.textContent(), 'Link copied');
+      await page.clock.runFor(200);
+      assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyStatus.textContent(), '');
+      assert(await copyButton.evaluate(el => !el.classList.contains('is-copied')));
+      assert.deepEqual(await toolbarBoxes(), beforeToolbar);
+      assert.deepEqual(await page.locator('.gallery-stage img').boundingBox(), beforePicture);
+      // Navigating before the timer expires clears feedback immediately.
+      await activate(copyButton);
+      assert.equal(await copyStatus.textContent(), 'Link copied');
+      await page.clock.resume();
       const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
       await picker.selectOption({ label: 'Night dive' }); await selected(page, 'night');
+      assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyStatus.textContent(), '');
       await activate(page.getByRole('button', { name: 'Copy image link', exact: true }));
       assert.equal(await page.evaluate(() => window.copiedText), url('night'));
       await picker.selectOption('great-white'); await selected(page, 'great-white');
+      await page.clock.runFor(3000);
+      assert.equal(await copyStatus.textContent(), '');
       await page.evaluate(denyClipboard);
-      await activate(page.locator('.gallery-copy'));
+      await activate(copyButton);
       const input = page.locator('#gallery-link-value');
       assert(await input.isVisible());
+      assert.equal(await copyStatus.textContent(), '');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
       assert.equal(await input.inputValue(), url('great-white'));
       assert(await input.evaluate(el => document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length));
       await page.keyboard.press('ArrowLeft');
-      assert.equal(page.url(), url('great-white'), 'Editing the manual link must not navigate');
+      await page.keyboard.press('End');
+      await page.keyboard.press('Home');
+      assert.equal(page.url(), url('great-white'), 'Arrow, Home and End in the manual link must not navigate');
       const box = await input.boundingBox();
       assert(box.y >= 0 && box.y + box.height <= viewport.height);
       for (const button of await page.locator('#gallery button:visible').all()) {
@@ -411,21 +463,29 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await activate(page.locator('.gallery-next')); await selected(page, 'hammerheads');
       assert(await input.isHidden());
       await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', {value: undefined, configurable: true}); });
-      await activate(page.locator('.gallery-copy'));
+      await activate(copyButton);
       assert.equal(await input.inputValue(), url('hammerheads'));
-      // A delayed clipboard denial belongs only to its own selected image/opening.
+      // A delayed clipboard resolution or denial belongs only to its own selected image/opening.
       await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', {value: {
-        writeText: () => new Promise((resolve, reject) => { window.rejectCopy = reject; }),
+        writeText: () => new Promise((resolve, reject) => { window.resolveCopy = resolve; window.rejectCopy = reject; }),
       }, configurable: true}); });
-      await activate(page.locator('.gallery-copy'));
+      await activate(copyButton);
       await activate(page.locator('.gallery-next')); await selected(page, 'longship');
       await page.evaluate(() => window.rejectCopy(new Error('Late denial')));
       assert(await input.isHidden());
-      assert.equal(await page.locator('.gallery-copy').getAttribute('aria-label'), 'Copy image link');
-      assert(await page.locator('.gallery-copy').evaluate(el => !el.classList.contains('is-copied')));
+      assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyStatus.textContent(), '');
+      assert(await copyButton.evaluate(el => !el.classList.contains('is-copied')));
+      await activate(copyButton);
+      await activate(page.locator('.gallery-next')); await selected(page, 'orca');
+      await page.evaluate(() => window.resolveCopy());
+      assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
+      assert.equal(await copyStatus.textContent(), '');
+      assert(await copyButton.evaluate(el => !el.classList.contains('is-copied')));
       assert.deepEqual(errors, []);
       await context.close();
-      passed(`${name}: clipboard success, rejection/missing API manual fallback, selection, stale copy rejection`);
+      passed(`${name}: clipboard confirmation, auto-reset, stable layout, manual fallback, stale copy isolation`);
     }
     {
       // Keep every thumbnail at 640w, so even a short-lived request for

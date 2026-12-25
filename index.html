@@ -179,7 +179,7 @@
   .gallery::backdrop { background: rgba(2,10,14,.8); }
   .gallery-shell { position: relative; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr);
                    grid-template-rows: auto minmax(min(40%, 120px), 1fr) auto; container-type: size; }
-  .gallery-toolbar { display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px; }
+  .gallery-toolbar { position: relative; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 8px 8px 4px; }
   .gallery-picker { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 0 10px;
                     min-height: 44px; margin-right: auto; padding: 2px 34px 2px 14px; font-size: 1rem; line-height: 1.4;
                     outline: 1px solid var(--line); outline-offset: -1px; border-radius: 22px; background: rgba(4,22,29,.5); }
@@ -218,6 +218,12 @@
   }
   .gallery-copied, .gallery-copy.is-copied svg:first-child { display: none; }
   .gallery-copy.is-copied .gallery-copied { display: block; color: var(--glow); }
+  .gallery-copy-status { position: absolute; top: calc(100% + 6px); right: 8px; max-width: calc(100% - 16px); margin: 0;
+                         padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
+                         background: var(--deep); color: var(--glow); font-size: .875rem; line-height: 1.4;
+                         pointer-events: none; }
+  .gallery-copy-status:empty { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden;
+                               clip-path: inset(50%); white-space: nowrap; }
   .gallery-stage { grid-row: 2; grid-column: 1; position: relative; min-height: 0; display: grid; place-items: center;
                    overflow: auto; overscroll-behavior: contain; outline-offset: -3px;
                    container-type: size; touch-action: pinch-zoom; }
@@ -288,6 +294,7 @@
   }
   @media (min-width: 720px) {
     .gallery-toolbar { padding: 14px 16px 6px; }
+    .gallery-copy-status { top: calc(100% + 4px); right: 16px; }
     .gallery-stage { padding: 0 88px; }
     .gallery-stage.is-zoomed { padding: 0; }
     .gallery-prev { margin-left: 24px; }
@@ -616,8 +623,9 @@
         <output class="visually-hidden" aria-label="Magnification">1×</output>
         <button class="gallery-zoom-in" type="button" aria-label="Zoom in" aria-controls="gallery-stage" title="Zoom in (+)"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       </div>
-      <button class="gallery-copy" type="button" aria-label="Copy image link"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-copied"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="gallery-copy" type="button" aria-label="Copy image link" title="Copy image link"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-copied"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="gallery-close" type="button" aria-label="Close" autofocus><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <p class="gallery-copy-status" role="status"></p>
     </header>
     <button class="gallery-nav gallery-prev" type="button" aria-label="Previous image"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="gallery-stage" id="gallery-stage" tabindex="0" role="region" aria-roledescription="image viewer" aria-label="Enlarged image. Select the image or press Enter to zoom; when zoomed, scroll or use arrow keys to pan.">

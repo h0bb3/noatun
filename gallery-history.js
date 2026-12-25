@@ -21,10 +21,12 @@
   const close = gallery.querySelector('.gallery-close');
   const retry = gallery.querySelector('.gallery-retry');
   const copy = gallery.querySelector('.gallery-copy');
+  const copyStatus = gallery.querySelector('.gallery-copy-status');
   const manualLink = gallery.querySelector('.gallery-link');
   const linkValue = gallery.querySelector('#gallery-link-value');
   const stateKey = 'noatunGallery';
   const loadTimeout = 15000;
+  const copyResetDelay = 2500;
   const historyInterval = 150;
   // WebKit can recreate the JS wrapper for the same entry after Back.
   const pendingSelections = new Map();
@@ -39,6 +41,7 @@
   let closing = null;
   let escapeDown = false;
   let copyAttempt = 0;
+  let copyTimer = null;
   let lastHash = location.hash;
   let gesture = null;
   let touchStart = null;
@@ -74,8 +77,14 @@
     copied(false);
   }
   function copied(done) {
+    clearTimeout(copyTimer);
+    copyTimer = null;
     copy.classList.toggle('is-copied', done);
-    copy.setAttribute('aria-label', done ? 'Link copied' : 'Copy image link');
+    const label = done ? 'Link copied' : 'Copy image link';
+    copy.setAttribute('aria-label', label);
+    copy.title = label;
+    copyStatus.textContent = done ? 'Link copied' : '';
+    if (done) copyTimer = setTimeout(() => copied(false), copyResetDelay);
   }
   copy.addEventListener('click', async () => {
     const attempt = ++copyAttempt;
@@ -640,7 +649,7 @@
     escapeDown = false;
     // Settle a held arrow on release. Borrow at most one interval so a
     // rapid series of separate down/up pairs is still rate limited.
-    if (writeTimer && (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+    if (writeTimer && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key) &&
         nextWrite - performance.now() <= historyInterval) writeSelection();
   });
   window.addEventListener('blur', () => { escapeDown = false; });
@@ -671,11 +680,15 @@
       toggleZoom();
       return;
     }
-    // Leave arrow keys to native scrolling when inspecting a zoomed image.
+    // Leave arrow, Home and End keys to native scrolling when inspecting a zoomed image.
     if (stage.classList.contains('is-zoomed') && document.activeElement === stage) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
       navigate(current + (event.key === 'ArrowRight' ? 1 : -1));
+    } else if (!event.shiftKey && (event.key === 'Home' || event.key === 'End')) {
+      event.preventDefault();
+      const target = event.key === 'Home' ? 0 : links.length - 1;
+      if (target !== current) navigate(target);
     }
   });
   // The viewer fills the window: a click on the picture zooms; a click on the
