@@ -47,6 +47,36 @@ function checkCloseFocus(page, ring) {
   return checkFocus(page.locator('.gallery-close'), ring);
 }
 
+async function checkWrappedLink(page, link, loaded) {
+  // WebKit on Windows wraps Viking longship at 844px. Other system
+  // fonts may need a narrower paragraph to exercise the same break.
+  await link.evaluate(el => {
+    if (el.getClientRects().length === 1) el.parentElement.style.maxWidth = el.offsetWidth - 10 + 'px';
+    el.scrollIntoView({ block: 'center' });
+  });
+  const fragments = () => link.evaluate(el => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getClientRects();
+    return [...el.getClientRects()].map((box, i) => ({
+      x: box.x, y: box.y + scrollY, width: box.width, height: box.height,
+      left: text[i].left - box.left, right: box.right - text[i].right,
+    }));
+  });
+  const before = await fragments();
+  assert.equal(before.length, 2, 'Exercise both fragments of Viking longship');
+  await page.keyboard.press('Enter');
+  await loaded(page);
+  await page.keyboard.press('Escape');
+  await page.locator('#gallery').waitFor({ state: 'hidden' });
+  await checkFocus(link, true, '2px');
+  const focused = await fragments();
+  assert.deepEqual(focused, before, 'Keyboard focus must preserve the line breaks and link geometry');
+  for (const { left, right } of focused) {
+    assert(left >= 2 && right >= 2, `No room for the inset focus ring: ${JSON.stringify(focused)}`);
+  }
+}
+
 async function checkReturnFocus({ setup, origin, output, passed, loaded }, width, height) {
   const touch = width !== 1440;
   const { context, page, errors } = await setup({ viewport: { width, height }, reducedMotion: 'reduce',
@@ -84,6 +114,10 @@ async function checkReturnFocus({ setup, origin, output, passed, loaded }, width
     await loaded(page);
     await press(page.locator('.gallery-close'));
     await returned(false);
+    if (section === 'about' && width === 844) {
+      await checkWrappedLink(page, link, loaded);
+      passed('WebKit: both lines of the About link leave room for the focus ring without reflow');
+    }
   }
   assert.deepEqual(errors, []);
   await context.close();

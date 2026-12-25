@@ -222,6 +222,13 @@
                           border-color: rgba(233,247,246,.14); background: rgba(4,22,29,.5); color: var(--foam); }
   .gallery-prev { justify-self: start; margin-left: 8px; }
   .gallery-next { justify-self: end; margin-right: 8px; }
+  @media (width < 720px) and (orientation: portrait) {
+    /* From the stage centre, clear half the 16:9 photo, a 16px gap and
+       half the button. Stop at the bottom of the stage on short screens. */
+    .gallery-shell:has(.gallery-retry[hidden]) .gallery-nav {
+      position: relative; top: clamp(0px, 50% - 24px, 100vw * 9 / 32 + 40px);
+    }
+  }
   .gallery-bottom { min-height: 0; overflow: auto; padding: 10px 20px 18px; text-align: center; }
   .gallery-caption { margin: 0; color: var(--mist); font-size: 1rem; letter-spacing: .04em; line-height: 1.5; }
   .gallery-link { max-width: 520px; margin: 10px auto 0; text-align: left; }
@@ -274,7 +281,8 @@
   .story p + p { margin-top: 1em; }
   main p a { padding-block: .25em; }
   /* Room inside each line fragment for the ring, without moving text on focus. */
-  main p:not(.filmlink) a { padding-inline: 3px; margin-inline: -1px; box-decoration-break: clone; }
+  main p:not(.filmlink) a { padding-inline: 3px; margin-inline: -1px;
+                            -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   main p:not(.filmlink) a:focus-visible { outline-width: 2px; outline-offset: -2px; text-decoration: none; }
   .story h3 { font-size: 1.75rem; line-height: 1.15; margin-bottom: 14px; }
   footer, .notes { display: grid; gap: 32px; }
