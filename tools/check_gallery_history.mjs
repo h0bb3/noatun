@@ -4,6 +4,76 @@ import { resolve } from 'node:path';
 import { routeLog } from './route_log.mjs';
 import { denyClipboard } from './recovery_fixtures.mjs';
 
+// Exercise the real history budget. Advancing a page clock cannot advance
+// WebKit's own ten-second window.
+export async function checkRapidHistory({ setup, origin, passed, loaded, closed }) {
+  for (const direct of [false, true]) {
+    const { context, page, errors } = await setup({ reducedMotion: 'reduce' });
+    const base = new URL('?gallery-test', origin).href;
+    const pictures = base + '#pictures';
+    const image = id => base + '#image-' + id;
+    await page.addInitScript(denyClipboard);
+    if (direct) {
+      await page.goto(origin + '/#about');
+      await page.goto(image('great-white'));
+    } else {
+      await page.goto(pictures);
+      await page.locator('[data-gallery-id="great-white"]').click();
+    }
+    await loaded(page);
+    const entry = () => page.evaluate(() => [history.length, history.state]);
+    const original = await entry();
+    const scroll = await page.evaluate(() => scrollY);
+    assert(await page.locator('.gallery-close').evaluate(el => el === document.activeElement));
+    await page.evaluate(() => {
+      window.choices = [];
+      window.fragmentChanges = 0;
+      window.addEventListener('hashchange', () => window.fragmentChanges++);
+      window.addEventListener('keydown', event => {
+        if (event.key === 'ArrowRight') window.choices.push(document.querySelector('.gallery-picker select').selectedIndex);
+      });
+    });
+    for (let i = 0; i < 110; i++) {
+      if (i) await page.waitForTimeout(35);
+      await page.keyboard.down('ArrowRight');
+    }
+    await page.keyboard.up('ArrowRight');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(await page.evaluate(() => window.choices), Array.from({ length: 110 }, (_, i) => (i + 1) % 12));
+    async function longship() {
+      await page.waitForURL(image('longship'));
+      await loaded(page);
+      assert.equal(await page.locator('.gallery-stage img').evaluate(img => img.src), new URL('img/longship.webp', base).href);
+      assert.equal(await page.locator('.gallery-picker select').inputValue(), 'longship');
+      assert.equal(await page.locator('.gallery-description').textContent(),
+        await page.locator('[data-gallery-id="longship"] span').textContent());
+      assert.deepEqual(await entry(), original);
+    }
+    await longship();
+    assert.equal(await page.evaluate(() => window.fragmentChanges), 0, 'Ordinary repeats should stay below the history limit');
+    await page.locator('.gallery-copy').click();
+    await page.locator('#gallery-link-value').waitFor();
+    assert.equal(await page.evaluate(() => window.deniedCopy), image('longship'));
+    assert.equal(await page.locator('#gallery-link-value').inputValue(), image('longship'));
+    await page.goBack();
+    if (direct) await page.waitForURL(origin + '/#about');
+    else {
+      await closed(page, 0);
+      assert.equal(page.url(), pictures);
+      assert.equal(await page.evaluate(() => scrollY), scroll);
+    }
+    await page.goForward();
+    await longship();
+    await page.locator('.gallery-close').click();
+    await closed(page, direct ? 2 : 0);
+    assert.equal(page.url(), direct ? base : pictures);
+    assert.equal(await page.evaluate(() => scrollY), scroll);
+    assert.deepEqual(errors, []);
+    await context.close();
+    passed(`110 ArrowRight presses from ${direct ? 'direct link' : 'thumbnail'}: every choice, link, Back, Forward and Close`);
+  }
+}
+
 export async function checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed }) {
   const ids = ['great-white', 'hammerheads', 'longship', 'orca', 'shark', 'whale',
     'manta', 'reef', 'statue', 'tholos', 'submarine', 'night'];
