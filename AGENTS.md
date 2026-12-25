@@ -341,6 +341,12 @@ Both browser suites run `tools/check_gallery_zoom.mjs` with Hammerheads.
 The resize and drag checks in `check_gallery.mjs` still use maximum zoom
 so both axes can scroll.
 
+Measure the actual pan before stepping. In WebKit at 320 × 390 and
+200% text a 197.609375px stage rounded a requested 164.71px scroll
+down to 164px. Comparing the next step to the request gave a 2.20px
+error. The visible point moved only 0.84px. Check the pan and the
+subsequent zoom separately against the same 2px limit.
+
 ## Reproducible browser checks (t186)
 
 - Use Node.js 20+ and npm. From a clean clone run `npm ci`, then

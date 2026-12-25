@@ -83,14 +83,20 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     // Step again in the very same task, before scroll events are delivered.
     await page.keyboard.press('-');
     const third = await check(3);
-    const cx = third.width > view.width * 1.15 ? .55 : .5;
-    const cy = third.height > view.height * 1.15 ? .55 : .5;
-    assert(cx !== .5 || cy !== .5);
-    await stage.evaluate((el, [x, y]) => {
+    const targetX = third.width > view.width * 1.15 ? .55 : .5;
+    const targetY = third.height > view.height * 1.15 ? .55 : .5;
+    assert(targetX !== .5 || targetY !== .5);
+    const panned = await stage.evaluate((el, [x, y]) => {
       const img = el.querySelector('img').getBoundingClientRect();
       el.scrollTo(x * img.width - el.clientWidth / 2, y * img.height - el.clientHeight / 2);
+      // WebKit can round the pan down before the next magnification.
+      const box = el.querySelector('img').getBoundingClientRect().toJSON();
       document.querySelector('.gallery-zoom-in').click();
-    }, [cx, cy]);
+      return box;
+    }, [targetX, targetY]);
+    centre(panned, targetX, targetY);
+    const cx = (view.x + view.width / 2 - panned.x) / panned.width;
+    const cy = (view.y + view.height / 2 - panned.y) / panned.height;
     centre(await check(4), cx, cy);
     await press(minus);
     centre(await check(3), cx, cy);
