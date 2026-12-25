@@ -1459,6 +1459,8 @@ axe. Keep the timed load budget away from concurrent local stress runs.
 To run just those, use `npm test -- --reports`. Together with
 `--functional` it covers the full set. Parallel runs need separate
 checkouts because each run replaces the files in `.local/gallery-qa/`.
+Run `test_render_hero.py` in the foreground. A shell script's `&` makes
+its children ignore SIGINT, and the interrupt test then times out.
 Site checks runs the full set once per push or PR. For ten independent
 jobs on one commit, manually dispatch Site checks with `repeat` checked.
 Each job keeps its own artifact and a failure never retries or cancels
