@@ -5,6 +5,7 @@
   const link = film.querySelector('.film-preview');
   const status = document.querySelector('.film-status');
   const reload = document.querySelector('.film-reload');
+  const close = document.querySelector('.film-close');
   const play = document.createElement('button');
   play.type = 'button';
   play.className = link.className;
@@ -16,6 +17,18 @@
     status.textContent = text;
     status.classList.toggle('is-shown', shown);
     reload.hidden = !shown;
+  }
+  function closePlayer() {
+    if (!current) return;
+    clearTimeout(current.timer);
+    current.frame.remove(); // Destroy the browsing context, including audio and timers.
+    current = null;
+    film.removeAttribute('data-open');
+    film.removeAttribute('aria-busy');
+    close.hidden = true;
+    say('');
+    play.hidden = false;
+    play.focus();
   }
   function showPlayer() {
     if (current) {
@@ -37,6 +50,8 @@
       say('');
     });
     play.hidden = true;
+    close.hidden = false;
+    film.setAttribute('data-open', '');
     film.setAttribute('aria-busy', 'true');
     say('Loading YouTube player…');
     attempt.timer = setTimeout(() => {
@@ -54,4 +69,5 @@
   reload.addEventListener('click', () => {
     if (current) showPlayer(); // One new iframe, only in response to this action.
   });
+  close.addEventListener('click', closePlayer);
 })();

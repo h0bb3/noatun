@@ -80,7 +80,7 @@
   .tag { min-height: 44px; letter-spacing: .11em; }
   .tag svg, .dive svg { flex: none; color: var(--glow); }
   .dive { flex-direction: column; padding: 5px 8px 0; }
-  .hero-controls { min-width: 0; display: flex; justify-content: end; align-items: center; gap: 12px; }
+  .hero-controls { min-width: 0; min-height: 46px; display: flex; justify-content: end; align-items: center; gap: 12px; }
   .hero-status { position: absolute; right: 0; bottom: calc(100% + 10px); max-width: 32ch; margin: 0;
                  padding: 8px 14px; background: var(--deep); font-size: .9rem; }
   .motion-toggle { display: flex; align-items: center; justify-content: center; flex: none; width: 46px; height: 46px; color: var(--foam);
@@ -167,8 +167,15 @@
                margin: 6px 0 0; font-size: .9rem; color: var(--mist); }
   .film-status { margin: 0 auto 0 0; }
   .film-status:not(.is-shown) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .film-reload { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--glow);
-                 text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
+  .film-reload, .film-close { min-height: 44px; padding: 0 2px; border: 0; background: none;
+                              text-decoration: underline; text-underline-offset: 3px; font-size: inherit; }
+  .film-reload { color: var(--glow); }
+  .film-close { color: var(--mist); text-decoration-color: rgba(159,198,200,.4); letter-spacing: .02em; }
+  .film-status:not(.is-shown) ~ .film-close { margin-right: auto; }
+  .film-meta :focus-visible { outline-offset: 2px; }
+  @media (max-width: 500px) {
+    .film-status:not(.is-shown) ~ .film-close:not([hidden]) ~ .filmlink span { display: none; }
+  }
   .filmlink { display: flex; align-items: center; min-height: 44px; margin: 0; letter-spacing: .02em; }
   .filmlink a { display: inline-flex; align-items: center; min-height: 44px; padding: 0;
                 color: var(--mist); text-decoration-color: rgba(159,198,200,.4); }
@@ -403,7 +410,7 @@
     .motion-toggle:hover { border-color: var(--glow); color: var(--glow); }
     .film-preview:hover img { opacity: .9; }
     .film-preview:hover .film-play { color: var(--glow); border-color: var(--glow); background: rgba(4,22,29,.55); }
-    .filmlink a:hover { color: var(--glow); text-decoration-color: currentColor; }
+    .filmlink a:hover, .film-close:hover { color: var(--glow); text-decoration-color: currentColor; }
     .gallery-picker:hover { outline-color: var(--glow); }
     .gallery button:where(:enabled):hover { color: var(--foam); background: rgba(233,247,246,.08); }
     .gallery .gallery-retry:hover { border-color: var(--glow); }
@@ -488,6 +495,7 @@
       <div class="film-meta">
         <p class="film-status" role="status"></p>
         <button class="film-reload" type="button" aria-controls="film-player" hidden>Reload player</button>
+        <button class="film-close" type="button" aria-controls="film-player" hidden>Close player</button>
         <p class="filmlink"><a href="https://youtu.be/LKpfEWuEbvA">Watch on YouTube</a> <span>4K, 85 seconds</span></p>
       </div>
     </div>

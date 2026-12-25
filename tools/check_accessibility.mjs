@@ -101,6 +101,7 @@ async function showState({ context, page, origin, state, loaded }) {
     }
     await page.waitForFunction(() => document.querySelector('.film')?.getAttribute('aria-busy') === 'false');
     assert.equal(await page.locator('.film-status').textContent(), '');
+    return checkControl(page, '.film-close', 'button', 'Close player');
   }
 }
 
@@ -122,13 +123,14 @@ export async function checkAccessibility({ setup, origin, root, output, passed, 
         // The player's iframe is YouTube's document; its element on our page is still checked.
         const result = await page.evaluate(contrast => window.axe.run(document, {
           iframes: false, resultTypes: contrast ? ['violations', 'passes'] : ['violations'],
-        }), state === 'gallery-error' || state === 'clipboard-copied');
+        }), state === 'gallery-error' || state === 'clipboard-copied' || state === 'player');
         const run = { width, state, url: page.url(), control, violations: [] };
-        if (state === 'gallery-error' || state === 'clipboard-copied') {
+        if (state === 'gallery-error' || state === 'clipboard-copied' || state === 'player') {
           // A skipped or inconclusive contrast check over an image is not a pass.
           const nodes = result.passes.find(rule => rule.id === 'color-contrast')?.nodes || [];
           run.contrast = {};
-          const selectors = state === 'gallery-error' ? ['.gallery-status', '.gallery-retry'] : ['.gallery-copy-status'];
+          const selectors = state === 'gallery-error' ? ['.gallery-status', '.gallery-retry'] :
+            state === 'clipboard-copied' ? ['.gallery-copy-status'] : ['.film-close'];
           for (const selector of selectors) {
             const node = nodes.find(node => node.target.includes(selector));
             run.contrast[selector] = node?.any.find(check => check.id === 'color-contrast')?.data?.contrastRatio ?? null;

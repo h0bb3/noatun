@@ -31,7 +31,7 @@ async function bodyFont(page) {
 
 // Runs in Chromium after fonts, lazy images and the enlarged picture settle.
 function measure({ width, state }) {
-  const scope = { gallery: '#gallery', retry: '.gallery-retry', reload: '.film-reload' }[state];
+  const scope = { gallery: '#gallery', retry: '.gallery-retry', close: '.film-meta', reload: '.film-meta' }[state];
   const root = scope ? document.querySelector(scope) : document.body;
   const scrollWidth = document.documentElement.scrollWidth;
   const overflow = [], clipped = [], copy = [], controls = [];
@@ -375,6 +375,8 @@ export async function checkReadability({ setup, origin, root, output, passed, lo
         await page.clock.install();
         await context.route('https://www.youtube-nocookie.com/**', () => {});
         await page.locator('.film-preview').click();
+        await page.locator('.film-close').waitFor();
+        report.runs.push(await page.evaluate(measure, { width, state: 'close' }));
         await page.clock.fastForward(12001);
         await page.locator('.film-reload').waitFor();
         report.runs.push(await page.evaluate(measure, { width, state: 'reload' }));

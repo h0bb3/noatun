@@ -1,6 +1,7 @@
 (() => {
   const hero = document.querySelector('.hero');
   const gallery = document.querySelector('#gallery');
+  const filmPlayer = document.querySelector('#film-player');
   let video = document.querySelector('#hero-video');
   const template = video.cloneNode(true);
   const toggle = document.querySelector('.motion-toggle');
@@ -52,17 +53,19 @@
   // Hold autoplay until that initial jump, without fetching a movie en route.
   let awaitingAnchor = !!initialTarget && !hero.contains(initialTarget) &&
     hero.getBoundingClientRect().bottom > 0 && initialTarget.getBoundingClientRect().top >= innerHeight;
+  const playerOpen = () => !!filmPlayer && filmPlayer.hasAttribute('data-open');
   // Autoplay is pending only on the poster: the button already offers Pause, as during loading.
-  const awaitingPoster = () => state === 'poster' && !posterReady && !held && !awaitingAnchor && !userPaused && !motion.matches;
+  const awaitingPoster = () => state === 'poster' && !posterReady && !held && !awaitingAnchor && !userPaused && !motion.matches && !playerOpen();
   const allowed = () => posterReady && !held && !awaitingAnchor && inView && !gallery.open &&
-    !document.hidden && !motion.matches && !userPaused;
+    !playerOpen() && !document.hidden && !motion.matches && !userPaused;
 
   function render() {
     hero.dataset.playback = state;
     // t291: a long rebuffer keeps the frozen film frame under the loading line;
     // the poster returns only before the first frame, on pause and on failure.
     video.hidden = !(state === 'playing' || (state === 'loading' && active && active.shown));
-    toggle.hidden = motion.matches;
+    const player = playerOpen();
+    toggle.hidden = motion.matches || player;
     // The icon and the accessible name must describe the same action, even while waiting.
     const action = state === 'error' ? 'Retry' :
       state === 'loading' && message ? 'Cancel' :
@@ -70,7 +73,7 @@
     toggle.dataset.action = action.toLowerCase();
     toggle.title = toggle.textContent = action + ' background video';
     status.textContent = message;
-    status.hidden = !message || motion.matches;
+    status.hidden = !message || motion.matches || player;
   }
   function setState(next, text = '') { state = next; message = text; render(); }
   function stop() {
@@ -226,6 +229,12 @@
     else viewport.observe(hero);
     syncViewport();
   }).observe(gallery, { attributes: true, attributeFilter: ['open'] });
+  if (filmPlayer) {
+    new MutationObserver(() => syncViewport()).observe(filmPlayer, {
+      attributes: true,
+      attributeFilter: ['data-open'],
+    });
+  }
   function posterSettled() {
     if (posterReady || posterWaiting) return;
     posterWaiting = true;
