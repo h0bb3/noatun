@@ -21,7 +21,7 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
       ['.gallery-close', 'Close (Esc)', 'Escape'],
       ['.gallery-zoom-out', 'Zoom out (−)', '-'],
       ['.gallery-zoom-fit', 'Show the whole picture (0)', '0'],
-      ['.gallery-zoom-in', 'Zoom in (+)', '+ ='],
+      ['.gallery-zoom-in', 'Zoom in (+)', 'Plus ='],
       ['.gallery-copy', 'Copy image link (C)', 'C'],
     ]) {
       const button = page.locator(selector);
@@ -185,6 +185,15 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     }), keys);
     assert.deepEqual(await composing(['+', '=', '-', '−', '0', 'Enter', ' ', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'c', 'C']),
       Array(13).fill(false));
+    await page.locator('.gallery-next').focus();
+    const composingTabPrevented = await page.locator('.gallery-next').evaluate(el => {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', isComposing: true, bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    assert.equal(composingTabPrevented, false);
+    assert(await page.locator('.gallery-next').evaluate(el => el === document.activeElement));
+    await stage.focus();
     await check(0);
     assert.equal(page.url(), new URL('#image-hammerheads', origin).href);
     assert(await page.locator('#gallery-link-value').isHidden());

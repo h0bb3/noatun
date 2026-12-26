@@ -1593,8 +1593,10 @@ the other samples.
   `.gallery-next` (`Next image (→)` / `ArrowRight`), `.gallery-close`
   (`Close (Esc)` / `Escape`), `.gallery-zoom-out` (`Zoom out (−)` / `-`),
   `.gallery-zoom-fit` (`Show the whole picture (0)` / `0`),
-  `.gallery-zoom-in` (`Zoom in (+)` / `+ =`) and `.gallery-copy`
-  (`Copy image link (C)` / `C`). The top-nav ship link `.site-nav a.ship`
+  `.gallery-zoom-in` (`Zoom in (+)` / `Plus =`) and `.gallery-copy`
+  (`Copy image link (C)` / `C`). Per WAI-ARIA 1.2 `#aria-keyshortcuts`,
+  `+` is the key-combination delimiter, so the plus key itself must be
+  named `Plus` rather than a bare `+`. The top-nav ship link `.site-nav a.ship`
   also carries `title="Back to top"`.
 - `#gallery`'s `keydown` handler in `gallery-history.js` returns early when
   `event.isComposing` is true so active IME composition never triggers
