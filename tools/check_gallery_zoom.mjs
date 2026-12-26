@@ -15,6 +15,19 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     const plus = page.getByRole('button', { name: 'Zoom in', exact: true });
     const minus = page.getByRole('button', { name: 'Zoom out', exact: true });
     const reset = page.locator('.gallery-zoom-fit');
+    for (const [selector, title, shortcut] of [
+      ['.gallery-prev', 'Previous image (←)', 'ArrowLeft'],
+      ['.gallery-next', 'Next image (→)', 'ArrowRight'],
+      ['.gallery-close', 'Close (Esc)', 'Escape'],
+      ['.gallery-zoom-out', 'Zoom out (−)', '-'],
+      ['.gallery-zoom-fit', 'Show the whole picture (0)', '0'],
+      ['.gallery-zoom-in', 'Zoom in (+)', '+ ='],
+      ['.gallery-copy', 'Copy image link (C)', 'C'],
+    ]) {
+      const button = page.locator(selector);
+      assert.equal(await button.getAttribute('title'), title);
+      assert.equal(await button.getAttribute('aria-keyshortcuts'), shortcut);
+    }
     const press = button => touch ? button.tap() : button.click();
     const entry = () => page.evaluate(() => [location.href, history.length, history.state]);
     const original = await entry();
@@ -154,6 +167,33 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     if (!touch) await checkWheel({ page, stage, picture, view, check });
     await page.keyboard.press('=');
     await check(1);
+    // Unicode minus (U+2212) steps zoom out just like ASCII hyphen-minus and focuses the stage.
+    await page.locator('.gallery-close').focus();
+    const unicodeMinusPrevented = await page.locator('.gallery-close').evaluate(el => {
+      const event = new KeyboardEvent('keydown', { key: '−', bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    assert.equal(unicodeMinusPrevented, true);
+    await check(0);
+    assert(await stage.evaluate(el => el === document.activeElement));
+    // IME composition must not trigger zoom, navigation, copy or Enter/Space shortcuts.
+    const composing = keys => stage.evaluate((el, keys) => keys.map(key => {
+      const event = new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true });
+      el.dispatchEvent(event);
+      return event.defaultPrevented;
+    }), keys);
+    assert.deepEqual(await composing(['+', '=', '-', '−', '0', 'Enter', ' ', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'c', 'C']),
+      Array(13).fill(false));
+    await check(0);
+    assert.equal(page.url(), new URL('#image-hammerheads', origin).href);
+    assert(await page.locator('#gallery-link-value').isHidden());
+    assert.equal(await page.locator('.gallery-copy-status').textContent(), '');
+    await page.keyboard.press('=');
+    await check(1);
+    assert.deepEqual(await composing(['+', '=', '-', '−', '0', 'Enter', ' ']), Array(7).fill(false));
+    await check(1);
+    assert.equal(page.url(), new URL('#image-hammerheads', origin).href);
     await page.keyboard.press('Space');
     await check(0);
     assert.deepEqual(await entry(), original);

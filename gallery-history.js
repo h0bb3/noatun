@@ -673,6 +673,7 @@
   });
   window.addEventListener('blur', () => { escapeDown = false; });
   gallery.addEventListener('keydown', event => {
+    if (event.isComposing) return;
     escapeDown = event.key === 'Escape';
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Tab') {
@@ -687,17 +688,17 @@
       return;
     }
     if (event.target === linkValue || event.target === picker) return;
-    if (!event.isComposing && (event.key === 'c' || event.key === 'C')) {
+    if (event.key === 'c' || event.key === 'C') {
       if (!event.repeat) {
         event.preventDefault();
         copyImageLink();
       }
       return;
     }
-    if (zoomReady() && ['+', '=', '-', '0'].includes(event.key)) {
+    if (zoomReady() && ['+', '=', '-', '−', '0'].includes(event.key)) {
       event.preventDefault();
       if (event.key === '0') fitImage();
-      else stepZoom(event.key === '-' ? -1 : 1);
+      else stepZoom(event.key === '-' || event.key === '−' ? -1 : 1);
       stage.focus({preventScroll: true});
       return;
     }
