@@ -3,9 +3,62 @@
 // compact hero poster with dark wordmark, plain-text YouTube URL and clean
 // card/section page-break rules.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { routePlayer } from './recovery_fixtures.mjs';
+
+function rgbSample(png) {
+  return execFileSync('ffmpeg', [
+    '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', 'pipe:0',
+    '-vf', 'scale=96:54:flags=area', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1',
+  ], { input: png });
+}
+
+function rgbMae(a, b, startFraction = 0) {
+  assert.equal(a.length, b.length, 'Expected equal-sized RGB samples');
+  const start = Math.floor(a.length * startFraction);
+  let sum = 0;
+  for (let i = start; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+  return sum / (a.length - start);
+}
+
+function pdfImageSummary(pdf) {
+  const str = pdf.toString('latin1');
+  const images = [...str.matchAll(/<<[^>]*\/Subtype\s*\/Image[^>]*>>/gs)].map(match => {
+    const w = match[0].match(/\/Width\s+(\d+)/)?.[1];
+    const h = match[0].match(/\/Height\s+(\d+)/)?.[1];
+    return `${w}x${h}`;
+  });
+  const streamRe = /<<([^>]*)>>\s*stream\r?\n/g;
+  const pageDraws = [];
+  for (let match; (match = streamRe.exec(str));) {
+    if (/\/Subtype\s*\/Image/.test(match[1]) || !/\/FlateDecode/.test(match[1])) continue;
+    const start = streamRe.lastIndex;
+    const end = str.indexOf('\nendstream', start);
+    if (end < 0) continue;
+    try {
+      const draws = inflateSync(pdf.subarray(start, end)).toString('latin1').match(/\/X\d+\s+Do/g);
+      if (draws) pageDraws.push(draws.length);
+    } catch { /* Non-content streams are ignored. */ }
+  }
+  return { images, page1Draws: pageDraws[0] ?? 0 };
+}
+
+function pdfPage1HeroRgb(pdf) {
+  try {
+    const png = execFileSync('pdftoppm', ['-png', '-r', '72', '-f', '1', '-l', '1', '-singlefile'], { input: pdf });
+    // Top-right hero poster region on A4 at 72 DPI (595x842 px).
+    return execFileSync('ffmpeg', [
+      '-nostdin', '-hide_banner', '-loglevel', 'error', '-i', 'pipe:0',
+      '-vf', 'crop=250:120:290:35', '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1',
+    ], { input: png });
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
 
 function rgbChannels(color) {
   const match = color?.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)/i);
@@ -27,6 +80,8 @@ function contrastRatio(fg, bg) {
 }
 
 export async function checkPrint({ setup, origin, root, output, passed, scrollGallery }) {
+  let refHeroRgb = null;
+  let refPdf = null;
   for (const [label, viewport] of [
     ['print-desktop', { width: 816, height: 1056 }],
     ['print-narrow', { width: 390, height: 844 }],
@@ -220,8 +275,9 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
 
     await page.screenshot({ path: resolve(output, `${label}.png`), fullPage: true });
     if (label === 'print-desktop') {
+      refHeroRgb = rgbSample(await page.locator('.hero > img').screenshot());
       const pdfPath = resolve(output, 'print.pdf');
-      await page.pdf({ path: pdfPath, format: 'A4', printBackground: false });
+      refPdf = await page.pdf({ path: pdfPath, format: 'A4', printBackground: false });
       const info = await stat(pdfPath);
       assert(info.size > 10000, `Expected non-empty A4 PDF, got ${info.size} bytes`);
     }
@@ -243,10 +299,11 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
     passed(`${label}: light ink/paper, hidden controls & overlays, compact hero poster, plain-text YouTube URL, break-inside: avoid`);
   }
 
-  // No-JavaScript print fallback: video poster stays visible when hero-playback.js did not inject <img>.
+  // No-JavaScript print fallback: video poster stays visible without media controls
+  // even in printBackground: false PDFs when hero-playback.js did not inject <img>.
   {
     const { context, page, errors } = await setup({ viewport: { width: 816, height: 1056 }, javaScriptEnabled: false });
-    await page.goto(origin);
+    await page.goto(origin, { waitUntil: 'networkidle' });
     await page.emulateMedia({ media: 'print' });
     const noJs = await page.evaluate(() => {
       const video = document.querySelector('#hero-video');
@@ -256,6 +313,7 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
         videoDisplay: getComputedStyle(video).display,
         videoVisible: video.checkVisibility({ visibilityProperty: true }),
         videoPoster: video.getAttribute('poster'),
+        videoColorAdjust: getComputedStyle(video).printColorAdjust,
         navDisplay: getComputedStyle(document.querySelector('.site-nav')).display,
         filmLinkAfter: getComputedStyle(link, '::after').content,
       };
@@ -264,10 +322,38 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
     assert.equal(noJs.videoDisplay, 'block');
     assert.equal(noJs.videoVisible, true);
     assert.match(noJs.videoPoster, /^img\/hero\.jpg\?v=/);
+    assert.equal(noJs.videoColorAdjust, 'exact', 'No-JS hero video must set print-color-adjust: exact');
     assert.equal(noJs.navDisplay, 'none');
     assert.match(noJs.filmLinkAfter, /https:\/\/youtu\.be\/LKpfEWuEbvA/);
+
+    // Verify rendered pixels of the no-JS video box match the clean JS hero poster
+    // (catches forced Chromium media controls in the bottom bar when JS is off).
+    const noJsHeroRgb = rgbSample(await page.locator('#hero-video').screenshot());
+    const fullMae = rgbMae(noJsHeroRgb, refHeroRgb);
+    const bottomMae = rgbMae(noJsHeroRgb, refHeroRgb, 0.65);
+    assert(fullMae < 4 && bottomMae < 4,
+      `No-JS hero video diverges from clean poster (full MAE ${fullMae.toFixed(2)}, bottom MAE ${bottomMae.toFixed(2)})`);
+
+    // Verify A4 PDF with printBackground: false embeds the 1600x900 poster cleanly
+    // with no extra media-controls XObject or white overlay.
+    const noJsPdfPath = resolve(output, 'print-no-js.pdf');
+    const noJsPdf = await page.pdf({ path: noJsPdfPath, format: 'A4', printBackground: false });
+    const refSummary = pdfImageSummary(refPdf);
+    const noJsSummary = pdfImageSummary(noJsPdf);
+    assert(noJsSummary.images.includes('1600x900'), 'No-JS A4 PDF must embed the 1600x900 hero poster');
+    assert.equal(noJsSummary.images.length, refSummary.images.length,
+      `No-JS A4 PDF image count (${noJsSummary.images.length}) differs from JS PDF (${refSummary.images.length})`);
+    assert.equal(noJsSummary.page1Draws, refSummary.page1Draws,
+      `No-JS A4 PDF page 1 draw count (${noJsSummary.page1Draws}) differs from JS PDF (${refSummary.page1Draws})`);
+    const refPdfHero = pdfPage1HeroRgb(refPdf);
+    const noJsPdfHero = pdfPage1HeroRgb(noJsPdf);
+    if (refPdfHero && noJsPdfHero) {
+      const pdfHeroMae = rgbMae(noJsPdfHero, refPdfHero);
+      assert(pdfHeroMae < 4, `No-JS A4 PDF hero region diverges from JS PDF (MAE ${pdfHeroMae.toFixed(2)})`);
+    }
+
     assert.deepEqual(errors, []);
     await context.close();
-    passed('print-no-js: hero video poster and plain-text YouTube URL work without JavaScript');
+    passed('print-no-js: hero video poster renders cleanly without controls in print and A4 PDF without JavaScript');
   }
 }

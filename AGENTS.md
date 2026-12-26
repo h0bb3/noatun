@@ -1553,7 +1553,12 @@ the other samples.
   poster; `.hero:has(> img) video { display: none; }` hides the `<video>`
   so the compact top masthead prints the poster `<img>` alongside the dark
   wordmark without drop-shadow or scrim. Without JavaScript, `#hero-video`
-  stays visible and renders its `poster` attribute in the same box.
+  stays visible and renders its `poster` attribute in the same box;
+  `.hero > video` sets `-webkit-print-color-adjust: exact; print-color-adjust: exact;`
+  and `.hero > video::-webkit-media-controls { display: none !important; }`
+  because Chromium otherwise forces native media controls when scripting is
+  disabled and paints their panel white over the poster when "Background
+  graphics" (`printBackground: false`) is off.
 - Interactive chrome (`.skip-link`, `.site-nav`, `.dive`, `.hero-controls`,
   `.film`, `.film iframe`, `.film-preview`, `.film-play`, `.film-label`,
   `.film-status`, `.film-reload`, `.film-close`, `.gallery-hint` and
