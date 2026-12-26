@@ -542,16 +542,22 @@ is already accounted for. It can otherwise undo a newer selection.
 The WebKit test spends the quota first and issues several clicks in
 one task to exercise that ordering.
 
-### Opening pictures from About (t971)
+### Opening pictures from About (t971, t1260)
 
 Only `.shots` defines the gallery IDs, captions and order. Each About
 link uses `data-gallery-open` to reference one of those IDs and keeps the
 same delivery WebP as its thumbnail for ordinary browser navigation.
 Keep the version 1 history key `opener` equal to the bare image ID for
-thumbnails, including old entries. The two text links use `about:<id>`
-so changing pictures, Forward and reload can recover the original link
-even when the current fragment names a different picture. A direct
-`#image-<id>` closes at the last selection's thumbnail (t1108).
+thumbnails, including old entries. The seven About text links (`tholos`,
+`longship`, `manta`, `whale`, `orca`, `great-white`, `hammerheads`) use
+`about:<id>` so changing pictures, Forward and reload can recover the
+original link even when the current fragment names a different picture.
+Keep `data-gallery-open` values unique across About because `openers`
+keys each one by `about:<id>`; `tools/check_site.py` enforces uniqueness,
+known IDs and matching `img/<id>.webp` hrefs. In `@media print`, keep
+About gallery links free of `::after` image URLs (only `.filmlink`
+prints its external YouTube URL). A direct `#image-<id>` closes at the
+last selection's thumbnail (t1108).
 
 ### Returning to a link and opening with a mouse (t989–t991)
 

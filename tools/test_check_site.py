@@ -75,6 +75,18 @@ class SiteChecks(unittest.TestCase):
         self.replace('data-gallery-id="great-white"', 'data-gallery-id="new-name"')
         self.cli('Gallery IDs changed')
 
+    def test_invalid_gallery_opener(self):
+        html = self.html.read_text()
+        for label, before, after, error in [
+            ('unknown id', 'data-gallery-open="tholos"', 'data-gallery-open="unknown"', 'unknown data-gallery-open id: unknown'),
+            ('wrong href', 'data-gallery-open="tholos" href="img/tholos.webp"', 'data-gallery-open="tholos" href="img/manta.webp"', 'data-gallery-open="tholos" href expected img/tholos.webp'),
+            ('duplicate id', 'data-gallery-open="tholos" href="img/tholos.webp"', 'data-gallery-open="longship" href="img/longship.webp"', 'Duplicate data-gallery-open id'),
+        ]:
+            with self.subTest(label):
+                self.html.write_text(html)
+                self.replace(before, after)
+                self.cli(error)
+
     def test_duplicate_dom_id(self):
         self.replace('id="about"', 'id="status"')
         self.cli('Duplicate DOM id: status')

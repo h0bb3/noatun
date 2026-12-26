@@ -24,19 +24,22 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     caption: getComputedStyle(el.querySelector('span')).color,
     outline: getComputedStyle(el.querySelector('img')).outlineStyle,
   }));
-  for (const [section, id] of [['about', 'longship'], ['about', 'whale'], ['pictures', 'longship']]) {
+  const aboutIds = ['tholos', 'longship', 'manta', 'whale', 'orca', 'great-white', 'hammerheads'];
+  for (const [section, id] of [...aboutIds.map(id => ['about', id]), ['pictures', 'longship']]) {
     const { context, page, errors } = await setup({ viewport: phone, hasTouch: true, isMobile: true,
       deviceScaleFactor: 2, reducedMotion: 'reduce' });
     const base = `${origin}/#${section}`;
     await page.goto(base);
     const link = page.locator(`[data-gallery-${section === 'about' ? 'open' : 'id'}="${id}"]`);
-    if (id === 'whale') await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    if (section === 'about' && id !== 'longship') await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
     // Keep part of the tile behind the nav. An unconditional scroll into
     // view would lose this exact position when we rotate back to portrait.
     if (section === 'pictures') await link.evaluate(el => window.scrollBy(0, el.getBoundingClientRect().top - 48));
     const saved = await page.evaluate(() => scrollY);
     await page.touchscreen.tap(...await link.evaluate(centre));
     await loaded(page);
+    assert.equal(await page.evaluate(() => history.state?.noatunGallery?.opener),
+      section === 'about' ? `about:${id}` : id);
     await page.locator('.gallery-next').tap();
     await loaded(page);
     const next = page.url();
@@ -73,24 +76,43 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     await page.goto(origin + '/#about');
     await page.evaluate(scale => { document.documentElement.style.fontSize = scale + '%'; }, scale);
     const fragments = el => [...el.getClientRects()].map(r => [r.x, r.y + scrollY, r.width, r.height]);
-    for (const id of ['longship', 'whale']) {
+    assert.deepEqual(
+      await page.locator('.story a[data-gallery-open]').evaluateAll(els => els.map(el => el.dataset.galleryOpen)),
+      aboutIds, 'Expected all seven About gallery links in reading order');
+    let wrappedCount = 0;
+    for (const id of aboutIds) {
       const link = page.locator(`[data-gallery-open="${id}"]`);
       const before = await link.evaluate(fragments);
       await page.keyboard.press('Tab');
       assert(await link.evaluate(el => el.matches(':focus-visible')));
       await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
       await page.keyboard.press('Enter'); await loaded(page);
+      assert.equal(page.url(), `${origin}/#image-${id}`);
       await page.keyboard.press('Escape'); await returned(page, link);
       assert.deepEqual(await link.evaluate(fragments), before, 'Focus must not reflow the text or resize the target');
-      if (id === 'whale' && scale === 200) assert(before.length > 1, 'Exercise a wrapped link');
+      if (before.length > 1) wrappedCount++;
       assert(before.every(([, , , height]) => height >= 24));
+      const gaps = await link.evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getClientRects();
+        return [...el.getClientRects()].map((box, i) => ({
+          left: text[i].left - box.left, right: box.right - text[i].right,
+        }));
+      });
+      for (const { left, right } of gaps) {
+        assert(left >= 2 && right >= 2, `About ${id} needs >= 2px padding per fragment: ${JSON.stringify(gaps)}`);
+      }
       assert(await link.evaluate(el => {
         const s = getComputedStyle(el);
         return el.matches(':focus-visible') && s.outlineStyle === 'solid' && parseFloat(s.outlineWidth) >= 2 &&
           parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset) <= 0;
       }), 'Visible keyboard ring inside the padded link, including in forced colours');
-      await page.screenshot({ path: resolve(output, `focus-${viewport.width}-${scale}-${id}.png`), scale: 'css' });
+      if (['longship', 'whale', 'great-white'].includes(id)) {
+        await page.screenshot({ path: resolve(output, `focus-${viewport.width}-${scale}-${id}.png`), scale: 'css' });
+      }
     }
+    if (scale === 200) assert(wrappedCount > 0, 'Exercise wrapped About links');
     assert.deepEqual(errors, []);
     await context.close();
     passed(`About: keyboard focus without moving the text at ${viewport.width}px, ${scale}%, forced colours ${forcedColors}`);

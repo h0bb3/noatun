@@ -131,6 +131,22 @@ def check_site(root):
         errors.append(f'Gallery IDs changed: missing {sorted(GALLERY_IDS - set(gallery))}, unexpected {sorted(set(gallery) - GALLERY_IDS)}')
     if any(f'image-{value}' in ids for value in gallery):
         errors.append('Gallery image fragments must not also be DOM anchor IDs')
+    openers = []
+    for node in page.elements:
+        if 'data-gallery-open' not in node['attrs']:
+            continue
+        target_id = node['attrs']['data-gallery-open']
+        where = f'index.html:{node["line"]} <{node["tag"]}>'
+        if node['tag'] != 'a' or not node['attrs'].get('href'):
+            errors.append(f'{where}: data-gallery-open must belong to a link with href')
+            continue
+        openers.append(target_id)
+        if target_id not in GALLERY_IDS:
+            errors.append(f'{where}: unknown data-gallery-open id: {target_id}')
+        elif urljoin(BASE, node['attrs']['href']).split('?')[0] != f'{BASE}img/{target_id}.webp':
+            errors.append(f'{where}: data-gallery-open="{target_id}" href expected img/{target_id}.webp, got {node["attrs"]["href"]}')
+    if len(openers) != len(set(openers)):
+        errors.append('Duplicate data-gallery-open id')
 
     def reference(value, where):
         if not value:

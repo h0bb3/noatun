@@ -112,7 +112,15 @@ export async function checkRapidHistory({ setup, origin, passed, loaded, closed 
 export async function checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed }) {
   const ids = ['great-white', 'hammerheads', 'longship', 'orca', 'shark', 'whale',
     'manta', 'reef', 'statue', 'tholos', 'submarine', 'night'];
-  const aboutLinks = [['longship', 'Viking longship'], ['whale', 'a humpback with her calf']];
+  const aboutLinks = [
+    ['tholos', 'sunken temples'],
+    ['longship', 'Viking longship'],
+    ['manta', 'mantas'],
+    ['whale', 'a humpback with her calf'],
+    ['orca', 'a pod of orcas'],
+    ['great-white', 'a solitary great white'],
+    ['hammerheads', 'a school of hammerheads'],
+  ];
   const aboutLink = (page, name) => page.locator('.story').getByRole('link', { name, exact: true });
   const url = id => `${origin}/#image-${id}`;
   async function selected(page, id) {
@@ -317,6 +325,7 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
           assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), scroll, `Reading position at ${label}`);
         }
         await activate(link); await selected(page, id);
+        assert.equal(await page.evaluate(() => history.state?.noatunGallery?.opener), `about:${id}`);
         assert.deepEqual(await page.locator('.gallery-picker option').evaluateAll(options =>
           options.map(option => option.value)), order);
         await activate(page.locator('.gallery-next')); await selected(page, next);
@@ -340,7 +349,7 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       }
       assert.deepEqual(errors, []);
       await context.close();
-      passed(`${name}: both About links, twelve choices, original text focus and scroll after Back/Forward, Escape and reloaded Close`);
+      passed(`${name}: all seven About links, twelve choices, original text focus and scroll after Back/Forward, Escape and reloaded Close`);
     }
     {
       const { context, page, errors } = await setup({ ...options, javaScriptEnabled: false });

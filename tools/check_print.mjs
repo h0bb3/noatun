@@ -142,6 +142,7 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
         ['headingEm', 'h2 em'],
         ['chapter', '.chapter'],
         ['storyText', '.story p'],
+        ['storyLink', '.story a[data-gallery-open]'],
         ['filmLink', '.filmlink a'],
         ['filmSpan', '.filmlink span'],
         ['shotCaption', '.shots span'],
@@ -171,7 +172,12 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
         const rect = li.getBoundingClientRect();
         const imgRect = li.querySelector('img').getBoundingClientRect();
         const spanRect = li.querySelector('span').getBoundingClientRect();
-        return {
+        const aboutLinksAfter = [...document.querySelectorAll('.story a[data-gallery-open]')].map(a => ({
+        id: a.dataset.galleryOpen,
+        after: getComputedStyle(a, '::after').content,
+      }));
+
+      return {
           index: i + 1,
           breakInside: getComputedStyle(li).breakInside,
           width: Math.round(rect.width),
@@ -190,6 +196,11 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
         }
       }
 
+      const aboutLinksAfter = [...document.querySelectorAll('.story a[data-gallery-open]')].map(a => ({
+        id: a.dataset.galleryOpen,
+        after: getComputedStyle(a, '::after').content,
+      }));
+
       return {
         canvas,
         colorScheme: getComputedStyle(document.documentElement).colorScheme,
@@ -206,6 +217,7 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
         wordmarkFilter: getComputedStyle(wordmark).filter,
         titleShadow: getComputedStyle(title).textShadow,
         filmLinkAfter: getComputedStyle(filmLinkA, '::after').content,
+        aboutLinksAfter,
         filmLinkVisible: filmLinkA.checkVisibility({ visibilityProperty: true }),
         filmSpanVisible: filmLinkSpan.checkVisibility({ visibilityProperty: true }),
         breakAvoid,
@@ -225,7 +237,7 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
       assert(rgb && rgb[0] === 255 && rgb[1] === 255 && rgb[2] === 255,
         `${label}: expected white ${bgKey}, got ${data.colors[bgKey]}`);
     }
-    for (const fgKey of ['bodyText', 'heading', 'headingEm', 'chapter', 'storyText', 'filmLink', 'filmSpan', 'shotCaption', 'footerText', 'wordmark']) {
+    for (const fgKey of ['bodyText', 'heading', 'headingEm', 'chapter', 'storyText', 'storyLink', 'filmLink', 'filmSpan', 'shotCaption', 'footerText', 'wordmark']) {
       const rgb = rgbChannels(data.colors[fgKey]);
       assert(rgb, `${label}: unparseable colour for ${fgKey}: ${data.colors[fgKey]}`);
       const ratio = contrastRatio(rgb, white);
@@ -251,10 +263,14 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
     assert.equal(data.wordmarkFilter, 'none', `${label}: wordmark drop-shadow must be removed in print`);
     assert.equal(data.titleShadow, 'none', `${label}: title text-shadow must be removed in print`);
 
-    // Plain-text YouTube URL.
+    // Plain-text YouTube URL, while About gallery links stay clean prose without img/*.webp URLs.
     assert(data.filmLinkVisible && data.filmSpanVisible, `${label}: YouTube link and duration must stay visible in print`);
     assert.match(data.filmLinkAfter, /https:\/\/youtu\.be\/LKpfEWuEbvA/,
       `${label}: expected plain-text YouTube URL in ::after, got ${data.filmLinkAfter}`);
+    assert.equal(data.aboutLinksAfter.length, 7, `${label}: expected 7 About gallery links`);
+    for (const item of data.aboutLinksAfter) {
+      assert.equal(item.after, 'none', `${label}: About link ${item.id} must not print an image URL in ::after`);
+    }
 
     // Pagination & gallery grid integrity.
     assert.equal(data.scrollWidth, viewport.width, `${label}: horizontal overflow in print (${data.scrollWidth} > ${viewport.width})`);
@@ -308,6 +324,11 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
     const noJs = await page.evaluate(() => {
       const video = document.querySelector('#hero-video');
       const link = document.querySelector('.filmlink a');
+      const aboutLinksAfter = [...document.querySelectorAll('.story a[data-gallery-open]')].map(a => ({
+        id: a.dataset.galleryOpen,
+        after: getComputedStyle(a, '::after').content,
+      }));
+
       return {
         hasHeroImg: !!document.querySelector('.hero > img'),
         videoDisplay: getComputedStyle(video).display,
