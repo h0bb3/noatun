@@ -635,7 +635,7 @@
     const dx = event.clientX - done.x, dy = event.clientY - done.y;
     if (!done.moved && Math.hypot(dx, dy) <= 8) return;
     suppressClick = true; // A drag or swipe is not a click on the picture or the background.
-    if (done.type !== 'mouse' && !stage.classList.contains('is-zoomed')) {
+    if (done.type !== 'mouse' && !stage.classList.contains('is-zoomed') && !(window.visualViewport?.scale > 1.01)) {
       if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) navigate(current + (dx < 0 ? 1 : -1));
       else if (dy > 60 && dy > Math.abs(dx) * 1.5) requestClose(event);
     }

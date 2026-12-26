@@ -616,7 +616,7 @@ async function checkAll() {
       // short, upward, diagonal or multi-touch gestures stay open without zooming.
       const cdp = await context.newCDPSession(page);
       const box = await picture.boundingBox();
-      async function swipe(fromX, fromY, toX, toY) {
+      async function swipe(fromX, fromY, toX, toY, settle = false) {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fromX, y: fromY, id: 0 }] });
         for (let i = 1; i <= 6; i++) {
           await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{
@@ -624,6 +624,7 @@ async function checkAll() {
           }] });
           await page.evaluate(() => new Promise(requestAnimationFrame));
         }
+        if (settle) await page.waitForTimeout(80);
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       }
       const midY = box.y + box.height / 2, midX = box.x + box.width / 2;
@@ -646,6 +647,13 @@ async function checkAll() {
         { x: midX, y: midY + 90, id: 0 }, { x: midX + 30, y: midY, id: 1 },
       ] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      // A single-finger drag while the browser is pinch-zoomed must neither close nor browse.
+      await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2.5 });
+      assert(await page.evaluate(() => visualViewport.scale > 2));
+      await swipe(midX, midY - 20, midX, midY + 100);
+      await swipe(box.x + box.width * .8, midY, box.x + box.width * .2, midY);
+      assert(await page.locator('#gallery').evaluate(el => el.open));
+      await count(page, 1);
       await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
       // Also exercise the JS multi-touch guard directly when no pointercancel is delivered.
       await stage.evaluate((el, [x, y]) => {
@@ -657,13 +665,12 @@ async function checkAll() {
       assert(await page.locator('#gallery').evaluate(el => el.open));
       assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
       // Clear downward swipe on fitted 1x closes via the same path as Close, restoring opener without ring.
-      await swipe(midX, midY - 20, midX + 12, midY + 90);
+      // Pause briefly before lift so Chromium does not keep a fling active over the immediate tile tap.
+      await swipe(midX, midY - 20, midX + 12, midY + 90, true);
       await closed(page, 0);
       assert.equal(await page.evaluate(() => window.scrollY), initialScroll);
       assert.equal(await link.evaluate(el => el.matches(':focus-visible')), false);
       passed(`${name}: downward swipe closes at 1x, ignores zoomed/short/upward/diagonal/pinch gestures`);
-      // Let Chromium's synthetic touch fling finish before tapping the underlying tile again.
-      await page.waitForTimeout(350);
       await link.tap(); await count(page, 1);
     } else {
       // Mouse: click zooms at the pointer, drag pans without fitting, click fits again.

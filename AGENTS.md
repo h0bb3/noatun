@@ -927,10 +927,11 @@ history or starting media requests.
   (>50px, `|dx| > 1.5 * |dy|`) browses and a downward touch swipe
   (`dy > 60px`, `dy > 1.5 * |dx|`) closes through `requestClose(event)`
   with no animations, restoring opener focus without a keyboard ring,
-  saved scroll and history (including direct `#image-*` links). Any
-  second touch cancels the active swipe gesture so pinch-zoom never
-  triggers a close, and zoomed touch panning stays completely native
-  (t1217). The fitted image is sized with container
+  saved scroll and history (including direct `#image-*` links). Both
+  swipes are ignored while the browser is pinch-zoomed
+  (`visualViewport.scale > 1.01`), and any second touch cancels the
+  active gesture so pinch-zoom never triggers a browse or close; zoomed
+  touch panning stays completely native (t1217). The fitted image is sized with container
   query units to its 16:9 box, so a click beside it is an "empty area"
   click: it fits a zoomed picture, otherwise closes like a backdrop.
   Zoomed mode resets `place-items` to keep the left edge reachable.
