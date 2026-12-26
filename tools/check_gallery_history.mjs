@@ -251,6 +251,25 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       assert.equal(page.url(), `${origin}/`);
       assert.equal(await page.evaluate(() => history.length), length);
       await checkSharedTile(page, 'shark');
+      if (touch) {
+        // Direct shared link closed via downward swipe keeps history length and centres the tile without a ring.
+        await page.goto(url('whale')); await selected(page, 'whale');
+        const swipeLength = await page.evaluate(() => history.length);
+        const cdp = await context.newCDPSession(page);
+        const pic = await page.locator('.gallery-stage img').boundingBox();
+        const x = pic.x + pic.width / 2, y = pic.y + pic.height / 2;
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 0 }] });
+        for (let i = 1; i <= 6; i++) {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + i * 18, id: 0 }] });
+          await page.evaluate(() => new Promise(requestAnimationFrame));
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await closed(page, ids.indexOf('whale'));
+        assert.equal(page.url(), `${origin}/`);
+        assert.equal(await page.evaluate(() => history.length), swipeLength);
+        assert.equal(await page.locator('[data-gallery-id="whale"]').evaluate(el => el.matches(':focus-visible')), false);
+        await checkSharedTile(page, 'whale');
+      }
       if (!touch) {
         const scroll = await page.evaluate(() => scrollY);
         await page.keyboard.press('Tab');
@@ -381,8 +400,9 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce' });
       await page.clock.install();
       await page.addInitScript(() => {
+        window.copyCalls = 0;
         Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-          writeText: async text => { window.copiedText = text; },
+          writeText: async text => { window.copyCalls++; window.copiedText = text; },
         }});
       });
       await page.goto(url('great-white')); await selected(page, 'great-white');
@@ -391,7 +411,8 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       const toolbarBoxes = () => page.locator('.gallery-toolbar :is(select, button)').evaluateAll(controls =>
         controls.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().toJSON()));
       assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
-      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link (C)');
+      assert.equal(await copyButton.getAttribute('aria-keyshortcuts'), 'C');
       assert.equal(await copyStatus.getAttribute('role'), 'status');
       assert.equal(await copyStatus.textContent(), '');
       const beforeToolbar = await toolbarBoxes();
@@ -400,6 +421,7 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await activate(copyButton);
       await page.getByRole('button', { name: 'Link copied', exact: true }).waitFor();
       assert.equal(await copyButton.getAttribute('title'), 'Link copied');
+      assert.equal(await copyButton.getAttribute('aria-keyshortcuts'), 'C');
       assert.equal(await copyStatus.textContent(), 'Link copied');
       assert(await copyStatus.isVisible());
       const badge = await copyStatus.boundingBox();
@@ -425,16 +447,48 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       assert.equal(await copyStatus.textContent(), 'Link copied');
       await page.clock.runFor(200);
       assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
-      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link (C)');
       assert.equal(await copyStatus.textContent(), '');
       assert(await copyButton.evaluate(el => !el.classList.contains('is-copied')));
       assert.deepEqual(await toolbarBoxes(), beforeToolbar);
       assert.deepEqual(await page.locator('.gallery-stage img').boundingBox(), beforePicture);
-      // Tapping/clicking the copy pill while zoomed must keep zoom intact.
+      // C shortcut copies current link (ignoring modifiers, repeat and select/input focus) and works while zoomed.
+      await page.locator('.gallery-stage').focus();
+      const beforeShortcutCalls = await page.evaluate(() => window.copyCalls);
+      await page.keyboard.press('c');
+      await page.getByRole('button', { name: 'Link copied', exact: true }).waitFor();
+      assert.equal(await page.evaluate(() => window.copyCalls), beforeShortcutCalls + 1);
+      assert.equal(await page.evaluate(() => window.copiedText), url('great-white'));
+      assert.equal(await copyStatus.textContent(), 'Link copied');
+      assert(await page.locator('.gallery-stage').evaluate(el => document.activeElement === el));
+      assert.deepEqual(await toolbarBoxes(), beforeToolbar);
+      assert.deepEqual(await page.locator('.gallery-stage img').boundingBox(), beforePicture);
+      // Key repeat and modified C presses must be ignored.
+      await page.locator('.gallery-stage').evaluate(el => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true, repeat: true }));
+      });
+      await page.keyboard.press('Control+c');
+      await page.keyboard.press('Meta+c');
+      await page.keyboard.press('Alt+c');
+      assert.equal(await page.evaluate(() => window.copyCalls), beforeShortcutCalls + 1);
+      await page.clock.runFor(2600);
+      assert.equal(await copyStatus.textContent(), '');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link (C)');
+      // Focus inside the picture picker must ignore C.
+      const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
+      await picker.focus();
+      await page.keyboard.press('c');
+      assert.equal(await page.evaluate(() => window.copyCalls), beforeShortcutCalls + 1);
+      assert.equal(await copyStatus.textContent(), '');
+      // Tapping/clicking the copy pill or pressing Shift+C while zoomed must keep zoom intact.
       await page.locator('.gallery-zoom-in').click();
       assert(await page.locator('.gallery-stage').evaluate(el => el.classList.contains('is-zoomed')));
-      await activate(copyButton);
+      await page.locator('.gallery-stage').focus();
+      await page.keyboard.press('Shift+C');
+      assert.equal(await page.evaluate(() => window.copyCalls), beforeShortcutCalls + 2);
       assert.equal(await copyStatus.textContent(), 'Link copied');
+      assert(await page.locator('.gallery-stage').evaluate(el => el.classList.contains('is-zoomed')));
+      assert(await page.locator('.gallery-stage').evaluate(el => document.activeElement === el));
       if (touch) await copyStatus.tap(); else await copyStatus.click();
       assert(await page.locator('#gallery').evaluate(el => el.open));
       assert(await page.locator('.gallery-stage').evaluate(el => el.classList.contains('is-zoomed')),
@@ -445,10 +499,9 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await activate(copyButton);
       assert.equal(await copyStatus.textContent(), 'Link copied');
       await page.clock.resume();
-      const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
       await picker.selectOption({ label: 'Night dive' }); await selected(page, 'night');
       assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
-      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link (C)');
       assert.equal(await copyStatus.textContent(), '');
       await activate(page.getByRole('button', { name: 'Copy image link', exact: true }));
       assert.equal(await page.evaluate(() => window.copiedText), url('night'));
@@ -456,13 +509,18 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await page.clock.runFor(3000);
       assert.equal(await copyStatus.textContent(), '');
       await page.evaluate(denyClipboard);
-      await activate(copyButton);
+      await page.locator('.gallery-close').focus();
+      await page.keyboard.press('c');
       const input = page.locator('#gallery-link-value');
       assert(await input.isVisible());
       assert.equal(await copyStatus.textContent(), '');
-      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link (C)');
       assert.equal(await input.inputValue(), url('great-white'));
       assert(await input.evaluate(el => document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length));
+      await page.evaluate(() => { window.deniedCopy = null; });
+      await page.keyboard.press('c');
+      await page.keyboard.press('Control+c');
+      assert.equal(await page.evaluate(() => window.deniedCopy), null, 'C in the manual link field must not re-run copy');
       await page.keyboard.press('ArrowLeft');
       await page.keyboard.press('End');
       await page.keyboard.press('Home');
@@ -488,7 +546,7 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await page.evaluate(() => window.rejectCopy(new Error('Late denial')));
       assert(await input.isHidden());
       assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
-      assert.equal(await copyButton.getAttribute('title'), 'Copy image link');
+      assert.equal(await copyButton.getAttribute('title'), 'Copy image link (C)');
       assert.equal(await copyStatus.textContent(), '');
       assert(await copyButton.evaluate(el => !el.classList.contains('is-copied')));
       await activate(copyButton);
@@ -497,9 +555,20 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       assert.equal(await copyButton.getAttribute('aria-label'), 'Copy image link');
       assert.equal(await copyStatus.textContent(), '');
       assert(await copyButton.evaluate(el => !el.classList.contains('is-copied')));
+      // Pressing C after closing the gallery must not trigger clipboard write.
+      await page.evaluate(() => {
+        window.closedCopyCalls = 0;
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+          writeText: async () => { window.closedCopyCalls++; },
+        }});
+      });
+      await page.keyboard.press('Escape');
+      await closed(page, ids.indexOf('orca'));
+      await page.keyboard.press('c');
+      assert.equal(await page.evaluate(() => window.closedCopyCalls), 0);
       assert.deepEqual(errors, []);
       await context.close();
-      passed(`${name}: clipboard confirmation, auto-reset, stable layout, manual fallback, stale copy isolation`);
+      passed(`${name}: clipboard confirmation, C shortcut, auto-reset, stable layout, manual fallback, stale copy isolation`);
     }
     {
       // Keep every thumbnail at 640w, so even a short-lived request for

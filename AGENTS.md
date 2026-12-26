@@ -456,14 +456,17 @@ An inconclusive result over an image would otherwise pass unnoticed.
 - Unknown or unrelated fragments are left untouched and close an open viewer;
   ordinary anchor navigation keeps its native scroll behavior. Returning to
   the preceding entry restores focus to the opener and the saved scroll position.
-- **Copy image link** (an icon button with that `aria-label` and `title`; it switches to
-  a check mark and **Link copied**) uses Clipboard API when available. Success shows
+- **Copy image link** (an icon button with `aria-label="Copy image link"`,
+  `title="Copy image link (C)"` and `aria-keyshortcuts="C"`; it switches to
+  a check mark and **Link copied** when copied) uses Clipboard API when available. Success shows
   a floating **Link copied** status pill (`role="status"`, kept in the DOM when empty
   with clip-path hiding and `pointer-events: none` so screen readers announce updates;
   clicking/tapping the visible pill does not close the viewer or fit a zoomed image)
   below the toolbar for 2.5 s without shifting toolbar controls or the image, then resets
   the icon, tooltip and label; a repeat copy restarts the timer, and switching images or
-  closing clears it immediately (t1132).
+  closing clears it immediately (t1132). Pressing **C** (case-insensitive, ignoring
+  `Ctrl`/`Meta`/`Alt`, `repeat`, IME composition and focus inside `<select>` or the manual
+  copy `<input>`) triggers the same copy path in an open viewer, including while zoomed (t1217).
   Denial or missing API reveals a selected, readonly field for manual copy. Arrow, Home and
   End keys in that field edit the selection rather than switching images. Late clipboard
   results (resolve or reject) are ignored after a new selection or close, just like late image responses.
@@ -920,8 +923,14 @@ history or starting media requests.
   picture to toggle zoom at that point. Enter or Space on the focused
   image region zooms at the centre. Arrows pan
   while the zoomed region is focused. Mouse drag pans a zoomed picture
-  without fitting; a horizontal touch swipe (>50px, mostly horizontal)
-  on a fitted picture browses. The fitted image is sized with container
+  without fitting; on a fitted (`1×`) picture, a horizontal touch swipe
+  (>50px, `|dx| > 1.5 * |dy|`) browses and a downward touch swipe
+  (`dy > 60px`, `dy > 1.5 * |dx|`) closes through `requestClose(event)`
+  with no animations, restoring opener focus without a keyboard ring,
+  saved scroll and history (including direct `#image-*` links). Any
+  second touch cancels the active swipe gesture so pinch-zoom never
+  triggers a close, and zoomed touch panning stays completely native
+  (t1217). The fitted image is sized with container
   query units to its 16:9 box, so a click beside it is an "empty area"
   click: it fits a zoomed picture, otherwise closes like a backdrop.
   Zoomed mode resets `place-items` to keep the left edge reachable.
