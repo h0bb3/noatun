@@ -161,6 +161,7 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
       assert(skip.x >= 0 && skip.y >= 0 && skip.width <= viewport.width);
       await t.page.keyboard.press('Tab');
       assert(await t.ship.isVisible(), 'The menu ship must be a link named Back to top');
+      assert.equal(await t.ship.getAttribute('title'), 'Back to top');
       assert(await t.ship.evaluate(el => {
         const style = getComputedStyle(el);
         return el.matches(':focus-visible') && style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) > 0;

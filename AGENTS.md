@@ -1584,3 +1584,25 @@ the other samples.
   YouTube URL, `break-inside: avoid` and A4 PDF generation.
   `tools/check_hero_playback.mjs` asserts `.motion-toggle`'s `title`
   across every playback and hidden state.
+
+## Gallery tooltips, `aria-keyshortcuts` and IME/minus guards (t1244)
+
+- Every icon-only button in `#gallery` exposes both a `title` tooltip with
+  its keyboard shortcut and a matching `aria-keyshortcuts` attribute in
+  `index.html`: `.gallery-prev` (`Previous image (←)` / `ArrowLeft`),
+  `.gallery-next` (`Next image (→)` / `ArrowRight`), `.gallery-close`
+  (`Close (Esc)` / `Escape`), `.gallery-zoom-out` (`Zoom out (−)` / `-`),
+  `.gallery-zoom-fit` (`Show the whole picture (0)` / `0`),
+  `.gallery-zoom-in` (`Zoom in (+)` / `Plus =`) and `.gallery-copy`
+  (`Copy image link (C)` / `C`). Per WAI-ARIA 1.2 `#aria-keyshortcuts`,
+  `+` is the key-combination delimiter, so the plus key itself must be
+  named `Plus` rather than a bare `+`. The top-nav ship link `.site-nav a.ship`
+  also carries `title="Back to top"`.
+- `#gallery`'s `keydown` handler in `gallery-history.js` returns early when
+  `event.isComposing` is true so active IME composition never triggers
+  zoom, navigation, copy, `Enter`/`Space` or `Tab` wrapping. Zoom-out
+  shortcuts accept both ASCII `-` and Unicode minus `−` (U+2212).
+- `tools/check_gallery_zoom.mjs` (run under both Chromium and WebKit)
+  checks all seven gallery buttons' `title` and `aria-keyshortcuts`,
+  Unicode minus zoom-out and `isComposing` protection;
+  `tools/check_navigation.mjs` verifies `.site-nav a.ship`'s `title`.
