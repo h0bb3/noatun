@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { checkSharedTile } from './check_gallery_history.mjs';
-import { denyClipboard, missingImage } from './recovery_fixtures.mjs';
+import { denyClipboard, missingImage, routePlayer } from './recovery_fixtures.mjs';
 
 async function checkHistoryLimit({ setup, origin, loaded, passed }) {
   for (const direct of [false, true]) {
@@ -288,11 +288,61 @@ async function checkDesktopFocus({ setup, origin, output, passed, loaded }) {
   passed('WebKit desktop: Close has a ring after Tab, keyboard opening, reload and direct link, none after mouse opening');
 }
 
+async function checkSlowPlayerReturn({ setup, origin, passed, loaded }, width, height) {
+  const { context, page, errors } = await setup({ viewport: { width, height }, deviceScaleFactor: 2,
+    isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  await page.clock.install();
+  await routePlayer(context, 'held');
+  await page.goto(origin);
+  const feature = page.locator('.feature');
+  const sectionClosed = await feature.evaluate(el => el.getBoundingClientRect().height);
+  const play = page.locator('.film-preview');
+  await play.scrollIntoViewIfNeeded();
+  await play.tap();
+  await page.clock.runFor(12001);
+  assert(await page.getByRole('button', { name: 'Reload player', exact: true }).isVisible());
+  const sectionSlow = await feature.evaluate(el => el.getBoundingClientRect().height);
+  const sectionDelta = sectionSlow - sectionClosed;
+  if (width < 500) {
+    assert(sectionDelta > 30, `Expected wrapped slow-load .film-meta on WebKit ${width}x${height}, got delta=${sectionDelta}`);
+  }
+  const tile = page.locator('[data-gallery-id="hammerheads"]');
+  await tile.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  const before = await tile.evaluate(el => ({ scrollY: window.scrollY, top: el.getBoundingClientRect().top }));
+  await tile.tap();
+  await loaded(page);
+  assert.equal(await page.locator('#film-player').evaluate(el => el.hasAttribute('data-open')), false);
+  await checkCloseFocus(page, false);
+  await page.locator('.gallery-close').tap();
+  await page.locator('#gallery').waitFor({ state: 'hidden' });
+  await checkFocus(tile, false);
+  const after = await tile.evaluate(el => ({ scrollY: window.scrollY, top: el.getBoundingClientRect().top }));
+  assert(Math.abs(after.top - before.top) <= 1,
+    `WebKit ${width}x${height}: closing gallery after slow-load drifted visually: ${JSON.stringify({ sectionDelta, before, after })}`);
+  assert(Math.abs((before.scrollY - after.scrollY) - sectionDelta) <= 1,
+    `WebKit ${width}x${height}: scrollY should compensate for section shrink: ${JSON.stringify({ sectionDelta, before, after })}`);
+  await page.goForward();
+  await loaded(page);
+  await page.reload();
+  await loaded(page);
+  await page.locator('.gallery-close').tap();
+  await page.locator('#gallery').waitFor({ state: 'hidden' });
+  await checkFocus(tile, false);
+  const afterReload = await tile.evaluate(el => ({ scrollY: window.scrollY, top: el.getBoundingClientRect().top }));
+  assert(Math.abs(afterReload.top - before.top) <= 1,
+    `WebKit ${width}x${height}: reload after slow-load drifted visually: ${JSON.stringify({ sectionDelta, before, afterReload })}`);
+  assert.deepEqual(errors, []);
+  await context.close();
+  passed(`WebKit ${width}x${height}: opening gallery from slow-load film player preserves reading position`);
+}
+
 export async function checkGalleryWebKit(options) {
   const { setup, origin, output, passed, loaded } = options;
   await checkHistoryLimit(options);
   await checkDoubleTaps(options, 390, 844);
   await checkDoubleTaps(options, 844, 390);
+  await checkSlowPlayerReturn(options, 390, 844);
+  await checkSlowPlayerReturn(options, 844, 390);
   await checkDesktopFocus(options);
   for (const [width, height] of [[390, 844], [844, 390], [1440, 1000]]) {
     await checkReturnFocus(options, width, height);

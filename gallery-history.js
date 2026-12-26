@@ -358,9 +358,21 @@
     }
     window.scrollTo(x, y);
   }
+  // Let page overlays above the gallery (such as the embedded film player)
+  // close before we record scrollY and openerRange, keeping the opener in place.
+  function prepareOpen(anchor) {
+    const beforeTop = anchor ? anchor.getBoundingClientRect().top : Infinity;
+    const track = beforeTop < window.innerHeight;
+    gallery.dispatchEvent(new Event('gallery:beforeopen'));
+    if (track) {
+      const shift = anchor.getBoundingClientRect().top - beforeTop;
+      if (shift) window.scrollBy(0, shift);
+    }
+  }
   function openImage(index) {
     if (!gallery.open) {
       const entry = ownedEntry();
+      prepareOpen(entry ? null : links[0]);
       // Even a manually changed hash can be undone with browser Back.
       returnPoint = entry ?? { opener: links[index].dataset.galleryId, scroll: [window.scrollX, window.scrollY] };
       baseHash = entry ? new URL(entry.base, location.href).hash : '';
@@ -556,6 +568,7 @@
       // Modified clicks retain the normal open-in-new-tab behaviour.
       if (!plainClick(event)) return;
       if (closing) return event.preventDefault();
+      prepareOpen(link);
       const state = {...history.state, [stateKey]: {
         version: 1, base: location.href, opener: key,
         scroll: [window.scrollX, window.scrollY], range: openerRange(link),

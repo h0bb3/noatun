@@ -72,7 +72,10 @@
   });
   close.addEventListener('click', () => closePlayer());
   // Opening the modal gallery silences the player without stealing focus from it.
+  // Listen to gallery:beforeopen so layout settles before gallery-history.js
+  // records scrollY and openerRange; keep the MutationObserver as a fallback.
   if (gallery) {
+    gallery.addEventListener('gallery:beforeopen', () => closePlayer(false));
     new MutationObserver(() => {
       if (gallery.open) closePlayer(false);
     }).observe(gallery, { attributes: true, attributeFilter: ['open'] });

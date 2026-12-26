@@ -242,7 +242,8 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       await t.page.clock.runFor(300);
       await t.page.waitForFunction(() => window.playerTicks > 0);
       const thumb = t.page.locator('.shots a[data-gallery-id="hammerheads"]');
-      await thumb.scrollIntoViewIfNeeded();
+      await thumb.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      const before = await thumb.evaluate(el => ({ scrollY: window.scrollY, top: el.getBoundingClientRect().top }));
       await t.activate(thumb);
       await t.page.waitForFunction(() => document.querySelector('#gallery').open);
       await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
@@ -251,43 +252,80 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       const ticksAtGalleryOpen = await t.page.evaluate(() => window.playerTicks);
       await t.page.clock.runFor(1000);
       assert.equal(await t.page.evaluate(() => window.playerTicks), ticksAtGalleryOpen);
-      // Closing the gallery returns focus to the thumbnail and leaves the film player closed.
+      // Closing the gallery returns focus and reading position to the thumbnail and leaves the film player closed.
       await t.page.keyboard.press('Escape');
       await t.page.waitForFunction(() => !document.querySelector('#gallery').open);
       assert(await thumb.evaluate(el => document.activeElement === el), 'Closing gallery restores opener focus');
+      const after = await thumb.evaluate(el => ({ scrollY: window.scrollY, top: el.getBoundingClientRect().top }));
+      assert(Math.abs(after.top - before.top) <= 1, `Normal open should preserve reading position: ${JSON.stringify({ before, after })}`);
+      assert.equal(after.scrollY, before.scrollY);
       await t.closed(false);
       await t.count(1);
       await t.finish();
-      passed(`${name}: opening gallery closes active film player and keeps focus in dialog`);
+      passed(`${name}: opening gallery closes active film player and keeps focus and scroll position`);
     }
 
     {
-      // Opening the gallery during slow-load recovery cancels the player timer and hides Reload without stealing focus.
+      // Opening the gallery during slow-load recovery cancels the player timer, hides Reload
+      // without stealing focus, and preserves the visual reading position even when .film-meta shrinks.
       const t = await prepare('held', { reducedMotion: 'reduce' });
-      await t.play.scrollIntoViewIfNeeded();
-      await t.activate(t.play); await t.count(1);
-      await t.framed();
-      await t.page.evaluate(() => { window.closedFrame = document.querySelector('.film iframe'); });
-      await t.page.clock.runFor(12001);
-      await t.trouble();
-      const aboutLink = t.page.locator('a[data-gallery-open="longship"]');
-      await aboutLink.scrollIntoViewIfNeeded();
-      await t.activate(aboutLink);
-      await t.page.waitForFunction(() => document.querySelector('#gallery').open);
-      await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
-      await t.closed(false);
-      assert.equal(await t.page.evaluate(() => window.closedFrame.isConnected), false);
-      assert(await t.page.locator('.gallery-close').evaluate(el => document.activeElement === el));
-      await t.page.clock.runFor(16000);
-      await t.page.evaluate(() => window.closedFrame.dispatchEvent(new Event('load')));
-      await t.requests[0].fulfill({ contentType: 'text/html', body: t.fixture }).catch(() => {});
-      await t.closed(false);
-      await t.activate(t.page.locator('.gallery-close'));
-      await t.page.waitForFunction(() => !document.querySelector('#gallery').open);
-      assert(await aboutLink.evaluate(el => document.activeElement === el));
-      await t.closed(false); await t.count(1);
+      const feature = t.page.locator('.feature');
+      const sectionClosed = await feature.evaluate(el => el.getBoundingClientRect().height);
+      const openers = [
+        ['thumbnail', t.page.locator('.shots a[data-gallery-id="hammerheads"]')],
+        ['about', t.page.locator('a[data-gallery-open="longship"]')],
+      ];
+      let plays = 0;
+      for (const [kind, opener] of openers) {
+        await t.play.scrollIntoViewIfNeeded();
+        await t.activate(t.play); await t.count(++plays);
+        await t.framed();
+        await t.page.evaluate(() => { window.closedFrame = document.querySelector('.film iframe'); });
+        await t.page.clock.runFor(12001);
+        await t.trouble();
+        const sectionSlow = await feature.evaluate(el => el.getBoundingClientRect().height);
+        const sectionDelta = sectionSlow - sectionClosed;
+        if (name === 'phone') {
+          assert(sectionDelta > 30, `Expected wrapped slow-load .film-meta on ${name}, got delta=${sectionDelta}`);
+        }
+        await opener.evaluate(el => el.scrollIntoView({ block: 'center' }));
+        const before = await opener.evaluate(el => ({ scrollY: window.scrollY, top: el.getBoundingClientRect().top }));
+        await t.activate(opener);
+        await t.page.waitForFunction(() => document.querySelector('#gallery').open);
+        await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
+        await t.closed(false);
+        assert.equal(await t.page.evaluate(() => window.closedFrame.isConnected), false);
+        assert(await t.page.locator('.gallery-close').evaluate(el => document.activeElement === el));
+        await t.page.clock.runFor(16000);
+        await t.page.evaluate(() => window.closedFrame.dispatchEvent(new Event('load')));
+        await t.requests[plays - 1].fulfill({ contentType: 'text/html', body: t.fixture }).catch(() => {});
+        await t.closed(false);
+        await t.activate(t.page.locator('.gallery-close'));
+        await t.page.waitForFunction(() => !document.querySelector('#gallery').open);
+        assert(await opener.evaluate(el => document.activeElement === el), `Closing gallery restores ${kind} focus`);
+        const after = await opener.evaluate(el => ({ scrollY: window.scrollY, top: el.getBoundingClientRect().top }));
+        assert(Math.abs(after.top - before.top) <= 1,
+          `${name} ${kind}: closing gallery after slow-load drifted visually: ${JSON.stringify({ sectionDelta, before, after })}`);
+        assert(Math.abs((before.scrollY - after.scrollY) - sectionDelta) <= 1,
+          `${name} ${kind}: scrollY should compensate for section shrink: ${JSON.stringify({ sectionDelta, before, after })}`);
+        // Forward + reload + Close proves history.state itself recorded the adjusted scroll and range.
+        if (kind === 'thumbnail') {
+          await t.page.goForward();
+          await t.page.waitForFunction(() => document.querySelector('#gallery').open);
+          await t.page.reload();
+          await t.page.waitForFunction(() => document.querySelector('#gallery').open);
+          await t.activate(t.page.locator('.gallery-close'));
+          await t.page.waitForFunction(() => !document.querySelector('#gallery').open);
+          assert(await opener.evaluate(el => document.activeElement === el));
+          const afterReload = await opener.evaluate(el => ({ scrollY: window.scrollY, top: el.getBoundingClientRect().top }));
+          assert(Math.abs(afterReload.top - before.top) <= 1,
+            `${name} reload: reading position drifted: ${JSON.stringify({ sectionDelta, before, afterReload })}`);
+        }
+        await t.closed(false);
+      }
+      await t.count(plays);
       await t.finish();
-      passed(`${name}: opening gallery during slow embed cancels timer, hides Reload and preserves dialog focus`);
+      passed(`${name}: opening gallery during slow embed cancels timer, hides Reload and preserves reading position`);
     }
 
     {

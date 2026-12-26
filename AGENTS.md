@@ -742,7 +742,7 @@ leaves the list open in headless Chromium.
   controlled play promises, media events, visibility and browser time.
   Browser assertions have a 10-second limit (navigation: 20 seconds).
 
-## Embedded film lifecycle (t229, revised by t234, t1143, t1167)
+## Embedded film lifecycle (t229, revised by t234, t1143, t1167, t1171)
 
 - `film-player.js` enhances the existing external preview link into a Play
   button. Play creates one YouTube-nocookie iframe, marks `#film-player`
@@ -757,15 +757,23 @@ leaves the list open in headless Chromium.
   loading timer, clears `data-open`, `aria-busy` and any slow-load status/
   Reload button, restores **Play the film** and returns focus to it.
   Reloading keeps `data-open` set so the hero does not flicker.
-- `film-player.js` also observes `#gallery`'s `open` attribute: opening the
-  modal gallery closes any active YouTube iframe without moving focus away
-  from the dialog, so YouTube audio cannot play underneath the viewer while
-  focus stays on the dialog controls and returns to the gallery opener on
-  close. Plain `Escape` closes the open player and returns focus to **Play
-  the film** whenever `#gallery` is closed and focus is in the parent
-  document (a cross-origin YouTube iframe still owns keys when focus is
-  inside it). Modified `Escape`, composed or default-prevented events, and
-  `Escape` while the player is closed or the gallery is open are left alone.
+- `film-player.js` closes any active YouTube iframe without moving focus
+  away from the dialog when the modal gallery opens: it listens to a
+  synchronous `gallery:beforeopen` event dispatched on `#gallery` by
+  `gallery-history.js` before `window.scrollY` and `openerRange` are
+  recorded (keeping the `MutationObserver` on `#gallery[open]` as a
+  fallback). `gallery-history.js` measures the opener's viewport `top`
+  around `gallery:beforeopen` and calls `window.scrollBy` for any shift
+  (or the first gallery tile on non-click openings when visible), so
+  closing a wrapped slow-load `.film-meta` on phone (~70 px at 390 px,
+  and ~44 px at 844 px depending on the system font) keeps the exact visual reading position on close and
+  across reload/Forward without falsely shifting 2-column desktop layouts
+  where column 1 sets the section height (t1171). Plain `Escape` closes
+  the open player and returns focus to **Play the film** whenever
+  `#gallery` is closed and focus is in the parent document (a cross-origin
+  YouTube iframe still owns keys when focus is inside it). Modified
+  `Escape`, composed or default-prevented events, and `Escape` while the
+  player is closed or the gallery is open are left alone.
 - `hero-playback.js` observes `data-open` on `#film-player` (like
   `#gallery[open]`) and gates `allowed()` and `awaitingPoster()` on it,
   unobserving the hero while either overlay is open and starting a fresh
