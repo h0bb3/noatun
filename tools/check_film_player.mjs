@@ -68,12 +68,12 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
         assert(await play.isHidden());
         assert(await page.locator('.film iframe').evaluate(el => document.activeElement === el), 'Play moves focus into the player');
       }
-      async function closed() {
+      async function closed(expectFocus = true) {
         assert.equal(await page.locator('.film iframe').count(), 0);
         assert.equal(await page.locator('#film-player').evaluate(el => el.hasAttribute('data-open')), false);
         assert.equal(await page.locator('#film-player').getAttribute('aria-busy'), null);
         assert(await play.isVisible());
-        assert(await play.evaluate(el => document.activeElement === el), 'Close returns focus to Play');
+        if (expectFocus) assert(await play.evaluate(el => document.activeElement === el), 'Close returns focus to Play');
         assert.equal(await status.textContent(), '');
         await quiet(false);
       }
@@ -182,8 +182,112 @@ export async function checkFilmPlayer({ setup, origin, output, passed }) {
       await t.activate(t.close); await t.closed();
       await t.page.clock.runFor(16000);
       await t.closed(); await t.count(2);
+      // Escape from recovery (focused on Reload player) also closes and restores focus to Play.
+      await t.activate(t.play); await t.count(3);
+      await t.page.clock.runFor(12001);
+      await t.trouble();
+      await t.reload.focus();
+      await t.page.keyboard.press('Escape');
+      await t.closed();
+      await t.page.clock.runFor(16000);
+      await t.closed(); await t.count(3);
       await t.finish();
       passed(`${name}: closing while loading or slow stops the timer, hides Reload and ignores late loads`);
+    }
+
+    {
+      // Escape closes the open player when focus is outside the iframe (Close player or page text),
+      // ignores modified Escape and is a no-op once closed.
+      const t = await prepare();
+      await t.play.scrollIntoViewIfNeeded();
+      await t.activate(t.play); await t.count(1);
+      await t.page.waitForFunction(() => document.querySelector('.film').getAttribute('aria-busy') === 'false');
+      await t.framed();
+      await t.page.clock.runFor(300);
+      await t.page.waitForFunction(() => window.playerTicks > 0);
+      await t.close.focus();
+      await t.page.keyboard.press('Escape');
+      await t.closed();
+      const ticksAtClose = await t.page.evaluate(() => window.playerTicks);
+      await t.page.clock.runFor(1000);
+      assert.equal(await t.page.evaluate(() => window.playerTicks), ticksAtClose);
+      // Reopen and focus page text / external link: Shift+Escape leaves it open, plain Escape closes.
+      await t.activate(t.play); await t.count(2);
+      await t.page.waitForFunction(() => document.querySelector('.film').getAttribute('aria-busy') === 'false');
+      await t.framed();
+      await t.external.focus();
+      await t.page.keyboard.press('Shift+Escape');
+      assert.equal(await t.page.locator('.film iframe').count(), 1);
+      assert.equal(await t.page.locator('#film-player').evaluate(el => el.hasAttribute('data-open')), true);
+      assert(await t.external.evaluate(el => document.activeElement === el));
+      await t.page.locator('.feature .lead').click();
+      await t.page.keyboard.press('Escape');
+      await t.closed();
+      // With the player closed, Escape does not hijack focus back to Play.
+      await t.external.focus();
+      await t.page.keyboard.press('Escape');
+      assert(await t.external.evaluate(el => document.activeElement === el));
+      await t.count(2);
+      await t.finish();
+      passed(`${name}: Escape closes open film player from Close or page text and returns focus to Play`);
+    }
+
+    {
+      // Opening the gallery closes an active film player (both loaded and slow) without stealing focus from the dialog.
+      const t = await prepare();
+      await t.play.scrollIntoViewIfNeeded();
+      await t.activate(t.play); await t.count(1);
+      await t.page.waitForFunction(() => document.querySelector('.film').getAttribute('aria-busy') === 'false');
+      await t.framed();
+      await t.page.clock.runFor(300);
+      await t.page.waitForFunction(() => window.playerTicks > 0);
+      const thumb = t.page.locator('.shots a[data-gallery-id="hammerheads"]');
+      await thumb.scrollIntoViewIfNeeded();
+      await t.activate(thumb);
+      await t.page.waitForFunction(() => document.querySelector('#gallery').open);
+      await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
+      await t.closed(false);
+      assert(await t.page.locator('.gallery-close').evaluate(el => document.activeElement === el), 'Opening gallery keeps focus inside dialog');
+      const ticksAtGalleryOpen = await t.page.evaluate(() => window.playerTicks);
+      await t.page.clock.runFor(1000);
+      assert.equal(await t.page.evaluate(() => window.playerTicks), ticksAtGalleryOpen);
+      // Closing the gallery returns focus to the thumbnail and leaves the film player closed.
+      await t.page.keyboard.press('Escape');
+      await t.page.waitForFunction(() => !document.querySelector('#gallery').open);
+      assert(await thumb.evaluate(el => document.activeElement === el), 'Closing gallery restores opener focus');
+      await t.closed(false);
+      await t.count(1);
+      await t.finish();
+      passed(`${name}: opening gallery closes active film player and keeps focus in dialog`);
+    }
+
+    {
+      // Opening the gallery during slow-load recovery cancels the player timer and hides Reload without stealing focus.
+      const t = await prepare('held', { reducedMotion: 'reduce' });
+      await t.play.scrollIntoViewIfNeeded();
+      await t.activate(t.play); await t.count(1);
+      await t.framed();
+      await t.page.evaluate(() => { window.closedFrame = document.querySelector('.film iframe'); });
+      await t.page.clock.runFor(12001);
+      await t.trouble();
+      const aboutLink = t.page.locator('a[data-gallery-open="longship"]');
+      await aboutLink.scrollIntoViewIfNeeded();
+      await t.activate(aboutLink);
+      await t.page.waitForFunction(() => document.querySelector('#gallery').open);
+      await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
+      await t.closed(false);
+      assert.equal(await t.page.evaluate(() => window.closedFrame.isConnected), false);
+      assert(await t.page.locator('.gallery-close').evaluate(el => document.activeElement === el));
+      await t.page.clock.runFor(16000);
+      await t.page.evaluate(() => window.closedFrame.dispatchEvent(new Event('load')));
+      await t.requests[0].fulfill({ contentType: 'text/html', body: t.fixture }).catch(() => {});
+      await t.closed(false);
+      await t.activate(t.page.locator('.gallery-close'));
+      await t.page.waitForFunction(() => !document.querySelector('#gallery').open);
+      assert(await aboutLink.evaluate(el => document.activeElement === el));
+      await t.closed(false); await t.count(1);
+      await t.finish();
+      passed(`${name}: opening gallery during slow embed cancels timer, hides Reload and preserves dialog focus`);
     }
 
     {

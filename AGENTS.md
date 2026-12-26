@@ -742,7 +742,7 @@ leaves the list open in headless Chromium.
   controlled play promises, media events, visibility and browser time.
   Browser assertions have a 10-second limit (navigation: 20 seconds).
 
-## Embedded film lifecycle (t229, revised by t234, t1143)
+## Embedded film lifecycle (t229, revised by t234, t1143, t1167)
 
 - `film-player.js` enhances the existing external preview link into a Play
   button. Play creates one YouTube-nocookie iframe, marks `#film-player`
@@ -757,6 +757,15 @@ leaves the list open in headless Chromium.
   loading timer, clears `data-open`, `aria-busy` and any slow-load status/
   Reload button, restores **Play the film** and returns focus to it.
   Reloading keeps `data-open` set so the hero does not flicker.
+- `film-player.js` also observes `#gallery`'s `open` attribute: opening the
+  modal gallery closes any active YouTube iframe without moving focus away
+  from the dialog, so YouTube audio cannot play underneath the viewer while
+  focus stays on the dialog controls and returns to the gallery opener on
+  close. Plain `Escape` closes the open player and returns focus to **Play
+  the film** whenever `#gallery` is closed and focus is in the parent
+  document (a cross-origin YouTube iframe still owns keys when focus is
+  inside it). Modified `Escape`, composed or default-prevented events, and
+  `Escape` while the player is closed or the gallery is open are left alone.
 - `hero-playback.js` observes `data-open` on `#film-player` (like
   `#gallery[open]`) and gates `allowed()` and `awaitingPoster()` on it,
   unobserving the hero while either overlay is open and starting a fresh

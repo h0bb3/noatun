@@ -380,6 +380,25 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         window.scrollTo(0, 0);
       });
       await t.play(); await t.requestCount(3);
+      // Opening the gallery while the YouTube player is open closes the player, keeps the hero paused
+      // while the dialog is open, and lets the hero resume once the dialog closes.
+      await filmPlay.scrollIntoViewIfNeeded();
+      if (touch) await filmPlay.tap(); else await filmPlay.press('Enter');
+      await t.page.waitForFunction(() => document.querySelector('#film-player').hasAttribute('data-open'));
+      const thumb = t.page.locator('.shots a[data-gallery-id="hammerheads"]');
+      await thumb.scrollIntoViewIfNeeded();
+      if (touch) await thumb.tap(); else await thumb.press('Enter');
+      await t.page.waitForFunction(() => document.querySelector('#gallery').open);
+      await t.page.waitForFunction(() => !document.querySelector('#film-player').hasAttribute('data-open'));
+      await t.state('poster'); await t.poster(); await t.requestCount(3);
+      await t.page.clock.fastForward(16000);
+      await t.state('poster'); await t.requestCount(3);
+      const galleryClose = t.page.locator('.gallery-close');
+      if (touch) await galleryClose.tap(); else await galleryClose.press('Enter');
+      await t.page.waitForFunction(() => !document.querySelector('#gallery').open);
+      await t.page.evaluate(() => window.scrollTo(0, 0));
+      assert(await t.toggle.isVisible());
+      await t.play(); await t.requestCount(4);
       // User-paused hero stays paused across opening and closing the YouTube player.
       await t.activate(); await t.state('paused');
       await filmPlay.scrollIntoViewIfNeeded();
@@ -390,10 +409,10 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       if (touch) await filmClose.tap(); else await filmClose.press('Enter');
       await t.page.evaluate(() => window.scrollTo(0, 0));
       await t.page.clock.fastForward(16000);
-      await t.state('paused'); await t.requestCount(3);
+      await t.state('paused'); await t.requestCount(4);
       assert(await t.toggle.isVisible());
       await t.finish();
-      passed(`${name}: open YouTube player hides hero toggle and keeps scrolled-in hero paused; Close resumes unless user-paused`);
+      passed(`${name}: open YouTube player hides hero toggle and keeps scrolled-in hero paused; Close or gallery transition resumes unless user-paused`);
     }
 
     if (name === 'desktop') {

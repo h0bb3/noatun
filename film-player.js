@@ -2,6 +2,7 @@
 // from YouTube before Play; recovery controls stay hidden until needed.
 (() => {
   const film = document.querySelector('.film');
+  const gallery = document.querySelector('#gallery');
   const link = film.querySelector('.film-preview');
   const status = document.querySelector('.film-status');
   const reload = document.querySelector('.film-reload');
@@ -18,7 +19,7 @@
     status.classList.toggle('is-shown', shown);
     reload.hidden = !shown;
   }
-  function closePlayer() {
+  function closePlayer(restoreFocus = true) {
     if (!current) return;
     clearTimeout(current.timer);
     current.frame.remove(); // Destroy the browsing context, including audio and timers.
@@ -28,7 +29,7 @@
     close.hidden = true;
     say('');
     play.hidden = false;
-    play.focus();
+    if (restoreFocus) play.focus();
   }
   function showPlayer() {
     if (current) {
@@ -64,10 +65,23 @@
     frame.focus();
   }
   play.addEventListener('click', () => {
-    if (!current) showPlayer();
+    if (!current && !gallery?.open) showPlayer();
   });
   reload.addEventListener('click', () => {
-    if (current) showPlayer(); // One new iframe, only in response to this action.
+    if (current && !gallery?.open) showPlayer(); // One new iframe, only in response to this action.
   });
-  close.addEventListener('click', closePlayer);
+  close.addEventListener('click', () => closePlayer());
+  // Opening the modal gallery silences the player without stealing focus from it.
+  if (gallery) {
+    new MutationObserver(() => {
+      if (gallery.open) closePlayer(false);
+    }).observe(gallery, { attributes: true, attributeFilter: ['open'] });
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        !current || gallery?.open) return;
+    event.preventDefault();
+    closePlayer();
+  });
 })();
