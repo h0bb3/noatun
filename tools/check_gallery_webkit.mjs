@@ -336,6 +336,57 @@ async function checkSlowPlayerReturn({ setup, origin, passed, loaded }, width, h
   passed(`WebKit ${width}x${height}: opening gallery from slow-load film player preserves reading position`);
 }
 
+async function checkSwipeCloseAndCopyKey({ setup, origin, passed, loaded }) {
+  const { context, page, errors } = await setup({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
+    isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    window.copyCalls = 0;
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async text => { window.copyCalls++; window.copiedText = text; },
+    }});
+  });
+  const base = new URL('#pictures', origin).href;
+  await page.goto(base);
+  const tile = page.locator('[data-gallery-id="hammerheads"]');
+  await tile.evaluate(el => el.scrollIntoView({ block: 'center' }));
+  const scroll = await page.evaluate(() => [scrollX, scrollY]);
+  await tile.tap();
+  await loaded(page);
+  const stage = page.locator('.gallery-stage');
+  const copyButton = page.locator('.gallery-copy');
+  assert.equal(await copyButton.getAttribute('title'), 'Copy image link (C)');
+  assert.equal(await copyButton.getAttribute('aria-keyshortcuts'), 'C');
+  await page.keyboard.press('c');
+  await page.getByRole('button', { name: 'Link copied', exact: true }).waitFor();
+  assert.equal(await page.evaluate(() => window.copyCalls), 1);
+  assert.equal(await page.evaluate(() => window.copiedText), new URL('#image-hammerheads', origin).href);
+  assert.equal(await page.locator('.gallery-copy-status').textContent(), 'Link copied');
+  // Downward touch swipe while zoomed must not close.
+  await page.locator('.gallery-zoom-in').tap();
+  assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+  const swipeDown = () => stage.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 21, pointerType: 'touch', isPrimary: true, button: 0, clientX: x, clientY: y }));
+    el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 21, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y + 100 }));
+    el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 21, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y + 100 }));
+  });
+  await swipeDown();
+  assert(await page.locator('#gallery').evaluate(el => el.open));
+  assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+  // Fit again, then downward swipe closes and restores opener focus without a keyboard ring.
+  await page.keyboard.press('0');
+  assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+  await swipeDown();
+  await page.locator('#gallery').waitFor({ state: 'hidden' });
+  assert.equal(page.url(), base);
+  await checkFocus(tile, false);
+  assert.deepEqual(await page.evaluate(() => [scrollX, scrollY]), scroll);
+  assert.deepEqual(errors, []);
+  await context.close();
+  passed('WebKit 390x844: C shortcut copies link and downward touch swipe closes only at 1x without focus ring');
+}
+
 export async function checkGalleryWebKit(options) {
   const { setup, origin, output, passed, loaded } = options;
   await checkHistoryLimit(options);
@@ -343,6 +394,7 @@ export async function checkGalleryWebKit(options) {
   await checkDoubleTaps(options, 844, 390);
   await checkSlowPlayerReturn(options, 390, 844);
   await checkSlowPlayerReturn(options, 844, 390);
+  await checkSwipeCloseAndCopyKey(options);
   await checkDesktopFocus(options);
   for (const [width, height] of [[390, 844], [844, 390], [1440, 1000]]) {
     await checkReturnFocus(options, width, height);

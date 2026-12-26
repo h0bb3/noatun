@@ -80,13 +80,13 @@
     clearTimeout(copyTimer);
     copyTimer = null;
     copy.classList.toggle('is-copied', done);
-    const label = done ? 'Link copied' : 'Copy image link';
-    copy.setAttribute('aria-label', label);
-    copy.title = label;
+    copy.setAttribute('aria-label', done ? 'Link copied' : 'Copy image link');
+    copy.title = done ? 'Link copied' : 'Copy image link (C)';
     copyStatus.textContent = done ? 'Link copied' : '';
     if (done) copyTimer = setTimeout(() => copied(false), copyResetDelay);
   }
-  copy.addEventListener('click', async () => {
+  async function copyImageLink() {
+    if (closing || !gallery.open) return;
     const attempt = ++copyAttempt;
     const url = imageURL(current).href;
     copied(false);
@@ -103,7 +103,8 @@
       linkValue.select();
       linkValue.scrollIntoView({block: 'nearest'});
     }
-  });
+  }
+  copy.addEventListener('click', copyImageLink);
 
   function updateZoomControls(level, scale) {
     wheelTravel = 0; // Part of a pinch must not carry over to a new scale or picture.
@@ -387,6 +388,8 @@
     gallery.close();
     resetLoad();
     resetCopy();
+    cancelPicker();
+    suppressClick = false;
     document.documentElement.style.overflow = oldOverflow;
     picture.removeAttribute('src');
     picture.hidden = true;
@@ -603,13 +606,14 @@
   gallery.addEventListener('cancel', event => { event.preventDefault(); requestClose(); });
   gallery.querySelector('.gallery-prev').addEventListener('click', () => navigate(current - 1));
   gallery.querySelector('.gallery-next').addEventListener('click', () => navigate(current + 1));
-  // Pointer gestures on the picture: tap/click zooms, a horizontal swipe browses
-  // when fitted, and a mouse drag pans a zoomed picture (touch pans natively).
+  // Pointer gestures on the picture: tap/click zooms, horizontal swipes browse
+  // and a downward swipe closes when fitted; mouse drag pans when zoomed (touch pans natively).
   function endGesture() {
     gesture = null;
     stage.classList.remove('is-dragging');
   }
   gallery.addEventListener('pointerdown', event => {
+    if (gesture && event.pointerId !== gesture.id) endGesture();
     pickerPressed = event.target === picker;
     suppressClick = pickerFrame !== null && !pickerPressed;
     stopPickerWatch();
@@ -625,6 +629,16 @@
       syncPicker();
     }
     pickerPressed = false;
+    if (gesture?.id !== event.pointerId) return;
+    const done = gesture;
+    endGesture();
+    const dx = event.clientX - done.x, dy = event.clientY - done.y;
+    if (!done.moved && Math.hypot(dx, dy) <= 8) return;
+    suppressClick = true; // A drag or swipe is not a click on the picture or the background.
+    if (done.type !== 'mouse' && !stage.classList.contains('is-zoomed') && !(window.visualViewport?.scale > 1.01)) {
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) navigate(current + (dx < 0 ? 1 : -1));
+      else if (dy > 60 && dy > Math.abs(dx) * 1.5) requestClose(event);
+    }
   });
   stage.addEventListener('pointerdown', event => {
     if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
@@ -633,7 +647,7 @@
     gesture = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY,
       left: stage.scrollLeft, top: stage.scrollTop, moved: false };
   });
-  stage.addEventListener('pointermove', event => {
+  gallery.addEventListener('pointermove', event => {
     if (gesture?.id !== event.pointerId) return;
     if (gesture.type === 'mouse' && !(event.buttons & 1)) return endGesture();
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
@@ -643,17 +657,9 @@
       stage.scrollTo(gesture.left - dx, gesture.top - dy);
     }
   });
-  stage.addEventListener('pointerup', event => {
-    if (gesture?.id !== event.pointerId) return;
-    const done = gesture;
-    endGesture();
-    if (!done.moved) return;
-    suppressClick = true; // A drag or swipe is not a click on the picture or the background.
-    const dx = event.clientX - done.x, dy = event.clientY - done.y;
-    if (done.type !== 'mouse' && !stage.classList.contains('is-zoomed') &&
-        Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) navigate(current + (dx < 0 ? 1 : -1));
+  gallery.addEventListener('pointercancel', event => {
+    if (gesture?.id === event.pointerId) endGesture();
   });
-  stage.addEventListener('pointercancel', endGesture);
   stage.addEventListener('lostpointercapture', event => {
     if (gesture?.id === event.pointerId) endGesture();
   });
@@ -681,6 +687,13 @@
       return;
     }
     if (event.target === linkValue || event.target === picker) return;
+    if (!event.isComposing && (event.key === 'c' || event.key === 'C')) {
+      if (!event.repeat) {
+        event.preventDefault();
+        copyImageLink();
+      }
+      return;
+    }
     if (zoomReady() && ['+', '=', '-', '0'].includes(event.key)) {
       event.preventDefault();
       if (event.key === '0') fitImage();

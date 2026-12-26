@@ -564,6 +564,39 @@ async function checkAll() {
         const stage = document.querySelector('.gallery-stage');
         return stage.dataset.panEnded && stage.scrollLeft > left;
       }, zoomed.left);
+      // Downward swipe while zoomed must pan vertically (or stay open at the top edge), never close.
+      const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+      while (await zoomIn.isEnabled()) await zoomIn.tap();
+      const startTop = await stage.evaluate(el => {
+        el.scrollTop = Math.min(el.scrollHeight - el.clientHeight, Math.max(80, Math.round(el.scrollHeight * .2)));
+        delete el.dataset.panEnded;
+        el.addEventListener('scrollend', () => { el.dataset.panEnded = 'true'; }, { once: true });
+        return el.scrollTop;
+      });
+      assert(startTop > 0, `${name}: zoomed stage should have vertical pan room`);
+      const panX = box.x + box.width * .5, panY = box.y + box.height * .35;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: panX, y: panY, id: 0 }] });
+      for (let i = 1; i <= 6; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: panX, y: panY + i * 16, id: 0 }] });
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForFunction(top => {
+        const el = document.querySelector('.gallery-stage');
+        return el.dataset.panEnded && el.scrollTop < top;
+      }, startTop);
+      assert(await page.locator('#gallery').evaluate(el => el.open));
+      assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
+      // Even at scrollTop === 0, swiping down while zoomed must not close the viewer.
+      await stage.evaluate(el => { el.scrollTop = 0; });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: panX, y: panY, id: 0 }] });
+      for (let i = 1; i <= 6; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: panX, y: panY + i * 18, id: 0 }] });
+        await page.evaluate(() => new Promise(requestAnimationFrame));
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      assert(await page.locator('#gallery').evaluate(el => el.open));
+      assert(await stage.evaluate(el => el.classList.contains('is-zoomed')));
     } else {
       await page.keyboard.press('ArrowRight');
       await page.waitForFunction(left => document.querySelector('.gallery-stage').scrollLeft > left, zoomed.left);
@@ -579,21 +612,66 @@ async function checkAll() {
     assert.equal(await stage.evaluate(el => el.scrollLeft), 0);
     assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
     if (touch) {
-      // A horizontal swipe on the fitted picture browses; a tap would have zoomed.
+      // Horizontal swipes on the fitted picture browse; a downward swipe closes;
+      // short, upward, diagonal or multi-touch gestures stay open without zooming.
       const cdp = await context.newCDPSession(page);
       const box = await picture.boundingBox();
-      async function swipe(from, to) {
-        const y = box.y + box.height / 2;
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y, id: 0 }] });
+      async function swipe(fromX, fromY, toX, toY, settle = false) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: fromX, y: fromY, id: 0 }] });
         for (let i = 1; i <= 6; i++) {
-          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from + (to - from) * i / 6, y: y + i, id: 0 }] });
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{
+            x: fromX + (toX - fromX) * i / 6, y: fromY + (toY - fromY) * i / 6, id: 0,
+          }] });
           await page.evaluate(() => new Promise(requestAnimationFrame));
         }
+        if (settle) await page.waitForTimeout(80);
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       }
-      await swipe(box.x + box.width * .8, box.x + box.width * .2); await count(page, 2);
-      await swipe(box.x + box.width * .2, box.x + box.width * .8); await count(page, 1);
+      const midY = box.y + box.height / 2, midX = box.x + box.width / 2;
+      await swipe(box.x + box.width * .8, midY, box.x + box.width * .2, midY + 6); await count(page, 2);
+      await swipe(box.x + box.width * .2, midY, box.x + box.width * .8, midY + 6); await count(page, 1);
       assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+      // Short downward, upward and diagonal swipes must neither close nor zoom nor browse.
+      await swipe(midX, midY, midX, midY + 35);
+      await swipe(midX, midY + 40, midX, midY - 60);
+      await swipe(midX - 40, midY - 40, midX + 35, midY + 35);
+      assert(await page.locator('#gallery').evaluate(el => el.open));
+      assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+      await count(page, 1);
+      // A second finger joining a drag (pinch start) must cancel the swipe gesture.
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: midX, y: midY, id: 0 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [
+        { x: midX, y: midY, id: 0 }, { x: midX + 30, y: midY, id: 1 },
+      ] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [
+        { x: midX, y: midY + 90, id: 0 }, { x: midX + 30, y: midY, id: 1 },
+      ] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      // A single-finger drag while the browser is pinch-zoomed must neither close nor browse.
+      await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2.5 });
+      assert(await page.evaluate(() => visualViewport.scale > 2));
+      await swipe(midX, midY - 20, midX, midY + 100);
+      await swipe(box.x + box.width * .8, midY, box.x + box.width * .2, midY);
+      assert(await page.locator('#gallery').evaluate(el => el.open));
+      await count(page, 1);
+      await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+      // Also exercise the JS multi-touch guard directly when no pointercancel is delivered.
+      await stage.evaluate((el, [x, y]) => {
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 10, pointerType: 'touch', isPrimary: true, button: 0, clientX: x, clientY: y }));
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 11, pointerType: 'touch', isPrimary: false, button: 0, clientX: x + 30, clientY: y }));
+        el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 10, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y + 100 }));
+        el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 10, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y + 100 }));
+      }, [midX, midY]);
+      assert(await page.locator('#gallery').evaluate(el => el.open));
+      assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
+      // Clear downward swipe on fitted 1x closes via the same path as Close, restoring opener without ring.
+      // Pause briefly before lift so Chromium does not keep a fling active over the immediate tile tap.
+      await swipe(midX, midY - 20, midX + 12, midY + 90, true);
+      await closed(page, 0);
+      assert.equal(await page.evaluate(() => window.scrollY), initialScroll);
+      assert.equal(await link.evaluate(el => el.matches(':focus-visible')), false);
+      passed(`${name}: downward swipe closes at 1x, ignores zoomed/short/upward/diagonal/pinch gestures`);
+      await link.tap(); await count(page, 1);
     } else {
       // Mouse: click zooms at the pointer, drag pans without fitting, click fits again.
       const box = await picture.boundingBox();
@@ -607,6 +685,11 @@ async function checkAll() {
       assert(await stage.evaluate(el => el.classList.contains('is-zoomed')), 'A drag is not a click');
       await page.mouse.click(700, 500);
       assert(await stage.evaluate(el => !el.classList.contains('is-zoomed') && el.scrollLeft === 0));
+      // A downward mouse drag on a fitted picture must not close or zoom.
+      await page.mouse.move(box.x + box.width * .5, box.y + box.height * .3); await page.mouse.down();
+      await page.mouse.move(box.x + box.width * .5, box.y + box.height * .3 + 120, { steps: 5 }); await page.mouse.up();
+      assert(await page.locator('#gallery').evaluate(el => el.open));
+      assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
     }
     await page.keyboard.press('Escape'); await closed(page, 0);
     assert.equal(await page.evaluate(() => window.scrollY), initialScroll);
