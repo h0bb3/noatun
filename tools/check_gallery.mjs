@@ -12,6 +12,7 @@ import { checkGalleryHistory, checkRapidHistory } from './check_gallery_history.
 import { checkGalleryOpeners } from './check_gallery_openers.mjs';
 import { checkZoomSteps } from './check_gallery_zoom.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
+import { checkPrint } from './check_print.mjs';
 import { checkFilmPlayer } from './check_film_player.mjs';
 import { checkNavigation } from './check_navigation.mjs';
 import { checkAccessibility } from './check_accessibility.mjs';
@@ -926,6 +927,7 @@ async function checkAll() {
   await checkNavigation({ setup, origin, output, passed, loaded, closed });
   await checkFilmPlayer({ setup, origin, output, passed });
   await checkHeroPlayback({ setup, origin, root, output, passed });
+  await checkPrint({ setup, origin, root, output, passed, scrollGallery });
   await checkGalleryRecovery({ setup, origin, root, output, passed, loaded, closed });
   await checkGalleryHistory({ setup, origin, root, output, passed, loaded, closed });
   await checkRapidHistory({ setup, origin, passed, loaded, closed });

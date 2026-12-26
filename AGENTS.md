@@ -1542,3 +1542,40 @@ the other samples.
   document saw both scrolls and no click. Staying at the film passed
   25/25, including the content of the stubbed destination. Only the
   manual pause scenario needs to return to the hero.
+
+## Print layout and hero tooltip (t1231)
+
+- `@media print` in `index.html` switches `:root` to `color-scheme: light`
+  with dark ink on `#fff` (>= 7:1 contrast on white) without touching the
+  HTML hero/poster references required by `tools/render_hero.py` and
+  `tools/check_site.py`.
+- With JavaScript enabled, `hero-playback.js` injects `.hero > img` for the
+  poster; `.hero:has(> img) video { display: none; }` hides the `<video>`
+  so the compact top masthead prints the poster `<img>` alongside the dark
+  wordmark without drop-shadow or scrim. Without JavaScript, `#hero-video`
+  stays visible and renders its `poster` attribute in the same box.
+- Interactive chrome (`.skip-link`, `.site-nav`, `.dive`, `.hero-controls`,
+  `.film`, `.film iframe`, `.film-preview`, `.film-play`, `.film-label`,
+  `.film-status`, `.film-reload`, `.film-close`, `.gallery-hint` and
+  `<dialog class="gallery">`, including `[open]`) is hidden in print.
+  `.filmlink a[href]::after` prints the YouTube URL in plain text.
+- Decorative hairlines (`.chapter::before`, `.sub::after`) and the filled
+  Status dot (`.status-head::before` with `box-sizing: border-box` and
+  `border: 5px solid`) use borders rather than backgrounds so they print
+  even when "Background graphics" is disabled.
+- Section 02 Pictures omits `break-inside: avoid` on the outer `<section>`
+  (12 images span more than one A4 page, so avoiding breaks there leaves
+  page 1 half empty); instead its heading uses `break-after: avoid` and
+  all 12 `.shots li` cards use a uniform 2-column grid with
+  `break-inside: avoid`, alongside `.hero`, `.feature`, `.story`,
+  `.status`, `.notes > div` and `footer`.
+- `hero-playback.js` keeps `.motion-toggle`'s `title` equal to its current
+  action label (`Pause`/`Play`/`Cancel`/`Retry background video`) while
+  visible and removes `title` whenever `toggle.hidden` is true (reduced
+  motion or open embedded YouTube player).
+- `tools/check_print.mjs` runs as part of `npm test` (including
+  `--functional`) and verifies print contrast, light `Canvas`, hidden
+  controls/overlays, compact hero poster (JS on and off), plain-text
+  YouTube URL, `break-inside: avoid` and A4 PDF generation.
+  `tools/check_hero_playback.mjs` asserts `.motion-toggle`'s `title`
+  across every playback and hidden state.

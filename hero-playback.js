@@ -70,8 +70,11 @@
     const action = state === 'error' ? 'Retry' :
       state === 'loading' && message ? 'Cancel' :
       state === 'loading' || state === 'playing' || awaitingPoster() ? 'Pause' : 'Play';
+    const label = action + ' background video';
     toggle.dataset.action = action.toLowerCase();
-    toggle.title = toggle.textContent = action + ' background video';
+    toggle.textContent = label;
+    if (toggle.hidden) toggle.removeAttribute('title');
+    else toggle.title = label;
     status.textContent = message;
     status.hidden = !message || motion.matches || player;
   }

@@ -87,6 +87,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         });
         assert(await page.locator('#hero-video').isVisible());
         assert.equal(await toggle.textContent(), 'Pause background video');
+        assert.equal(await toggle.getAttribute('title'), 'Pause background video');
         assert.equal(await toggle.getAttribute('data-action'), 'pause');
         const box = await toggle.boundingBox();
         assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= view.width);
@@ -121,10 +122,12 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         // t290: the first 3 s of waiting are quiet; then the loading line and Cancel appear.
         assert(await t.page.locator('.hero-status').isHidden());
         assert.equal(await t.toggle.textContent(), 'Pause background video');
+        assert.equal(await t.toggle.getAttribute('title'), 'Pause background video');
         await t.page.clock.fastForward(3000);
         assert.equal(await t.page.locator('.hero-status').textContent(), 'Loading background video…');
         assert(await t.page.locator('.hero-status').isVisible());
         assert.equal(await t.toggle.textContent(), 'Cancel background video');
+        assert.equal(await t.toggle.getAttribute('title'), 'Cancel background video');
         assert.equal(await t.toggle.getAttribute('data-action'), 'cancel');
         await t.page.clock.fastForward(11000);
         await t.page.locator('#hero-video').evaluate(v => v.dispatchEvent(new Event('stalled')));
@@ -133,6 +136,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.state('error'); await t.poster(); await t.requestCount(1);
       await t.gallery('error');
       assert.equal(await t.toggle.textContent(), 'Retry background video');
+      assert.equal(await t.toggle.getAttribute('title'), 'Retry background video');
       const box = await t.toggle.boundingBox();
       assert(box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= viewport.width);
       await t.page.clock.fastForward(60000);
@@ -141,8 +145,10 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.page.evaluate(() => window.scrollTo(0, 0));
       await t.page.emulateMedia({ reducedMotion: 'reduce' });
       await t.toggle.waitFor({ state: 'hidden' });
+      assert.equal(await t.toggle.getAttribute('title'), null);
       await t.page.emulateMedia({ reducedMotion: 'no-preference' });
       await t.toggle.waitFor();
+      assert.equal(await t.toggle.getAttribute('title'), 'Retry background video');
       await t.state('error'); await t.requestCount(1);
       await t.page.evaluate(() => { window.staleVideo = document.querySelector('#hero-video'); });
       if (mode === 'hold') await t.page.screenshot({ path: resolve(output, `${name}-hero-timeout.png`) });
@@ -162,6 +168,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.state('blocked'); await t.poster();
       await t.gallery('blocked');
       assert.equal(await t.toggle.textContent(), 'Play background video');
+      assert.equal(await t.toggle.getAttribute('title'), 'Play background video');
       assert.match(await t.page.locator('.hero-status').textContent(), /Select Play/);
       await t.hidden(true); await t.hidden(false);
       await t.page.clock.fastForward(60000); await t.state('blocked');
@@ -169,6 +176,8 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.activate(); await t.play(); await t.requestCount(before + 1);
       assert(!new URL(t.requests.at(-1).request().url()).searchParams.has('hero-retry'));
       await t.activate(); await t.state('paused'); await t.poster();
+      assert.equal(await t.toggle.textContent(), 'Play background video');
+      assert.equal(await t.toggle.getAttribute('title'), 'Play background video');
       await t.gallery('paused');
       await t.hidden(true); await t.hidden(false);
       await t.page.locator('.shots').scrollIntoViewIfNeeded();
@@ -191,6 +200,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         await t.page.emulateMedia({ reducedMotion: 'reduce' });
         await t.page.waitForFunction(() => document.activeElement.className === 'title');
         assert(await t.toggle.isHidden());
+        assert.equal(await t.toggle.getAttribute('title'), null);
       }
       if (cancel === 'visibility') await t.hidden(true);
       if (cancel === 'gallery') {
@@ -234,9 +244,11 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       const t = await prepare('success', { holdPoster: true });
       await t.page.waitForFunction(() => document.querySelector('.hero').dataset.playback === 'poster');
       assert.equal(await t.toggle.textContent(), 'Pause background video');
+      assert.equal(await t.toggle.getAttribute('title'), 'Pause background video');
       await t.page.clock.fastForward(5000); await t.requestCount(0);
       await t.activate(); await t.state('paused'); await t.requestCount(0);
       assert.equal(await t.toggle.textContent(), 'Play background video');
+      assert.equal(await t.toggle.getAttribute('title'), 'Play background video');
       t.releasePoster();
       await t.poster(); await t.page.clock.fastForward(5000); await t.requestCount(0);
       await t.activate(); await t.play(); await t.requestCount(1);
@@ -257,6 +269,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
         assert(await t.page.locator('.hero-status').isHidden());
         assert(await t.page.locator('#hero-video').isVisible());
         assert.equal(await t.toggle.textContent(), 'Pause background video');
+        assert.equal(await t.toggle.getAttribute('title'), 'Pause background video');
       };
       const media = event => t.page.locator('#hero-video').evaluate((v, event) => v.dispatchEvent(new Event(event)), event);
       for (let i = 0; i < 5; i++) { await media('waiting'); await t.page.clock.fastForward(800); await quiet(); await media('playing'); await quiet(); }
@@ -265,6 +278,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.state('loading');
       assert(await t.page.locator('.hero-status').isVisible());
       assert.equal(await t.toggle.textContent(), 'Cancel background video');
+      assert.equal(await t.toggle.getAttribute('title'), 'Cancel background video');
       // t291: the frozen film frame stays under the loading line instead of the poster.
       assert(await t.page.locator('#hero-video').isVisible());
       await media('playing'); await t.state('playing'); await quiet();
@@ -334,6 +348,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.page.clock.fastForward(60000); await t.requestCount(0);
       assert.equal(await t.page.locator('.hero').getAttribute('data-playback'), 'poster');
       assert.equal(await t.toggle.textContent(), 'Play background video');
+      assert.equal(await t.toggle.getAttribute('title'), 'Play background video');
       assert(await t.page.locator('.hero-status').isHidden());
       await t.activate(); await t.play(); await t.requestCount(1);
       await t.finish();
@@ -359,6 +374,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.page.clock.fastForward(16000);
       await t.state('poster'); await t.poster(); await t.requestCount(1);
       assert(await t.toggle.isHidden());
+      assert.equal(await t.toggle.getAttribute('title'), null);
       assert(await t.page.locator('#hero-video').evaluate(v => v.paused && !v.querySelector('source').hasAttribute('src')));
       await filmClose.scrollIntoViewIfNeeded();
       if (touch) await filmClose.tap(); else await filmClose.press('Enter');
@@ -411,6 +427,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.page.clock.fastForward(16000);
       await t.state('paused'); await t.requestCount(4);
       assert(await t.toggle.isVisible());
+      assert.equal(await t.toggle.getAttribute('title'), 'Play background video');
       await t.finish();
       passed(`${name}: open YouTube player hides hero toggle and keeps scrolled-in hero paused; Close or gallery transition resumes unless user-paused`);
     }
@@ -433,6 +450,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.page.waitForFunction(() => document.querySelector('#film-player').hasAttribute('data-open'));
       await t.state('poster'); await t.poster(); await t.requestCount(1);
       assert(await t.toggle.isHidden());
+      assert.equal(await t.toggle.getAttribute('title'), null);
       assert(await t.page.locator('#hero-video').evaluate(v => v.paused && !v.querySelector('source').hasAttribute('src')));
       await t.page.clock.fastForward(16000);
       await t.state('poster'); await t.requestCount(1);
@@ -449,6 +467,7 @@ export async function checkHeroPlayback({ setup, origin, root, output, passed })
       await t.poster(); await t.requestCount(0);
       await t.gallery('poster');
       assert(await t.toggle.isHidden());
+      assert.equal(await t.toggle.getAttribute('title'), null);
       await t.page.locator('.shots').scrollIntoViewIfNeeded();
       await t.page.evaluate(() => window.scrollTo(0, 0));
       await t.page.clock.fastForward(60000); await t.requestCount(0);
