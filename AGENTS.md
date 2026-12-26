@@ -554,10 +554,12 @@ thumbnails, including old entries. The seven About text links (`tholos`,
 original link even when the current fragment names a different picture.
 Keep `data-gallery-open` values unique across About because `openers`
 keys each one by `about:<id>`; `tools/check_site.py` enforces uniqueness,
-known IDs and matching `img/<id>.webp` hrefs. In `@media print`, keep
-About gallery links free of `::after` image URLs (only `.filmlink`
-prints its external YouTube URL). A direct `#image-<id>` closes at the
-last selection's thumbnail (t1108).
+known IDs and matching `img/<id>.webp` hrefs. Keep a non-breaking space
+(`a&nbsp;`) after the leading article in the four `a …` About links so a
+lone `"a"` never strands as a narrow underlined fragment at line ends.
+In `@media print`, keep About gallery links free of `::after` image URLs
+(only `.filmlink` prints its external YouTube URL). A direct `#image-<id>`
+closes at the last selection's thumbnail (t1108).
 
 ### Returning to a link and opening with a mouse (t989–t991)
 

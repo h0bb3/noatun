@@ -172,12 +172,7 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
         const rect = li.getBoundingClientRect();
         const imgRect = li.querySelector('img').getBoundingClientRect();
         const spanRect = li.querySelector('span').getBoundingClientRect();
-        const aboutLinksAfter = [...document.querySelectorAll('.story a[data-gallery-open]')].map(a => ({
-        id: a.dataset.galleryOpen,
-        after: getComputedStyle(a, '::after').content,
-      }));
-
-      return {
+        return {
           index: i + 1,
           breakInside: getComputedStyle(li).breakInside,
           width: Math.round(rect.width),
@@ -337,6 +332,7 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
         videoColorAdjust: getComputedStyle(video).printColorAdjust,
         navDisplay: getComputedStyle(document.querySelector('.site-nav')).display,
         filmLinkAfter: getComputedStyle(link, '::after').content,
+        aboutLinksAfter,
       };
     });
     assert.equal(noJs.hasHeroImg, false);
@@ -346,6 +342,10 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
     assert.equal(noJs.videoColorAdjust, 'exact', 'No-JS hero video must set print-color-adjust: exact');
     assert.equal(noJs.navDisplay, 'none');
     assert.match(noJs.filmLinkAfter, /https:\/\/youtu\.be\/LKpfEWuEbvA/);
+    assert.equal(noJs.aboutLinksAfter.length, 7, 'print-no-js: expected 7 About gallery links');
+    for (const item of noJs.aboutLinksAfter) {
+      assert.equal(item.after, 'none', `print-no-js: About link ${item.id} must not print an image URL in ::after`);
+    }
 
     // Verify rendered pixels of the no-JS video box match the clean JS hero poster
     // (catches forced Chromium media controls in the bottom bar when JS is off).

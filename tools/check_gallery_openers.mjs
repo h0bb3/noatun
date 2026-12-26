@@ -91,7 +91,8 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
       await page.keyboard.press('Escape'); await returned(page, link);
       assert.deepEqual(await link.evaluate(fragments), before, 'Focus must not reflow the text or resize the target');
       if (before.length > 1) wrappedCount++;
-      assert(before.every(([, , , height]) => height >= 24));
+      assert(before.every(([, , width, height]) => width >= 24 && height >= 24),
+        `About ${id} fragments must be >= 24x24px (no stranded single-letter article): ${JSON.stringify(before)}`);
       const gaps = await link.evaluate(el => {
         const range = document.createRange();
         range.selectNodeContents(el);
