@@ -274,8 +274,9 @@ make an automated link check pass.
   `showModal` is supported. Without JavaScript or native dialog support,
   ordinary image navigation remains. Modified clicks still open image links.
   The viewer image has **no `src` before opening**; only the selected image
-  is assigned, with no neighbour preloading. Close removes that source.
-- The gallery has no animation, including on reduced-motion systems. Its
+  is assigned, with no full-size neighbour preloading. Close removes that source.
+- The gallery has no transitions or animation. The thumbnail row can
+  scroll smoothly unless reduced motion is requested (t1309). Its
   script is separate from the unchanged hero/YouTube script. Do not reset
   the user's hero pause when opening or closing a picture.
 - Escape, Close and clicks on the empty area around the picture share cleanup: restore the
@@ -294,6 +295,39 @@ make an automated link check pass.
   and reduced motion. It writes ignored screenshots/results under
   `.local/gallery-qa/`. The public page has no added runtime dependency.
   See `docs/t139-gallery.md` for reproduction and before/after resource costs.
+
+### Thumbnail strip (t1309)
+
+Build the row on first opening, after assigning the selected full-size
+image. Use only the existing 640w files for the buttons. The row can
+request small pictures that the page grid has yet to load. A failed
+thumbnail falls back to its number and keeps its accessible name. Do
+not retry a known broken tile or use the strip for the t1018 preview.
+
+In Chromium 159, opening Hammerheads at 390 × 844 / DPR 2 and rotating
+to 844 × 390 let two pending grid images adopt the strip's cached 640w
+files. Rotating back then fetched whale.webp and night.webp behind the
+viewer. Hold pending tiles' sizes at their opening widths while the
+dialog is open and restore the responsive sizes on every Close.
+
+Keep the current thumbnail as the row's single Tab stop. Centre it on
+opening and resize, including after Fit. Respect reduced motion on
+selection changes. Keep the buttons outside the live caption. Only
+the row's contents may scroll horizontally in the readability check.
+
+The strip hides at 520px height or less, below 20rem with large text,
+and at every zoom step. Measure fit with the strip present and the
+zoomed viewport after hiding it. Keep the arrows fixed through this
+change. At 390 × 844 Next is now centred near y=544. The double-tap
+test also covers a second press landing on the strip at y=798.
+
+Both browser suites run `tools/check_gallery_strip.mjs`. For the live
+Orcas checks and screenshots in `.local/gallery-qa/live/`, run
+`CHROMIUM=/usr/bin/chromium npm test -- --filmstrip-live` before the
+published-file receipt. Use `--filmstrip` for just the local cases.
+On homarchy a short symlink to the checkout's ignored temporary
+directory works for TMPDIR. Chromium's SingletonSocket path exceeded
+the Unix socket limit with the full noatun-site-t93/.local/tmp path.
 
 ## Keeping the zoomed subject in view (t763)
 

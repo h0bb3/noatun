@@ -4,6 +4,7 @@
   if (typeof gallery.showModal !== 'function') return;
   const links = [...document.querySelectorAll('.shots a[data-gallery-id]')];
   const openers = new Map();
+  const tileSizes = new Map();
   const stage = gallery.querySelector('.gallery-stage');
   let picture = stage.querySelector('img');
   const status = gallery.querySelector('.gallery-status');
@@ -24,6 +25,10 @@
   const copyStatus = gallery.querySelector('.gallery-copy-status');
   const manualLink = gallery.querySelector('.gallery-link');
   const linkValue = gallery.querySelector('#gallery-link-value');
+  const strip = document.createElement('div');
+  strip.className = 'gallery-strip';
+  strip.setAttribute('role', 'group');
+  strip.setAttribute('aria-label', 'Picture thumbnails');
   const stateKey = 'noatunGallery';
   const loadTimeout = 15000;
   const copyResetDelay = 2500;
@@ -156,7 +161,6 @@
     if (zoom && !sameStageSize() && stage.clientWidth && stage.clientHeight) placeZoom(zoom.level);
   });
   function placeZoom(level, point) {
-    const viewWidth = stage.clientWidth, viewHeight = stage.clientHeight;
     const ratio = picture.naturalWidth / picture.naturalHeight;
     // Measure the real fit, including desktop gutters and space for portrait
     // arrows. Only a stage resize or a new zoom needs a fresh measurement.
@@ -167,6 +171,8 @@
       fit = picture.getBoundingClientRect().width;
       stage.classList.add('is-zoomed');
     }
+    // Fit includes the strip. Zoom reclaims its height for the picture.
+    const viewWidth = stage.clientWidth, viewHeight = stage.clientHeight;
     // Equal ratios between steps. Keep the old two-axis pan room at the top.
     const cover = Math.max(viewWidth, viewHeight * ratio);
     const maximum = Math.max(picture.naturalWidth, 2 * Math.min(viewWidth, viewHeight * ratio), 1.25 * cover);
@@ -247,11 +253,71 @@
     pendingLoad.image.removeAttribute('src');
     pendingLoad = null;
   }
+  function smallURL(link) {
+    return new URL(`img/${link.dataset.galleryId}-640.webp`, document.baseURI).href;
+  }
+  function revealThumbnail(smooth) {
+    if (!strip.clientWidth) return;
+    strip.children[current].scrollIntoView({
+      block: 'nearest', inline: 'center', container: 'nearest',
+      behavior: smooth && matchMedia('(prefers-reduced-motion: no-preference)').matches ? 'smooth' : 'instant',
+    });
+  }
+  function buildStrip() {
+    links.forEach((link, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.tabIndex = -1;
+      button.title = picker.options[index].text;
+      button.setAttribute('aria-label', button.title);
+      button.addEventListener('click', () => {
+        if (index !== current) navigate(index);
+      });
+      const tile = link.querySelector('img');
+      const src = smallURL(link);
+      const fallback = () => { button.textContent = String(index + 1).padStart(2, '0'); };
+      // Do not retry a broken tile just because the viewer opened.
+      if (tile.complete && !tile.naturalWidth && tile.currentSrc === src) fallback();
+      else {
+        const img = new Image(64, 36);
+        img.alt = '';
+        img.draggable = false;
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        img.onerror = fallback;
+        img.src = src;
+        button.append(img);
+      }
+      strip.append(button);
+    });
+    manualLink.before(strip);
+    // Rotation or returning from zoom can expose a different part of the row.
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+      if (!gallery.open) return;
+      if (strip.clientWidth) revealThumbnail(false);
+      else if (strip.contains(document.activeElement) || document.activeElement === document.body) {
+        stage.focus({preventScroll: true});
+      }
+    }).observe(strip);
+  }
+  function selectThumbnail() {
+    if (!strip.isConnected) buildStrip();
+    const previous = strip.querySelector('[aria-current]');
+    const selected = strip.children[current];
+    if (previous) {
+      previous.removeAttribute('aria-current');
+      previous.tabIndex = -1;
+    }
+    selected.setAttribute('aria-current', 'true');
+    selected.tabIndex = 0;
+    // One Tab stop for the row. The viewer already handles arrows, Home and End.
+    if (strip.contains(document.activeElement)) selected.focus({preventScroll: true});
+    revealThumbnail(previous && previous !== selected);
+  }
   function showPreview(link, thumbnail) {
     // srcset adjusts naturalWidth for density. Only copy the selected 640w
     // file if it is already available, without waking a lazy thumbnail.
-    const small = new URL(`img/${link.dataset.galleryId}-640.webp`, document.baseURI);
-    if (!thumbnail.complete || !thumbnail.naturalWidth || thumbnail.currentSrc !== small.href) return false;
+    if (!thumbnail.complete || !thumbnail.naturalWidth || thumbnail.currentSrc !== smallURL(link)) return false;
     const canvas = document.createElement('canvas');
     canvas.width = 640;
     canvas.height = 360;
@@ -327,6 +393,7 @@
     // An explicit retry must not reuse a cached error or join the stalled request.
     if (retrying) url.searchParams.set('gallery-retry', `${Date.now()}-${++retryCount}`);
     image.src = url.href;
+    selectThumbnail();
   }
   // Scroll limits for the whole opener, including space for its focus ring.
   // Measure on the unlocked page so hiding the scrollbar cannot change them.
@@ -378,6 +445,14 @@
       returnPoint = entry ?? { opener: links[index].dataset.galleryId, scroll: [window.scrollX, window.scrollY] };
       baseHash = entry ? new URL(entry.base, location.href).hash : '';
       oldOverflow = document.documentElement.style.overflow;
+      // On rotation Chromium can adopt a strip image for an offscreen lazy
+      // tile, then upgrade it to 1280w on rotating back. Keep the background
+      // grid's pending candidates at their opening size until Close.
+      for (const tile of document.querySelectorAll('.shots img')) {
+        if (tile.complete) continue;
+        tileSizes.set(tile, tile.sizes);
+        tile.sizes = `${tile.getBoundingClientRect().width}px`;
+      }
       gallery.showModal();
       document.documentElement.style.overflow = 'hidden';
       showImage(index);
@@ -391,6 +466,8 @@
     cancelPicker();
     suppressClick = false;
     document.documentElement.style.overflow = oldOverflow;
+    for (const [tile, sizes] of tileSizes) tile.sizes = sizes;
+    tileSizes.clear();
     picture.removeAttribute('src');
     picture.hidden = true;
     zoomControls.hidden = true;
@@ -678,7 +755,7 @@
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Tab') {
       const controls = [...gallery.querySelectorAll('button:not(:disabled), select, input, [tabindex="0"]')]
-        .filter(control => control.getClientRects().length);
+        .filter(control => control.tabIndex >= 0 && control.getClientRects().length);
       const first = controls[0], last = controls[controls.length - 1];
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault(); last.focus();
@@ -727,7 +804,7 @@
       return;
     }
     if (event.target === picture) { toggleZoom(event); return; }
-    if (event.target.closest('button, input, label, .gallery-caption, .gallery-zoom, .gallery-copy-status')) return;
+    if (event.target.closest('button, input, label, .gallery-caption, .gallery-strip, .gallery-zoom, .gallery-copy-status')) return;
     // The preview passes gestures to the stage. Only its empty margins close.
     const preview = stage.querySelector('canvas')?.getBoundingClientRect();
     if (preview && event.clientX >= preview.left && event.clientX <= preview.right &&
