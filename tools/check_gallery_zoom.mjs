@@ -33,14 +33,16 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     const original = await entry();
     const requests = [];
     page.on('request', r => { if (r.resourceType() === 'image') requests.push(r.url()); });
-    const view = await stage.boundingBox();
+    const fitView = await stage.boundingBox();
+    const strip = page.locator('.gallery-strip');
+    const hasStrip = await strip.isVisible();
     const fit = await picture.boundingBox();
     const toolbar = () => page.locator('.gallery-toolbar :is(select, button)').evaluateAll(controls =>
       controls.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().toJSON()));
     const buttons = await toolbar();
     let right = 0;
     for (const box of buttons) {
-      assert(box.width >= 44 && box.height >= 44 && box.top >= 0 && box.bottom <= view.y &&
+      assert(box.width >= 44 && box.height >= 44 && box.top >= 0 && box.bottom <= fitView.y &&
         box.left >= right && box.right <= width, `Toolbar at ${width}px, ${text}%: ${JSON.stringify(box)}`);
       right = box.right;
     }
@@ -55,6 +57,7 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
       assert.equal(await minus.isDisabled(), level === 0);
       assert.equal(await plus.isDisabled(), level === 4);
       assert.equal(await stage.evaluate(el => el.classList.contains('is-zoomed')), level > 0);
+      assert.equal(await strip.isVisible(), level === 0 && hasStrip);
       assert.equal(await page.locator('.gallery-zoom output').textContent(), `${Math.round(img.width / fit.width * 10) / 10}×`);
       const label = await page.locator('.gallery-zoom output').textContent();
       assert.equal(await reset.textContent(), label);
@@ -72,7 +75,12 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
       return img;
     }
     await check(0);
-    for (let level = 1; level <= 4; level++) {
+    await press(plus);
+    const view = await stage.boundingBox();
+    assert.equal(view.y, fitView.y);
+    assert(hasStrip ? view.height >= fitView.height + 44 : view.height === fitView.height);
+    centre(await check(1), .5, .5);
+    for (let level = 2; level <= 4; level++) {
       await press(plus);
       centre(await check(level), .5, .5);
     }

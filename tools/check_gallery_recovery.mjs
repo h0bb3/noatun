@@ -57,6 +57,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       async function metadata(index) {
         assert.equal(await page.locator('.gallery-stage img').getAttribute('alt'), shots[index].alt);
         assert.equal(await page.locator('.gallery-description').textContent(), shots[index].caption);
+        assert.equal(await page.locator('.gallery-strip [aria-current]').getAttribute('aria-label'), shots[index].caption);
         assert.equal(await page.locator('.gallery-count').textContent(), `${index + 1} / 12`);
         assert.equal(await picker.evaluate(el => el.selectedIndex), index);
         assert.equal(await page.locator('.gallery-position').textContent(), `Image ${index + 1} of 12: `);
@@ -106,6 +107,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
           assert(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= viewport.height + 1);
         }
         if (shots[index].small === missingThumbnail) {
+          assert.equal(await page.locator('.gallery-strip [aria-current]').textContent(), String(index + 1).padStart(2, '0'));
           assert.equal(await preview.count(), 0);
           assert.equal(status, 'This image could not load. Try again or choose another picture.');
           return;
@@ -192,8 +194,14 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       await t.page.keyboard.press('Shift+Tab');
       assert(await t.picker.evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Shift+Tab');
+      const current = t.page.locator('.gallery-strip [aria-current]');
+      if (await current.isVisible()) {
+        assert(await current.evaluate(el => document.activeElement === el));
+        await t.page.keyboard.press('Shift+Tab');
+      }
       assert(await t.page.locator('.gallery-next').evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Tab');
+      if (await current.isVisible()) await t.page.keyboard.press('Tab');
       assert(await t.picker.evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Tab');
       assert(await t.page.locator('.gallery-copy').evaluate(el => document.activeElement === el));

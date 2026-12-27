@@ -579,7 +579,7 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await context.close();
       passed(`${name}: clipboard confirmation, C shortcut, auto-reset, stable layout, manual fallback, stale copy isolation`);
     }
-    {
+    for (const choice of name === 'landscape' ? ['list'] : ['list', 'strip']) {
       // Keep every thumbnail at 640w, so even a short-lived request for
       // an intermediate picture would be visible in the request log.
       const { context, page, errors } = await setup({ ...options, reducedMotion: 'reduce', deviceScaleFactor: touch ? 1 : 0.7 });
@@ -593,10 +593,14 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await opener.scrollIntoViewIfNeeded();
       const scroll = await page.evaluate(() => scrollY);
       assert(scroll > 0);
+      const sizes = () => page.locator('.shots img').evaluateAll(images => images.map(img => img.sizes));
+      const originalSizes = await sizes();
       const length = await page.evaluate(() => history.length);
       await activate(opener); await selected(page, 'great-white');
-      await page.getByRole('combobox', { name: 'Choose picture' }).selectOption({ label: 'Night dive' });
+      if (choice === 'strip') await activate(page.getByRole('button', { name: 'Night dive', exact: true }));
+      else await page.getByRole('combobox', { name: 'Choose picture' }).selectOption({ label: 'Night dive' });
       await selected(page, 'night');
+      assert.equal(await page.evaluate(() => scrollY), scroll);
       assert.equal(await page.locator('.gallery-description').textContent(), 'Night dive');
       assert.equal(await page.locator('.gallery-count').textContent(), '12 / 12');
       assert.equal(await page.locator('.gallery-position').textContent(), 'Image 12 of 12: ');
@@ -604,13 +608,15 @@ export async function checkGalleryHistory({ setup, origin, root, output, passed,
       await page.goBack(); await closed(page, 0);
       assert.equal(page.url(), origin + '/#pictures');
       assert.equal(await page.evaluate(() => scrollY), scroll);
+      assert.deepEqual(await sizes(), originalSizes);
       assert.deepEqual(large, ['/img/great-white.webp', '/img/night.webp']);
       await page.goForward(); await selected(page, 'night');
+      assert.equal(await page.locator('.gallery-strip [aria-current]').getAttribute('aria-label'), 'Night dive');
       await activate(page.locator('.gallery-close')); await closed(page, 0);
       assert.equal(await page.evaluate(() => scrollY), scroll);
       assert.deepEqual(errors, []);
       await context.close();
-      passed(`${name}: first to last by name, only two full-size requests, Back restores thumbnail and scroll, Forward restores choice`);
+      passed(`${name}: first to last by ${choice}, only two full-size requests, Back restores thumbnail and scroll, Forward restores choice`);
     }
     {
       // As in the recovery suite, keep even the 856px tile on the 640w

@@ -90,7 +90,11 @@ function measure({ width, state }) {
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (el.closest('.visually-hidden') || !el.checkVisibility({ visibilityProperty: true })) continue;
     const rect = el.getBoundingClientRect();
-    if (rect.width > width || rect.left < -0.5 || rect.right > width + 0.5) {
+    // Only the strip's contents can extend sideways, and only inside a
+    // scrollable row. Still measure every target and the row itself.
+    const strip = el.parentElement?.closest('.gallery-strip');
+    const scrollable = strip && getComputedStyle(strip).overflowX === 'auto' && rect.width <= strip.clientWidth;
+    if (rect.width > width || (!scrollable && (rect.left < -0.5 || rect.right > width + 0.5))) {
       overflow.push({ target: target(el), left: round(rect.left), right: round(rect.right), width: round(rect.width) });
     }
     if (el.matches('h1,h2,h3,h4,h5,h6,button,[role=button],[role=heading]') && el.scrollWidth > el.clientWidth) {
@@ -262,6 +266,7 @@ async function checkFixtures(setup, passed) {
     ['18px button', '<button style="width:18px;height:18px;padding:0">x</button>', ['target-width']],
     ['clipped heading', '<h2 style="width:100px;white-space:nowrap;overflow:hidden">A clipped title</h2>', ['clipped']],
     ['clipped container', '<div style="overflow:hidden"><img width="500" height="80" alt=""></div>', ['outside-viewport']],
+    ['clipped strip', '<div class="gallery-strip" style="overflow:hidden"><button style="margin-left:320px;width:60px;height:44px">1</button></div>', ['outside-viewport']],
     ['tight lines', '<main><p style="line-height:1.2">Text</p></main>', ['line-height']],
     ['long line', '<main><p>' + 'M'.repeat(86) + '</p></main>', ['long-line'], DESKTOP],
     ['short desktop lines', '<main><p style="font-family:monospace;width:44ch;overflow-wrap:anywhere">' + 'a'.repeat(90) + '</p></main>', ['short-line'], DESKTOP],

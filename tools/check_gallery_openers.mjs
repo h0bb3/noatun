@@ -281,7 +281,8 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     ['open', 'whale', 200, 120, '.gallery-stage'],
     ['id', 'longship', 700, 250, '.gallery-stage'],
     ['open', 'longship', 380, 250, '.gallery-stage img'],
-    ['id', 'longship', 574, 120, '.gallery-next'],
+    ['id', 'longship', 544, 120, '.gallery-next'],
+    ['id', 'longship', 798, 120, '.gallery-strip button'],
   ]) {
     const { context, page, errors } = await setup(mobile);
     await page.goto(origin + (attr === 'open' ? '/#about' : '/#pictures'));

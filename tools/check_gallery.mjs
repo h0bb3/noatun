@@ -11,6 +11,7 @@ import { checkGalleryRecovery } from './check_gallery_recovery.mjs';
 import { checkGalleryHistory, checkRapidHistory } from './check_gallery_history.mjs';
 import { checkGalleryOpeners } from './check_gallery_openers.mjs';
 import { checkZoomSteps } from './check_gallery_zoom.mjs';
+import { checkFilmstrip } from './check_gallery_strip.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
 import { checkPrint } from './check_print.mjs';
 import { checkFilmPlayer } from './check_film_player.mjs';
@@ -23,8 +24,9 @@ import { denyClipboard, missingImage } from './recovery_fixtures.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const webkitOnly = process.argv[2] === '--webkit';
-const live = process.argv[2] === '--readability-live';
-const readabilityOnly = live || process.argv[2] === '--readability';
+const live = ['--readability-live', '--filmstrip-live'].includes(process.argv[2]);
+const readabilityOnly = ['--readability', '--readability-live'].includes(process.argv[2]);
+const stripOnly = ['--filmstrip', '--filmstrip-live'].includes(process.argv[2]);
 const output = resolve(root, '.local/gallery-qa', webkitOnly ? 'webkit' : live ? 'live' : '');
 await mkdir(output, { recursive: true });
 const baseline = process.env.BASELINE_HTML;
@@ -128,8 +130,10 @@ try {
     origin = `http://127.0.0.1:${server.address().port}`;
     console.log(`Gallery test server: ${origin}`);
   }
-  if (webkitOnly) {
+  if (stripOnly) await checkFilmstrip({ setup, origin, output, passed, loaded });
+  else if (webkitOnly) {
     const { checkGalleryWebKit } = await import('./check_gallery_webkit.mjs');
+    await checkFilmstrip({ setup, origin, output, passed, loaded });
     await checkZoomSteps({ setup, origin, output, passed, loaded });
     await checkRapidHistory({ setup, origin, passed, loaded, closed });
     await checkPortraitArrows();
@@ -250,7 +254,7 @@ async function checkPortraitArrows() {
     assert(caption.y >= start[0].y + start[0].height && caption.y + caption.height <= 568,
       `Caption ${n} must fit below the controls`);
   }
-  assert.doesNotMatch(await page.locator('.gallery-bottom').ariaSnapshot(), /Hammerheads/,
+  assert.doesNotMatch(await page.locator('.gallery-captions').ariaSnapshot(), /Hammerheads/,
     'Only the current caption belongs in the accessibility tree');
   await tap(start[1]);
   await count(page, 2);
@@ -420,6 +424,7 @@ async function checkZoomResize(phone) {
 async function checkAll() {
   if (process.argv[2] !== '--functional') await checkReports();
   if (process.argv[2] === '--reports') return;
+  await checkFilmstrip({ setup, origin, output, passed, loaded });
   await checkPortraitArrows();
   await checkZoomSteps({ setup, origin, output, passed, loaded });
   await checkZoomResize(true);
@@ -437,6 +442,7 @@ async function checkAll() {
     assert.equal(await page.locator('.shots a').count(), 12);
     assert.equal(await page.locator('.shots img[loading="lazy"][srcset]').count(), 12);
     assert.equal(await page.locator('.gallery-stage img').getAttribute('src'), null);
+    assert.equal(await page.locator('.gallery-strip img').count(), 0, 'No strip downloads before opening');
     const link = page.locator('.shots a').first();
     await link.scrollIntoViewIfNeeded();
     // At 320px even the featured tile fits the 640w candidate at DPR 2.
@@ -460,8 +466,17 @@ async function checkAll() {
     await page.keyboard.press('Shift+Tab');
     assert(await picker.evaluate(el => document.activeElement === el));
     await page.keyboard.press('Shift+Tab');
+    const strip = page.locator('.gallery-strip');
+    if (name !== 'landscape') {
+      assert(await strip.locator('[aria-current]').evaluate(el => document.activeElement === el));
+      await page.keyboard.press('Shift+Tab');
+    }
     assert(await page.evaluate(() => document.activeElement.classList.contains('gallery-next')));
     await page.keyboard.press('Tab');
+    if (name !== 'landscape') {
+      assert(await strip.locator('[aria-current]').evaluate(el => document.activeElement === el));
+      await page.keyboard.press('Tab');
+    }
     assert(await picker.evaluate(el => document.activeElement === el && el.matches(':focus-visible')));
     // The closed select owns its arrows, including the ends where it must not wrap.
     await page.keyboard.press('ArrowLeft'); await count(page, 1);
@@ -524,11 +539,13 @@ async function checkAll() {
     for (const button of await page.locator('#gallery button:visible').all()) {
       const box = await button.boundingBox();
       assert(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= viewport.height + 1);
-      assert(box.x >= 0 && box.x + box.width <= viewport.width);
+      if (!await button.evaluate(el => el.closest('.gallery-strip') !== null)) {
+        assert(box.x >= 0 && box.x + box.width <= viewport.width);
+      }
     }
     await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
     // Icon buttons only, apart from the scale between minus and plus.
-    assert.equal(await page.locator('#gallery button:visible').count(), 7);
+    assert.equal(await page.locator('#gallery button:visible:not(.gallery-strip button)').count(), 7);
     assert.deepEqual(await page.locator('#gallery button:visible').evaluateAll(buttons =>
       buttons.map(b => b.textContent.trim()).filter(Boolean)), ['1×']);
     const stage = page.locator('.gallery-stage');
@@ -629,6 +646,13 @@ async function checkAll() {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       }
       const midY = box.y + box.height / 2, midX = box.x + box.width / 2;
+      if (await strip.isVisible()) {
+        const row = await strip.boundingBox();
+        const y = row.y + row.height / 2;
+        await swipe(row.x + row.width * .8, y, row.x + row.width * .2, y, true);
+        assert(await strip.evaluate(el => el.scrollLeft > 0), 'A swipe on the strip scrolls just that row');
+        await count(page, 1);
+      }
       await swipe(box.x + box.width * .8, midY, box.x + box.width * .2, midY + 6); await count(page, 2);
       await swipe(box.x + box.width * .2, midY, box.x + box.width * .8, midY + 6); await count(page, 1);
       assert(await stage.evaluate(el => !el.classList.contains('is-zoomed')));
