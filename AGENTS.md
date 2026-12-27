@@ -1668,8 +1668,9 @@ the other samples.
   follows under the t1078 history allowance. Every other caller pauses.
 - The extra button cost the room for the visible scale at 320px, and on
   large text up to 461px. The scale stays in the hidden `output`, and
-  zoom steps, tap, Enter and 0 still fit the picture. Below 356px the
+  zoom steps, tap, Enter and 0 still fit the picture. On phones the
   `1 / 12` text stops growing with the root font size (`4.4vw`), or
-  320px at 200% text scrolls sideways.
+  320–360px at 200% text scrolls sideways. DejaVu Sans (CI) is 9px
+  wider than Liberation at 360px, so check both fonts.
 - `tools/check_gallery_slideshow.mjs` runs in both browser suites with a
   paused Playwright clock.
