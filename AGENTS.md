@@ -1648,3 +1648,28 @@ the other samples.
   checks all seven gallery buttons' `title` and `aria-keyshortcuts`,
   Unicode minus zoom-out and `isComposing` protection;
   `tools/check_navigation.mjs` verifies `.site-nav a.ship`'s `title`.
+
+## Gallery slideshow (t1348)
+
+- `.gallery-play` sits between the zoom group and Copy. Zoom is hidden
+  while a picture loads, so anything left of it would move every time.
+  The button keeps the name **Slideshow** and reports its state with
+  `aria-pressed`. A name that also changed to "Pause slideshow" would be
+  read as "Pause, pressed". The icon and tooltip change. **P** toggles it.
+- Five seconds are counted from the moment a picture has loaded. A slow
+  one is waited for and a failed one pauses. Play on a failed picture
+  asks for it again. No neighbour is preloaded, as before.
+- It starts only when asked. Zoom (including browser pinch), any manual
+  picture change, a press on the picture, the picker, copying the link,
+  history traversal, a hidden tab and Close pause it. It never resumes
+  by itself. Play on a zoomed picture fits it first. The caption's
+  `aria-live` is off while it runs.
+- Automatic changes go through `navigate(index, true)`, so the address
+  follows under the t1078 history allowance. Every other caller pauses.
+- The extra button cost the room for the visible scale at 320px, and on
+  large text up to 461px. The scale stays in the hidden `output`, and
+  zoom steps, tap, Enter and 0 still fit the picture. Below 356px the
+  `1 / 12` text stops growing with the root font size (`4.4vw`), or
+  320px at 200% text scrolls sideways.
+- `tools/check_gallery_slideshow.mjs` runs in both browser suites with a
+  paused Playwright clock.

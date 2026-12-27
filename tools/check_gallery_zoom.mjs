@@ -63,8 +63,8 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
       assert.equal(await reset.textContent(), label);
       assert.equal(await reset.getAttribute('aria-label'), `Reset zoom from ${label}`);
       assert.equal(await reset.isDisabled(), level === 0);
-      // Only the narrow viewer at 200% text has no room for the scale.
-      assert.equal(await reset.isVisible(), text === 100);
+      // A 320px viewer, or 200% text, has no room for the scale.
+      assert.equal(await reset.isVisible(), text === 100 && width > 320);
       assert.deepEqual(await toolbar(), buttons);
       if (level === 0) assert.deepEqual(img, fit);
       if (widths[level]) near(img.width, widths[level]);
@@ -144,7 +144,7 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     }
     await page.keyboard.press('0');
     await check(0);
-    if (text === 100) {
+    if (text === 100 && width > 320) {
       for (const level of [1, 4]) {
         for (let step = 0; step < level; step++) await press(plus);
         await check(level);

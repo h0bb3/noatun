@@ -23,6 +23,8 @@
   const retry = gallery.querySelector('.gallery-retry');
   const copy = gallery.querySelector('.gallery-copy');
   const copyStatus = gallery.querySelector('.gallery-copy-status');
+  const play = gallery.querySelector('.gallery-play');
+  const captionRegion = gallery.querySelector('.gallery-caption');
   const manualLink = gallery.querySelector('.gallery-link');
   const linkValue = gallery.querySelector('#gallery-link-value');
   const strip = document.createElement('div');
@@ -33,6 +35,9 @@
   const loadTimeout = 15000;
   const copyResetDelay = 2500;
   const historyInterval = 150;
+  const slideDelay = 5000;
+  let slideshow = false;
+  let slideTimer;
   // WebKit can recreate the JS wrapper for the same entry after Back.
   const pendingSelections = new Map();
   let nextWrite = -Infinity;
@@ -74,6 +79,41 @@
     const base = new URL(entry.base, location.href);
     return base.origin === location.origin && base.pathname === location.pathname && base.search === location.search ? entry : null;
   }
+  // The slideshow only starts when asked. Anything the visitor does with the
+  // picture pauses it, and it never resumes by itself.
+  function setSlideshow(playing) {
+    slideshow = playing;
+    clearTimeout(slideTimer);
+    play.setAttribute('aria-pressed', String(playing));
+    play.title = playing ? 'Pause slideshow (P)' : 'Play slideshow (P)';
+    // Do not read every caption aloud while the pictures change by themselves.
+    captionRegion.setAttribute('aria-live', playing ? 'off' : 'polite');
+  }
+  function pauseSlideshow() {
+    if (slideshow) setSlideshow(false);
+  }
+  // Count only the time a picture is on screen, so a slow one is never skipped.
+  function queueSlide() {
+    clearTimeout(slideTimer);
+    if (!slideshow || pendingLoad) return;
+    slideTimer = setTimeout(() => {
+      if (!closing && gallery.open) navigate(current + 1, true);
+    }, slideDelay);
+  }
+  function toggleSlideshow() {
+    if (closing || !gallery.open) return;
+    if (slideshow) return pauseSlideshow();
+    if (zoom) fitImage();
+    resetCopy();
+    setSlideshow(true);
+    if (!retry.hidden) showImage(current, true);
+    else queueSlide();
+  }
+  play.addEventListener('click', toggleSlideshow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pauseSlideshow(); });
+  window.visualViewport?.addEventListener('resize', () => {
+    if (window.visualViewport.scale > 1.01) pauseSlideshow();
+  });
   function resetCopy() {
     copyAttempt++;
     if (document.activeElement === linkValue) copy.focus({preventScroll: true});
@@ -92,6 +132,7 @@
   }
   async function copyImageLink() {
     if (closing || !gallery.open) return;
+    pauseSlideshow(); // The next picture would take away the link being copied.
     const attempt = ++copyAttempt;
     const url = imageURL(current).href;
     copied(false);
@@ -161,6 +202,7 @@
     if (zoom && !sameStageSize() && stage.clientWidth && stage.clientHeight) placeZoom(zoom.level);
   });
   function placeZoom(level, point) {
+    pauseSlideshow();
     const ratio = picture.naturalWidth / picture.naturalHeight;
     // Measure the real fit, including desktop gutters and space for portrait
     // arrows. Only a stage resize or a new zoom needs a fresh measurement.
@@ -337,6 +379,7 @@
     resetLoad();
     resetCopy();
     cancelPicker();
+    clearTimeout(slideTimer);
     current = (index + links.length) % links.length;
     const link = links[current];
     const thumbnail = link.querySelector('img');
@@ -369,6 +412,7 @@
       pendingLoad = null;
       stage.setAttribute('aria-busy', 'false');
       if (error) {
+        pauseSlideshow();
         image.removeAttribute('src');
         if (showPreview(link, thumbnail)) {
           stage.setAttribute('aria-label', 'Image preview');
@@ -383,6 +427,7 @@
         updateZoomControls(0, 1);
         status.textContent = '';
         status.hidden = true;
+        queueSlide();
       }
     }
     image.onload = () => finish();
@@ -461,6 +506,7 @@
   function closeImage(action) {
     if (!gallery.open) return;
     gallery.close();
+    pauseSlideshow();
     resetLoad();
     resetCopy();
     cancelPicker();
@@ -495,6 +541,7 @@
     lastHash = location.hash;
     const index = selectedIndex();
     if (index < 0) return closeImage(action);
+    if (index !== current) pauseSlideshow();
     // Back can interrupt a burst before keyup. On Forward recover only
     // this entry's pending choice, without loading its older image first.
     const pending = pendingSelections.get(window.navigation?.currentEntry?.id);
@@ -581,6 +628,7 @@
   }
   function requestClose(event) {
     if (closing || !gallery.open) return;
+    pauseSlideshow();
     guardDoubleClick(event);
     // Keep the closing input across the asynchronous Back. A native cancel
     // without an Escape press leaves the focus cue to the browser.
@@ -599,8 +647,9 @@
       if (!location.hash) syncLocation();
     }
   }
-  function navigate(index) {
+  function navigate(index, automatic = false) {
     if (closing) return;
+    if (!automatic) pauseSlideshow();
     showImage(index);
     const delay = nextWrite - performance.now();
     if (delay <= 0) return writeSelection();
@@ -616,6 +665,12 @@
     guardDoubleClick(event); // Bind to the new attempt, even if it fails immediately.
   });
   picker.addEventListener('change', () => navigate(picker.selectedIndex));
+  // Opening the list counts too; merely tabbing past it does not.
+  picker.addEventListener('pointerdown', pauseSlideshow);
+  picker.addEventListener('click', pauseSlideshow);
+  picker.addEventListener('keydown', event => {
+    if (!['Tab', 'Shift'].includes(event.key)) pauseSlideshow();
+  });
   // An outside press can arrive after :open clears. Remember the open
   // state between frames, but watch only while the list is open: a window
   // switch can dismiss it without blur, click or pointer movement.
@@ -718,6 +773,7 @@
     }
   });
   stage.addEventListener('pointerdown', event => {
+    pauseSlideshow(); // A tap, swipe or pinch on the picture takes over.
     if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
     // Keep the release on the image even over the toolbar or outside the window.
     if (zoom && event.pointerType === 'mouse') stage.setPointerCapture(event.pointerId);
@@ -770,6 +826,11 @@
         event.preventDefault();
         copyImageLink();
       }
+      return;
+    }
+    if (event.key === 'p' || event.key === 'P') {
+      event.preventDefault();
+      if (!event.repeat) toggleSlideshow();
       return;
     }
     if (zoomReady() && ['+', '=', '-', '−', '0'].includes(event.key)) {
