@@ -1648,3 +1648,34 @@ the other samples.
   checks all seven gallery buttons' `title` and `aria-keyshortcuts`,
   Unicode minus zoom-out and `isComposing` protection;
   `tools/check_navigation.mjs` verifies `.site-nav a.ship`'s `title`.
+
+## Gallery slideshow (t1348)
+
+- `.gallery-play` sits between the zoom group and Copy. Zoom is hidden
+  while a picture loads, so anything left of it would move every time.
+  The button keeps the name **Slideshow** and reports its state with
+  `aria-pressed`. A name that also changed to "Pause slideshow" would be
+  read as "Pause, pressed". The icon and tooltip change. **P** toggles it.
+- Five seconds are counted from the moment a picture has loaded. A slow
+  one is waited for and a failed one pauses. Play on a failed picture
+  asks for it again. No neighbour is preloaded, as before.
+- It starts only when asked. Zoom (including browser pinch), any manual
+  picture change, a press on the picture, the picker, copying the link,
+  history traversal, a hidden tab and Close pause it. It never resumes
+  by itself. Play on a zoomed picture fits it first. The caption's
+  `aria-live` is off while it runs.
+- Automatic changes go through `navigate(index, true)`, so the address
+  follows under the t1078 history allowance. Every other caller pauses.
+  Every history traversal pauses too. Two entries can show the same
+  picture, so comparing indexes is not enough.
+- An automatic change must not move focus. The zoom group stays in the
+  toolbar while the next picture loads (its buttons do nothing until
+  then), and focus entering the thumbnail row pauses.
+- The extra button cost the room for the visible scale at 320px, and on
+  large text up to 461px. The scale stays in the hidden `output`, and
+  zoom steps, tap, Enter and 0 still fit the picture. On phones the
+  `1 / 12` text stops growing with the root font size (`4.4vw`), or
+  320–360px at 200% text scrolls sideways. DejaVu Sans (CI) is 9px
+  wider than Liberation at 360px, so check both fonts.
+- `tools/check_gallery_slideshow.mjs` runs in both browser suites with a
+  paused Playwright clock.

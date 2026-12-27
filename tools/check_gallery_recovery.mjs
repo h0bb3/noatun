@@ -192,6 +192,8 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       // Keyboard can reach retry, and the modal still wraps in both directions.
       await t.page.locator('.gallery-copy').focus();
       await t.page.keyboard.press('Shift+Tab');
+      assert(await t.page.locator('.gallery-play').evaluate(el => document.activeElement === el));
+      await t.page.keyboard.press('Shift+Tab');
       assert(await t.picker.evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Shift+Tab');
       const current = t.page.locator('.gallery-strip [aria-current]');
@@ -203,6 +205,7 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       await t.page.keyboard.press('Tab');
       if (await current.isVisible()) await t.page.keyboard.press('Tab');
       assert(await t.picker.evaluate(el => document.activeElement === el));
+      await t.page.keyboard.press('Tab');
       await t.page.keyboard.press('Tab');
       assert(await t.page.locator('.gallery-copy').evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Tab');
