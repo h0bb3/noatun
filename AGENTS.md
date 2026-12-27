@@ -1666,6 +1666,11 @@ the other samples.
   `aria-live` is off while it runs.
 - Automatic changes go through `navigate(index, true)`, so the address
   follows under the t1078 history allowance. Every other caller pauses.
+  Every history traversal pauses too. Two entries can show the same
+  picture, so comparing indexes is not enough.
+- An automatic change must not move focus. The zoom group stays in the
+  toolbar while the next picture loads (its buttons do nothing until
+  then), and focus entering the thumbnail row pauses.
 - The extra button cost the room for the visible scale at 320px, and on
   large text up to 461px. The scale stays in the hidden `output`, and
   zoom steps, tap, Enter and 0 still fit the picture. On phones the

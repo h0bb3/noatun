@@ -333,6 +333,8 @@
       strip.append(button);
     });
     manualLink.before(strip);
+    // The row moves focus with the selection, so reaching it takes over.
+    strip.addEventListener('focusin', pauseSlideshow);
     // Rotation or returning from zoom can expose a different part of the row.
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
       if (!gallery.open) return;
@@ -375,7 +377,7 @@
     status.before(canvas);
     return true;
   }
-  function showImage(index, retrying = false) {
+  function showImage(index, retrying = false, automatic = false) {
     resetLoad();
     resetCopy();
     cancelPicker();
@@ -383,9 +385,12 @@
     current = (index + links.length) % links.length;
     const link = links[current];
     const thumbnail = link.querySelector('img');
-    // Do not leave keyboard focus on a control we are about to hide.
-    if (document.activeElement === retry || zoomControls.contains(document.activeElement)) stage.focus({preventScroll: true});
-    zoomControls.hidden = true;
+    // Do not leave keyboard focus on a control we are about to hide. The
+    // slideshow keeps the zoom group, so it never moves the visitor's focus.
+    if (!automatic) {
+      if (document.activeElement === retry || zoomControls.contains(document.activeElement)) stage.focus({preventScroll: true});
+      zoomControls.hidden = true;
+    }
     fitImage();
     retry.hidden = true;
     status.textContent = 'Loading image…';
@@ -413,6 +418,8 @@
       stage.setAttribute('aria-busy', 'false');
       if (error) {
         pauseSlideshow();
+        if (zoomControls.contains(document.activeElement)) stage.focus({preventScroll: true});
+        zoomControls.hidden = true;
         image.removeAttribute('src');
         if (showPreview(link, thumbnail)) {
           stage.setAttribute('aria-label', 'Image preview');
@@ -540,8 +547,8 @@
     escapeDown = false;
     lastHash = location.hash;
     const index = selectedIndex();
+    pauseSlideshow();
     if (index < 0) return closeImage(action);
-    if (index !== current) pauseSlideshow();
     // Back can interrupt a burst before keyup. On Forward recover only
     // this entry's pending choice, without loading its older image first.
     const pending = pendingSelections.get(window.navigation?.currentEntry?.id);
@@ -650,7 +657,7 @@
   function navigate(index, automatic = false) {
     if (closing) return;
     if (!automatic) pauseSlideshow();
-    showImage(index);
+    showImage(index, false, automatic);
     const delay = nextWrite - performance.now();
     if (delay <= 0) return writeSelection();
     const entry = window.navigation?.currentEntry;

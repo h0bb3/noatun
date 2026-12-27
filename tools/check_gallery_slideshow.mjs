@@ -57,7 +57,8 @@ export async function checkSlideshow({ setup, origin, output, passed, loaded }) 
       items.map(item => item.getBoundingClientRect().toJSON()));
     const controls = await boxes();
     const history = await page.evaluate(() => window.history.length);
-    await press(play);
+    // WebKit does not focus a button on a mouse click.
+    if (touch) await press(play); else await play.press('Space');
     await playing(true);
     await page.screenshot({ path: resolve(output, `slideshow-${width}-${text}.png`), scale: 'css' });
     await page.clock.runFor(4999);
@@ -137,12 +138,30 @@ export async function checkSlideshow({ setup, origin, output, passed, loaded }) 
       await still();
     }
 
+    // An automatic change leaves keyboard focus where the visitor put it.
+    await loaded(page);
+    await start();
+    const zoomIn = page.locator('.gallery-zoom-in');
+    await zoomIn.focus();
+    const number = Number((await count.textContent()).split(' ')[0]);
+    await next(number % 12 + 1);
+    assert(await zoomIn.evaluate(el => el === document.activeElement), 'Focus must stay on Zoom in');
+    await playing(true);
+    await press(play);
+    if (height > 520) {
+      // The thumbnail row moves focus along with the picture, so it pauses.
+      await start();
+      await page.locator('.gallery-strip [aria-current]').focus();
+      await playing(false);
+      await still();
+    }
+
     // Starting from a zoomed picture shows the whole of it first.
     await page.keyboard.press('0');
     await page.keyboard.press('+');
     await start();
     assert.equal(await page.locator('.gallery-stage.is-zoomed').count(), 0);
-    await press(play);
+    await playing(true);
 
     // Closing stops it, and the next opening starts paused.
     await page.keyboard.press('Escape');
@@ -159,6 +178,33 @@ export async function checkSlideshow({ setup, origin, output, passed, loaded }) 
     passed(`Slideshow ${width}×${height}, ${text}%: play, five seconds, wrap, slow and failed pictures, pauses and layout`);
   }
   await checkFailedSlide({ setup, origin, passed, loaded });
+  await checkSameEntrySlide({ setup, origin, passed, loaded });
+}
+
+// Back between two entries that show the same picture pauses too.
+async function checkSameEntrySlide({ setup, origin, passed, loaded }) {
+  const { context, page, errors } = await setup({ viewport: { width: 390, height: 844 } });
+  await page.clock.install();
+  await page.goto(origin);
+  await page.locator('.shots a[data-gallery-id="hammerheads"]').click();
+  await loaded(page);
+  await page.evaluate(() => { location.hash = 'image-great-white'; });
+  await page.waitForFunction(() => document.querySelector('.gallery-count').textContent === '1 / 12');
+  await loaded(page);
+  await page.clock.pauseAt(new Date(Date.now() + 60000));
+  const play = page.locator('.gallery-play');
+  await play.click();
+  await page.clock.runFor(5000);
+  await page.waitForURL(new URL('#image-hammerheads', origin).href);
+  await loaded(page);
+  await page.goBack();
+  await page.waitForFunction(() => document.querySelector('.gallery-play').getAttribute('aria-pressed') === 'false');
+  await page.clock.runFor(30000);
+  assert.equal(await page.locator('.gallery-count').textContent(), '2 / 12');
+  assert.equal(new URL(page.url()).hash, '#image-hammerheads');
+  assert.deepEqual(errors, []);
+  await context.close();
+  passed('Slideshow: Back between entries with the same picture pauses');
 }
 
 // A failed picture pauses. Play asks for it again before moving on. A fresh
