@@ -107,7 +107,7 @@ function measure({ width, state }) {
         media: !!el.closest('.gallery, .shots, .film, .film-meta, .hero-controls'), boxes });
     }
 
-    const prose = el.matches('main p:not(.chapter,.byline,.filmlink,.film-status,.gallery-hint), .status-list li');
+    const prose = el.matches('main p:not(.chapter,.byline,.filmlink,.film-status,.gallery-hint)');
     if (!prose && !el.matches('.shots a > span, .gallery-description, .gallery-hint, .film-label, .filmlink a, .filmlink span')) continue;
     const style = getComputedStyle(el);
     const font = parseFloat(style.fontSize);
@@ -175,50 +175,23 @@ function compare(runs, accepted, font) {
   return { failures, baselined, unusedBaseline: [...known.keys()] };
 }
 
-// About and Status (t344): fixed requirements without a baseline. Phones
-// must not scroll sideways, running text stays at 16px or more at every
-// width, and each Status group is a list that screen readers reach under
-// its own heading: the list takes its accessible name from the heading
-// directly before it, and both appear in the accessibility tree.
-function measureSections(width) {
+// About (t344): enforce readable text and phone layout without a baseline.
+function measureAbout(width) {
   const issues = [];
   const flag = (rule, target, value) => issues.push({ rule, target, width, value });
   const phone = width < 1440;
   if (phone && document.documentElement.scrollWidth > width) flag('section-scroll', 'html', document.documentElement.scrollWidth);
-  for (const id of ['about', 'status']) {
-    const section = document.querySelector(`section[aria-labelledby="${id}"]`);
-    if (!section) { flag('section-missing', id, null); continue; }
-    for (const el of section.querySelectorAll('*')) {
-      if (!el.checkVisibility({ visibilityProperty: true }) || el.closest('.visually-hidden')) continue;
-      const rect = el.getBoundingClientRect();
-      if (phone && (rect.left < -0.5 || rect.right > width + 0.5)) flag('section-overflow', id, Math.round(rect.right));
-      if (el.matches('p:not(.chapter), li, h3') && parseFloat(getComputedStyle(el).fontSize) < 16)
-        flag('section-font', `${id} ${el.localName}`, parseFloat(getComputedStyle(el).fontSize));
-    }
+  const about = document.querySelector('section[aria-labelledby="about"]');
+  if (!about) {
+    flag('section-missing', 'about', null);
+    return issues;
   }
-  const status = document.querySelector('section[aria-labelledby="status"]');
-  const lists = status ? [...status.querySelectorAll('ul, ol')] : [];
-  if (lists.length < 2) flag('status-groups', 'status', lists.length);
-  for (const [index, list] of lists.entries()) {
-    const label = document.getElementById(list.getAttribute('aria-labelledby'));
-    let before = list.previousElementSibling;
-    while (before && !before.matches('h1,h2,h3,h4,h5,h6,[role=heading]')) before = before.previousElementSibling;
-    if (!label || label !== before || label.closest('[aria-hidden="true"]') || !label.checkVisibility())
-      flag('status-group-heading', `status list ${index + 1}`, label?.textContent.trim() ?? null);
-  }
-  return { issues, names: lists.map(list => document.getElementById(list.getAttribute('aria-labelledby'))?.textContent.trim().replace(/\s+/g, ' ') ?? '') };
-}
-
-async function sectionFindings(page, width) {
-  const { issues, names } = await page.evaluate(measureSections, width);
-  // The same names as the screen reader's tree: a heading and a list each.
-  const tree = await page.locator('section[aria-labelledby="status"]').ariaSnapshot().catch(() => '');
-  for (const [index, name] of names.entries()) {
-    const quoted = JSON.stringify(name);
-    const heading = tree.indexOf(`- heading ${quoted} [level=`);
-    const list = tree.indexOf(`- list ${quoted}`);
-    if (!name || heading < 0 || list < heading)
-      issues.push({ rule: 'status-group-tree', target: `status list ${index + 1}`, width, value: name || null });
+  for (const el of about.querySelectorAll('*')) {
+    if (!el.checkVisibility({ visibilityProperty: true }) || el.closest('.visually-hidden')) continue;
+    const rect = el.getBoundingClientRect();
+    if (phone && (rect.left < -0.5 || rect.right > width + 0.5)) flag('section-overflow', 'about', Math.round(rect.right));
+    if (el.matches('p:not(.chapter), li, h3') && parseFloat(getComputedStyle(el).fontSize) < 16)
+      flag('section-font', `about ${el.localName}`, parseFloat(getComputedStyle(el).fontSize));
   }
   return issues;
 }
@@ -295,28 +268,18 @@ async function checkFixtures(setup, passed) {
     passed(`readability rejects ${fixtures.map(([name]) => name).join(', ')} independently`);
 
     const about = '<section aria-labelledby="about"><h2 id="about">About</h2><p>Every dive is different.</p></section>';
-    const status = (head1, head2, extra = '') => `<section aria-labelledby="status"><h2 id="status">Status</h2>
-      ${head1}<ul aria-labelledby="g1"><li>The big animals</li></ul>${head2}<ul aria-labelledby="g2"><li>Small fish</li></ul>${extra}</section>`;
     const sections = [
-      ['headed groups', about + status('<h3 id="g1">Tried</h3>', '<h3 id="g2">Not yet tried</h3>'), []],
-      ['groups without headings', about + status('<p id="g1">Tried</p>', '<p id="g2">Not yet tried</p>'),
-        ['status-group-heading', 'status-group-heading', 'status-group-tree', 'status-group-tree']],
-      ['hidden group heading', about + status('<h3 id="g1">Tried</h3>', '<h3 id="g2" aria-hidden="true">Not yet tried</h3>'),
-        ['status-group-heading', 'status-group-tree']],
-      ['unlabelled lists', about + status('<h3>Tried</h3>', '<h3>Not yet tried</h3>').replaceAll(/ aria-labelledby="g\d"/g, ''),
-        ['status-group-heading', 'status-group-heading', 'status-group-tree', 'status-group-tree']],
-      ['14px status', about + status('<h3 id="g1">Tried</h3>', '<h3 id="g2">Not yet tried</h3>').replace('<li>Small', '<li style="font-size:14px">Small'),
-        ['section-font']],
-      ['wide about', about.replace('<p>', '<p style="width:400px">') + status('<h3 id="g1">Tried</h3>', '<h3 id="g2">Not yet tried</h3>'),
-        ['section-scroll', 'section-overflow']],
-      ['one group', about + status('<h3 id="g1">Tried</h3>', '').replace(/<ul aria-labelledby="g2">.*?<\/ul>/, ''), ['status-groups']],
+      ['readable About', about, []],
+      ['missing About', '', ['section-missing']],
+      ['14px paragraph', about.replace('<p>', '<p style="font-size:14px">'), ['section-font']],
+      ['wide paragraph', about.replace('<p>', '<p style="width:400px">'), ['section-scroll', 'section-overflow']],
     ];
     for (const [name, html, expected] of sections) {
       await page.setViewportSize({ width: 320, height: 640 });
       await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0;font:16px/1.5 sans-serif}</style>${html}`);
-      assert.deepEqual((await sectionFindings(page, 320)).map(item => item.rule), expected, name);
+      assert.deepEqual((await page.evaluate(measureAbout, 320)).map(item => item.rule), expected, name);
     }
-    passed(`About/Status check rejects ${sections.slice(1).map(([name]) => name).join(', ')}`);
+    passed(`About check rejects ${sections.slice(1).map(([name]) => name).join(', ')}`);
 
     const page2 = (meta, nav) => `<!doctype html>${meta}<style>body{margin:0;height:3000px}.site-nav{position:sticky;top:0;height:60px;background:${nav}}</style>
       <nav class="site-nav"></nav><h2 id="about" style="margin-top:1500px">About</h2>`;
@@ -363,7 +326,7 @@ export async function checkReadability({ setup, origin, root, output, passed, lo
           });
           const run = await page.evaluate(measure, { width, state });
           report.runs.push(run);
-          if (state === 'page') report.sections.push(...await sectionFindings(page, width), ...await chromeFindings(page, width));
+          if (state === 'page') report.sections.push(...await page.evaluate(measureAbout, width), ...await chromeFindings(page, width));
           assert(run.copy.length && run.controls.length, `No ${state} copy or controls at ${width}`);
           await page.screenshot({ path: resolve(output, `readability-${width}-${state}.jpg`),
             fullPage: state === 'page', scale: 'css', quality: 90 });
@@ -392,9 +355,9 @@ export async function checkReadability({ setup, origin, root, output, passed, lo
     }
     Object.assign(report, compare(report.runs, accepted, report.font));
     requireClean(report);
-    assert.deepEqual(report.sections, [], 'About/Status layout, Status headings, navigation or color scheme (see readability.json)');
+    assert.deepEqual(report.sections, [], 'About layout, navigation or color scheme (see readability.json)');
     passed(`readability at ${SCREENS.map(([w]) => w).join('/')}: ${report.baselined.length} known findings, no new or stale entries`);
-    passed('About and Status: no sideways scroll on phones, text at least 16px, each Status list named by its heading');
+    passed('About: no sideways scroll on phones and text at least 16px');
     passed('page chrome: opaque navigation over scrolled text and a dark color scheme at every width');
   } catch (error) {
     report.error = error.message;

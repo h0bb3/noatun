@@ -666,14 +666,15 @@ too small for separate finger contacts. Compare event timestamps on the
 next press. Never hold the first action or time out the whole stage.
 Mouse, keyboard and taps elsewhere stay immediate. The WebKit tests
 offset the second tap by 16px in portrait. For Close, use a point inside
-both Close and Status. In landscape WebKit can redirect the tap at the
-centre of Close to Status even when `elementFromPoint` returns the nav.
+both Close and the rightmost menu link (About since t1409). In landscape
+WebKit can redirect the tap at the centre of Close to this link even
+when `elementFromPoint` returns the nav.
 
 Playwright's WebKit tap command has no timestamp argument. In the two
 cross-dialog cases, space primary `pointerdown` event timestamps 250 ms
 apart in the test window. Leave hit testing, coordinates, click events
 and the asynchronous Back real. A 378 ms gap on return correctly followed
-Status as a new tap. With 250 ms input timestamps the viewer stayed at
+the menu link as a new tap. With 250 ms input timestamps the viewer stayed at
 the opener even with a 604 ms test delay. The Retry cases use native time.
 
 ### Keyboard focus on Close (t1040)
@@ -714,7 +715,7 @@ lands on the same focused link, as it did before t1045.
 
 Chromium can leave `:hover` on the element under the second tap even
 when the click is cancelled. At 390 × 844 a double-tap on Close over
-Status left it gold next to the active About link. Tapping twice in the
+the last menu link left it gold next to the active link. Tapping twice in the
 empty margin can also highlight a thumbnail behind the viewer. Keep
 hover effects under `@media (hover: hover)` and leave `aria-current` and
 `:focus-visible` independent. Check the rendered colours and outline
@@ -853,7 +854,7 @@ leaves the list open in headless Chromium.
 
 - The first keyboard link is **Skip to content**, targeting `main#content`.
   The sticky, wrapping **On this page** navigation links to `#film`,
-  `#pictures`, `#about` and `#status`. These are native HTML links and work
+  `#pictures` and `#about`. These are native HTML links and work
   without JavaScript. Their visible headings and main use tabindex=-1;
   scroll margins leave room for the navigation, including 200% text zoom.
 - `#film` now identifies the visible Film heading. The player container is
@@ -879,7 +880,7 @@ leaves the list open in headless Chromium.
 ### Return to the opening (t782)
 
 Keep the menu ship's `#top` on the hero header and include it in the
-section scroll margin. At 320 and 390px with 200% text the wrapped nav
+section scroll margin. At 320px with 200% text the wrapped nav
 is 100px tall. Its negative margin still offsets only 76px, so aligning
 the header alone leaves 24px of scroll and a partly darkened menu.
 Check for zero scroll as well as focus. Back should recover the saved
@@ -903,9 +904,9 @@ bottom through `ResizeObserver` on `.site-nav` and `document.body` (plus
 scroll, resize, `hashchange`, `popstate`, `pageshow`, `load` and
 `document.fonts.ready`) so wrapped 200% text and orientation changes stay
 exact, and mark the last section at the bottom of the page even on tall
-viewports where `#status` starts below the nav. Update directly without
+viewports where `#about` starts below the nav. Update directly without
 gating on `requestAnimationFrame` so paused fake-clock checks (such as
-direct `#status`) settle immediately without rewriting URL, focus,
+direct `#about`) settle immediately without rewriting URL, focus,
 history or starting media requests.
 
 ## Site checks in CI (t230)
@@ -1112,22 +1113,29 @@ out, fit it within the stage height minus 56px for the arrows and gap.
   The report's `gallery_pairs` holds both HTML locations, paths, score,
   tolerance and errors. See the calibration in `docs/t261-image-validation.md`.
 
-## Wildlife copy and Status (t284)
+## Public content and headset testing (t284, t1409)
 
-- About and Status describe only what is on noatun-impl's main and
-  installed on the Quest. Status lists "Tried in the headset" (the
-  user has commented on it in the headset) apart from "Implemented, not yet
-  tried in the headset" (installed and measured, but no word from the
-  user). Passing automatic Quest checks (frame time, logs) does not make
-  a feature "tried". No release dates, platforms or download promises.
+- The public site has three chapters. Film comes first, then Pictures
+  and About. Credits follows About. The owner asked to remove Status
+  in t1409. Keep development progress and internal headset test lists
+  in the repository. About describes the default experience implemented
+  on noatun-impl's main branch and installed on the Quest. Avoid release
+  dates, platform announcements or download promises.
+- About is now the last menu link and sits under the viewer's Close
+  button. Start the double-tap tests in Pictures so About is inactive.
+  A separate tap on Film must work immediately. At 200% text three links
+  can fit on one row at 390px. Use 320px to test a wrapped menu on rotation.
+  At 1440 × 2200, About and Credits fit below the menu together. Test
+  that About is marked at the bottom even when it starts below the menu.
+- Record a headset test only when the owner has confirmed trying the
+  feature. Automatic checks alone cannot establish that.
 - As of 2026-12-12 (impl main aad9d83): tried = the big animals' bending,
   close passes and threats (t127) and the reef sharks (t127/t248). Not yet
   tried = spatial orca/shark sound (t106), small fish making way (t105),
   reef-fish boids (t268, only when the dive's animal is tropical), orca
   and hammerhead schools as boids behind a leader with the orca calf at
   its mother (t271; the great white and reef sharks swim alone), and reef
-  sharks fleeing the diver (t267). Move a line to "tried" only when the
-  user has said so; check with the noatun ringmaster or the impl agent.
+  sharks fleeing the diver (t267).
 - Everything lively is off in the `original` preset; the copy describes
   the default experience and does not mention presets.
 
@@ -1201,9 +1209,7 @@ out, fit it within the stage height minus 56px for the arrows and gap.
 - Negative control (t283): a throwaway branch with the alt removed from one
   gallery image and longship.webp replaced by a 766 kB noise image made
   Site checks red on both checks (image-alt critical; bytes over budget).
-- Status layout (t284 review, revised by t344 below): the two groups are
-  `h3.status-head` lines over `ul.status-list`, one item per line with
-  `text-wrap: pretty`. Visible copy uses curly apostrophes (&rsquo;).
+- Visible copy uses curly apostrophes (&rsquo;).
 - test_check_site.py finds index.html line numbers from the markup instead
   of hard-coding them, so adding CSS or copy above the gallery is safe.
 
@@ -1436,14 +1442,14 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   belong to a separate design pass. The isolated HTML fixtures in the
   check must keep failing on their intended rules.
 
-## Reading rhythm: About, Status, film, gallery and credits (t344, t362)
+## Reading rhythm: About, film, gallery and credits (t344, t362)
 
 - Removed every t338 baseline entry by changing the page, not the check
   or its limits. Body text stays 17px; everything a phone reader reads is
   at least 16px (Play the film, the film line, the gallery hint, the
   viewer caption, the credits). Tile captions use line height 1.4.
 - Measures are set in `ch` so the line length survives the system-font
-  lottery: About paragraphs, the notes, the Status lists and each credit
+  lottery: About paragraphs, the notes and each credit
   have `max-width: 62ch` (about 75-80 characters at 1440 in Liberation
   and DejaVu); the leads have 42ch. A px column gave 44 characters in
   DejaVu and 50 in Liberation for the same box, so do not go back to it.
@@ -1454,26 +1460,15 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   column under a hairline, at 1.75rem, not side by side: in two columns
   DejaVu gave them 44-character lines.
 - `--edge` starts at 16px (was 20px) so a 320px phone gets a 288px text
-  column. Status items are 1rem. Both were needed for DejaVu at 320px,
-  where `The sound of the orcas and sharks` otherwise broke after 26
-  characters. Changing the wording to pass the check is not allowed.
-- Status reads as a legend: `Tried in the headset` has a filled glow
-  dot and its items in foam; `Implemented, not yet tried` has an open
-  mist ring and mist items. Each `ul` has `aria-labelledby` its `h3`
-  (`#status-tried`, `#status-pending`), so screen readers announce the
-  list by its group. Keep the `is-tried`/`is-pending` classes with the
-  content; moving a line between the groups still follows t284.
+  column. Keep the wording intact when fixing line lengths.
 - Inline links in `main p` get `padding-block: .25em`: 24px+ tall tap
   targets without changing the line box. The film's YouTube link is the
   whole 44px row. Film meta is .9rem on desktop to stay quiet (t234),
   1rem at 1000px and below.
-- `check_readability.mjs` also checks About and Status with no baseline
-  at all five widths: no sideways scroll or element outside the viewport
-  on phones, p/li/h3 at least 16px, at least two Status lists, each
-  named (aria-labelledby) by the heading directly before it, and that
-  heading and named list present in Playwright's ARIA snapshot. Its HTML
-  fixtures (headings as `<p>`, an aria-hidden heading, unlabelled lists,
-  14px text, a 400px paragraph, one group) must keep failing.
+- `check_readability.mjs` checks About at all five widths with no
+  baseline. Paragraphs and subheadings need at least 16px. Phone layouts
+  must fit without horizontal scrolling. The fixtures catch a missing
+  About section, a 14px paragraph and a paragraph wider than the phone.
 - DejaVu Sans is not installed on homarchy. To reproduce CI's breaks,
   point `FONTCONFIG_FILE` at a config that adds a DejaVu directory and
   prepends `DejaVu Sans` to `sans-serif` with `mode="prepend_first"`;
@@ -1482,7 +1477,7 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
 
 ## Credits, navigation and colour scheme (t368, t369, t370)
 
-- The footer is a quiet colophon after chapter 04, not a fifth section.
+- The footer is a quiet colophon after chapter 03 (About).
   It has a `.chapter` label **Credits** (no number), the `--quiet` tone
   `#8fa9ab` (7.4:1 on --deep), line height 1.5 and 14px gaps. It stays
   16px (t344). From 1001px the footer follows the chapters' grid (t372,
@@ -1493,7 +1488,7 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
 - `.site-nav` is fully opaque (`var(--deep)`) once it has submerged; it
   still starts transparent over the hero through the scroll-driven
   `submerge` animation. With the old `#04161ef5`, text that scrolled
-  under FILM / PICTURES / ABOUT / STATUS showed through as ghost text.
+  under the menu showed through as ghost text.
 - `<meta name="color-scheme" content="dark">` tells the browser the page
   is dark, so native scrollbars and controls stay dark for visitors whose
   system uses a light theme. The page's own CSS was already identical
@@ -1511,7 +1506,7 @@ the real first group at desktop DPR 1 and both phone orientations at DPR 2.
   minmax(0, 1.75fr)` template and `min(6vw, 88px)` column gap. The
   Credits label sits in column 1 (`align-self: start`, on the first
   line) like a chapter title and all four credits are stacked in
-  column 2, so they start on the same text axis as About and Status
+  column 2, so they start on the same text axis as About
   (x = 598 at 1440, 425 at 1024, 839 at 1920). Measured before: the
   SMK credit began 149px right of the axis at 1440 and the left column
   ran across it.
@@ -1606,16 +1601,14 @@ the other samples.
   `.film-status`, `.film-reload`, `.film-close`, `.gallery-hint` and
   `<dialog class="gallery">`, including `[open]`) is hidden in print.
   `.filmlink a[href]::after` prints the YouTube URL in plain text.
-- Decorative hairlines (`.chapter::before`, `.sub::after`) and the filled
-  Status dot (`.status-head::before` with `box-sizing: border-box` and
-  `border: 5px solid`) use borders rather than backgrounds so they print
-  even when "Background graphics" is disabled.
+- Decorative hairlines (`.chapter::before`, `.sub::after`) use borders
+  so they print even when "Background graphics" is disabled.
 - Section 02 Pictures omits `break-inside: avoid` on the outer `<section>`
   (12 images span more than one A4 page, so avoiding breaks there leaves
   page 1 half empty); instead its heading uses `break-after: avoid` and
   all 12 `.shots li` cards use a uniform 2-column grid with
   `break-inside: avoid`, alongside `.hero`, `.feature`, `.story`,
-  `.status`, `.notes > div` and `footer`.
+  `.notes > div` and `footer`.
 - `hero-playback.js` keeps `.motion-toggle`'s `title` equal to its current
   action label (`Pause`/`Play`/`Cancel`/`Retry background video`) while
   visible and removes `title` whenever `toggle.hidden` is true (reduced

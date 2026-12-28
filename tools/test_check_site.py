@@ -88,8 +88,8 @@ class SiteChecks(unittest.TestCase):
                 self.cli(error)
 
     def test_duplicate_dom_id(self):
-        self.replace('id="about"', 'id="status"')
-        self.cli('Duplicate DOM id: status')
+        self.replace('<footer>', '<footer id="about">')
+        self.cli('Duplicate DOM id: about')
 
     def test_reuses_delivery_validators_without_fetching_external_links(self):
         self.replace('href="#about"', 'href="#image-longship"')

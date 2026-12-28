@@ -5,7 +5,7 @@ The landing page at https://h0bb3.github.io/noatun/.
 A diving garden in VR, native on Meta Quest 3. Based on
 [Abyssal Garden](https://github.com/Noniv/abyssal-garden) by Maksymilian Dendura / Noniv.
 
-Use Film, Pictures, About and Status to jump to a section, or the keyboard
+Use Film, Pictures and About to jump to a section, or the keyboard
 Skip to content link to pass the header. These links also work without
 JavaScript. See [navigation checks](docs/t227-section-navigation.md).
 
