@@ -69,7 +69,7 @@
   let pickerPressed = false;
   let pickerFrame = null;
   let onFullscreen = false;
-  let entering = false;
+  let wantsFullscreen = false;
   let leaving = null;
   gallery.hidden = false;
 
@@ -128,12 +128,13 @@
     return (document.fullscreenElement ?? document.webkitFullscreenElement) === shell;
   }
   async function setFullscreen(on) {
-    entering = on;
+    wantsFullscreen = on;
     try {
       if (on) await (shell.requestFullscreen ?? shell.webkitRequestFullscreen).call(shell);
       else await (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
-    } catch {} // Refused. The button follows the change events, so it still tells the truth.
-    entering = false;
+    } catch { // Refused. The button follows the change events, so it still tells the truth.
+      if (on) wantsFullscreen = false;
+    }
   }
   function toggleFullscreen(event) {
     if (closing || !gallery.open) return;
@@ -142,8 +143,9 @@
   }
   function syncFullscreen() {
     const on = isFullscreen();
-    // Close can beat a request that is still being granted.
-    if (on && !gallery.open) return setFullscreen(false);
+    // Close can beat a request that is still being granted, even if the
+    // viewer is open again by then.
+    if (on && !wantsFullscreen) return setFullscreen(false);
     fullscreen.setAttribute('aria-pressed', String(on));
     fullscreen.title = on ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
     settleReturn();
@@ -165,13 +167,13 @@
     document.addEventListener('webkitfullscreenchange', syncFullscreen);
     window.addEventListener('resize', settleReturn);
     for (const type of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(type, endReturn, { capture: true, passive: true });
-    // Leaving a large screen can hide the button while it has focus.
+    // A smaller window or larger text can hide the button while it has focus.
     gallery.addEventListener('focusin', event => { onFullscreen = event.target === fullscreen; });
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
       if (!onFullscreen || !gallery.open || shortcuts.open || fullscreen.getClientRects().length) return;
       onFullscreen = false;
       stage.focus({preventScroll: true});
-    }).observe(gallery);
+    }).observe(fullscreen);
   }
   function showShortcuts(event) {
     if (closing || !gallery.open || shortcuts.open) return;
@@ -625,7 +627,8 @@
     retry.hidden = true;
     stage.setAttribute('aria-busy', 'false');
     fitImage();
-    const wasFullscreen = entering || isFullscreen();
+    const wasFullscreen = wantsFullscreen || isFullscreen();
+    wantsFullscreen = false;
     if (isFullscreen()) setFullscreen(false);
     // Let unrelated fragment navigation keep its native anchor scrolling.
     if (location.hash && location.hash !== baseHash) return;
@@ -645,6 +648,7 @@
   function syncLocation() {
     if (shortcuts.open) hideShortcuts();
     cancelWrite();
+    endReturn(); // Further traversal belongs to the visitor.
     const action = closing;
     closing = null;
     escapeDown = false;

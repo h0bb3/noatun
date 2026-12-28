@@ -1730,7 +1730,10 @@ the other samples.
 - Close, Back and an early Close (before the request is granted) leave
   fullscreen too. The window can shrink after the change event, so the
   reading position is restored again on resize for up to two seconds,
-  until the visitor scrolls, presses or types.
+  until the visitor scrolls, presses, types or goes further in the history.
+  A grant that arrives after Close is undone, also when the viewer has been
+  opened again. WebKit drops focus while leaving and gets it back on the
+  change event, so wait for that in tests.
 - `env(fullscreen-inset-top)` leaves room for the close button Safari on
   iPad lays over the page. This has not been tried on an iPad.
 - `tools/check_gallery_fullscreen.mjs` runs in both suites. Use

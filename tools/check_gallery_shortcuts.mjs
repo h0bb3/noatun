@@ -47,7 +47,7 @@ export async function checkShortcuts({ setup, origin, output, passed, loaded }) 
           .map(c => c.getBoundingClientRect().toJSON()),
       }));
       const scale = width >= (text === 100 ? 360 : 404);
-      const full = await page.evaluate(() => document.fullscreenEnabled) && width >= (text === 100 ? 644 : 932);
+      const full = await page.evaluate(() => Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled)) && width >= (text === 100 ? 644 : 932);
       assert.equal(await gallery.locator('.gallery-zoom-fit').isVisible(), scale, label);
       assert.equal(await gallery.locator('.gallery-count span').isVisible(), width >= (text === 100 ? 390 : 478), label);
       assert(toolbar.width <= width && toolbar.controls.length === (scale ? 8 : 7) + full, label);

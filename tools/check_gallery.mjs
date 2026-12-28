@@ -472,6 +472,10 @@ async function checkAll() {
     const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
     assert.deepEqual(await picker.locator('option').allTextContents(), await page.locator('.shots a span').allTextContents());
     // Native modal focus containment, including backward wrapping.
+    if (await page.locator('.gallery-fullscreen').isVisible()) {
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-fullscreen');
+    }
     await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-help');
     await page.keyboard.press('Shift+Tab');
@@ -518,7 +522,8 @@ async function checkAll() {
     assert(choice.x + choice.width <= (await page.locator('.gallery-copy').boundingBox()).x);
     await page.screenshot({ path: resolve(output, `${name}-gallery-night.png`), scale: 'css' });
     await page.keyboard.press('Home'); await count(page, 1);
-    for (const key of ['gallery-zoom-in', 'gallery-play', 'gallery-copy', 'gallery-help', 'gallery-close', 'gallery-prev', 'gallery-stage', 'gallery-next']) {
+    for (const key of ['gallery-zoom-in', 'gallery-play', 'gallery-copy', 'gallery-help', 'gallery-fullscreen', 'gallery-close', 'gallery-prev', 'gallery-stage', 'gallery-next']) {
+      if (key === 'gallery-fullscreen' && !await page.locator('.gallery-fullscreen').isVisible()) continue;
       await page.keyboard.press('Tab');
       assert(await page.locator('.' + key).evaluate(el => document.activeElement === el));
     }

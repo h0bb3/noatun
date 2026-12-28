@@ -121,7 +121,13 @@ async function checkToggle({ setup, origin, output, passed, loaded }) {
   assert(await page.locator('#gallery').isVisible());
   assert.equal(page.url(), url);
 
-  // Leaving a large screen can hide the button that has focus.
+  // Larger text or a smaller window can hide the button that has focus.
+  await page.setViewportSize({ width: 800, height: 900 });
+  await button.focus();
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.gallery-stage'));
+  await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await button.focus();
   await key('Enter');
   await settled(page, true);
@@ -137,6 +143,23 @@ async function checkToggle({ setup, origin, output, passed, loaded }) {
   assert.deepEqual(errors, []);
   await context.close();
   passed('Fullscreen: button, F, change events, guards, slideshow, help, held Escape and focus');
+}
+
+// Hold the next request until grant(), then wait for the viewer to undo it.
+function holdGrant(page) {
+  return page.evaluate(() => {
+    const real = Element.prototype.requestFullscreen;
+    window.changes = [];
+    document.addEventListener('fullscreenchange', () => window.changes.push(!!document.fullscreenElement));
+    Element.prototype.requestFullscreen = function () {
+      Element.prototype.requestFullscreen = real;
+      return new Promise(done => { window.grant = () => done(real.call(this)); });
+    };
+  });
+}
+async function grant(page) {
+  await page.evaluate(() => window.grant());
+  await page.waitForFunction(() => window.changes.length > 1 && !window.changes.at(-1));
 }
 
 async function checkClose({ setup, origin, passed, loaded }) {
@@ -160,16 +183,12 @@ async function checkClose({ setup, origin, passed, loaded }) {
     },
     'browser Back': () => page.evaluate(() => history.back()),
     'Close before fullscreen is granted': async () => {
-      await page.evaluate(() => {
-        const real = Element.prototype.requestFullscreen;
-        Element.prototype.requestFullscreen = function () {
-          Element.prototype.requestFullscreen = real;
-          return new Promise(done => setTimeout(() => done(real.call(this)), 300));
-        };
-      });
+      await holdGrant(page);
       await page.keyboard.press('f');
       await page.locator('.gallery-close').click();
-      await page.waitForFunction(() => new Promise(done => document.addEventListener('fullscreenchange', () => done(true), { once: true })));
+      await page.waitForURL(base);
+      await page.locator('#gallery').waitFor({ state: 'hidden' });
+      await grant(page);
     },
   };
   for (const [name, close] of Object.entries(ways)) {
@@ -184,7 +203,8 @@ async function checkClose({ setup, origin, passed, loaded }) {
     await page.waitForURL(base);
     await settled(page, false);
     await page.setViewportSize(small); // The window shrinks after the change event.
-    await page.waitForFunction(y => scrollY === y, before.scroll).catch(() => {});
+    // WebKit drops focus while it leaves. The change event brings it back.
+    await page.waitForFunction(y => scrollY === y && document.activeElement.dataset.galleryId === 'night', before.scroll).catch(() => {});
     assert.deepEqual(await state(), before, name);
     // Nothing pulls the page back once the visitor scrolls.
     await page.mouse.move(500, 300); // Close was outside the smaller window.
@@ -198,6 +218,36 @@ async function checkClose({ setup, origin, passed, loaded }) {
     await page.mouse.wheel(0, 200);
     await page.waitForFunction(y => scrollY === y, before.scroll);
   }
+  // A late grant belongs to the opening that asked for it.
+  await tile.click();
+  await loaded(page);
+  await holdGrant(page);
+  await page.keyboard.press('f');
+  await page.locator('.gallery-close').click();
+  await page.waitForURL(base);
+  await page.goForward();
+  await loaded(page);
+  await grant(page);
+  await settled(page, false);
+  assert(await page.locator('#gallery').isVisible());
+
+  // Going further back must win over the delayed return to the tile.
+  await page.goto(new URL('#film', origin).href);
+  await page.locator('.site-nav a[href="#pictures"]').click();
+  await tile.click();
+  await loaded(page);
+  await page.keyboard.press('f');
+  await settled(page, true);
+  await page.evaluate(() => history.back());
+  await page.waitForURL(base);
+  await page.locator('#gallery').waitFor({ state: 'hidden' });
+  await page.evaluate(() => history.back());
+  await page.waitForURL(new URL('#film', origin).href);
+  await settled(page, false);
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await page.setViewportSize({ width: small.width, height: small.height + 10 });
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  assert(await page.evaluate(y => scrollY < y - 500, before.scroll), 'The film stays in view');
   assert.deepEqual(errors, []);
   await context.close();
   passed('Fullscreen: Close, Escape, Back and an early Close leave it and restore scroll and focus');
