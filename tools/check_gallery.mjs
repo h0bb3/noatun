@@ -13,6 +13,7 @@ import { checkGalleryOpeners } from './check_gallery_openers.mjs';
 import { checkZoomSteps } from './check_gallery_zoom.mjs';
 import { checkFilmstrip } from './check_gallery_strip.mjs';
 import { checkSlideshow } from './check_gallery_slideshow.mjs';
+import { checkShortcuts } from './check_gallery_shortcuts.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
 import { checkPrint } from './check_print.mjs';
 import { checkFilmPlayer } from './check_film_player.mjs';
@@ -24,11 +25,12 @@ import { checkLoadBudgetFailures } from './check_load_budget_failures.mjs';
 import { denyClipboard, missingImage } from './recovery_fixtures.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const webkitOnly = process.argv[2] === '--webkit';
-const live = ['--readability-live', '--filmstrip-live'].includes(process.argv[2]);
+const webkitOnly = process.argv.includes('--webkit');
+const shortcutsOnly = process.argv.includes('--shortcuts') || process.argv.includes('--shortcuts-live');
+const live = ['--readability-live', '--filmstrip-live'].includes(process.argv[2]) || process.argv.includes('--shortcuts-live');
 const readabilityOnly = ['--readability', '--readability-live'].includes(process.argv[2]);
 const stripOnly = ['--filmstrip', '--filmstrip-live'].includes(process.argv[2]);
-const output = resolve(root, '.local/gallery-qa', webkitOnly ? 'webkit' : live ? 'live' : '');
+const output = resolve(root, '.local/gallery-qa', live ? 'live' : '', webkitOnly ? 'webkit' : '');
 await mkdir(output, { recursive: true });
 const baseline = process.env.BASELINE_HTML;
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
@@ -131,11 +133,13 @@ try {
     origin = `http://127.0.0.1:${server.address().port}`;
     console.log(`Gallery test server: ${origin}`);
   }
-  if (stripOnly) await checkFilmstrip({ setup, origin, output, passed, loaded });
+  if (shortcutsOnly) await checkShortcuts({ setup, origin, output, passed, loaded });
+  else if (stripOnly) await checkFilmstrip({ setup, origin, output, passed, loaded });
   else if (webkitOnly) {
     const { checkGalleryWebKit } = await import('./check_gallery_webkit.mjs');
     await checkFilmstrip({ setup, origin, output, passed, loaded });
     await checkSlideshow({ setup, origin, output, passed, loaded });
+    await checkShortcuts({ setup, origin, output, passed, loaded });
     await checkZoomSteps({ setup, origin, output, passed, loaded });
     await checkRapidHistory({ setup, origin, passed, loaded, closed });
     await checkPortraitArrows();
@@ -428,6 +432,7 @@ async function checkAll() {
   if (process.argv[2] === '--reports') return;
   await checkFilmstrip({ setup, origin, output, passed, loaded });
   await checkSlideshow({ setup, origin, output, passed, loaded });
+  await checkShortcuts({ setup, origin, output, passed, loaded });
   await checkPortraitArrows();
   await checkZoomSteps({ setup, origin, output, passed, loaded });
   await checkZoomResize(true);
@@ -462,6 +467,8 @@ async function checkAll() {
     const picker = page.getByRole('combobox', { name: 'Choose picture', exact: true });
     assert.deepEqual(await picker.locator('option').allTextContents(), await page.locator('.shots a span').allTextContents());
     // Native modal focus containment, including backward wrapping.
+    await page.keyboard.press('Shift+Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-help');
     await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'gallery-copy');
     await page.keyboard.press('Shift+Tab');
@@ -506,7 +513,7 @@ async function checkAll() {
     assert(choice.x + choice.width <= (await page.locator('.gallery-copy').boundingBox()).x);
     await page.screenshot({ path: resolve(output, `${name}-gallery-night.png`), scale: 'css' });
     await page.keyboard.press('Home'); await count(page, 1);
-    for (const key of ['gallery-zoom-in', 'gallery-play', 'gallery-copy', 'gallery-close', 'gallery-prev', 'gallery-stage', 'gallery-next']) {
+    for (const key of ['gallery-zoom-in', 'gallery-play', 'gallery-copy', 'gallery-help', 'gallery-close', 'gallery-prev', 'gallery-stage', 'gallery-next']) {
       await page.keyboard.press('Tab');
       assert(await page.locator('.' + key).evaluate(el => document.activeElement === el));
     }
@@ -550,9 +557,9 @@ async function checkAll() {
     }
     await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
     // Icon buttons only, apart from the scale between minus and plus.
-    assert.equal(await page.locator('#gallery button:visible:not(.gallery-strip button)').count(), viewport.width > 320 ? 8 : 7);
+    assert.equal(await page.locator('#gallery button:visible:not(.gallery-strip button)').count(), viewport.width >= 360 ? 9 : 8);
     assert.deepEqual(await page.locator('#gallery button:visible').evaluateAll(buttons =>
-      buttons.map(b => b.textContent.trim()).filter(Boolean)), viewport.width > 320 ? ['1×'] : []);
+      buttons.map(b => b.textContent.trim()).filter(Boolean)), viewport.width >= 360 ? ['1×'] : []);
     const stage = page.locator('.gallery-stage');
     const picture = page.locator('.gallery-stage img');
     // The fitted picture is the clickable target; its box keeps the 16:9 delivery ratio.

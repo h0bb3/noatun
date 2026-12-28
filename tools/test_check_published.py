@@ -257,11 +257,15 @@ class PublishedChecks(unittest.TestCase):
     def test_unreachable_site_is_bounded(self):
         port = self.site.server.server_port
         self.site.close()
+        # Windows can spend the whole second connecting to one closed port.
+        # Budget one complete round so every file sees a network error.
         run = subprocess.run([sys.executable, TOOL, '--commit', 'x', '--source', self.source,
                               '--base-url', f'http://127.0.0.1:{port}/noatun/', '--report-dir', self.tmp / 'r',
-                              '--timeout', '1', '--interval', '0.2'], capture_output=True, text=True, timeout=60)
+                              '--timeout', '1', '--request-timeout', '0.05', '--interval', '1'],
+                             capture_output=True, text=True, timeout=60)
         self.assertEqual(run.returncode, 1)
         receipt = json.loads(next((self.tmp / 'r').glob('*.json')).read_text())
+        self.assertEqual(len(receipt['deviations']), len(FULL_ROUND))
         self.assertTrue(all(d['status'] == 'network-error' for d in receipt['deviations']))
 
     def test_missing_referenced_source_file_is_usage_error(self):

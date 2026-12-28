@@ -3,7 +3,6 @@
 
 import argparse
 import contextlib
-import fcntl
 import hashlib
 import json
 import math
@@ -157,6 +156,9 @@ def publication_lock(site, timeout=DEFAULT_LOCK_TIMEOUT, owner=""):
     flock is released by the kernel when the holder exits, also on SIGKILL,
     so a crashed attempt never leaves a stale lock behind.
     """
+    # Read-only site and Pages checks also import this module on Windows.
+    import fcntl
+
     path = site / ".local" / "hero" / "publish.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)

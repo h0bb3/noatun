@@ -1679,3 +1679,43 @@ the other samples.
   wider than Liberation at 360px, so check both fonts.
 - `tools/check_gallery_slideshow.mjs` runs in both browser suites with a
   paused Playwright clock.
+
+## Gallery shortcuts (t1401)
+
+- Shortcuts is a second native modal inside the viewer. Its clicks and
+  key events still pass through the parent dialog. Keep the viewer's
+  capture listener, shortcut handler and Tab loop out of the way while
+  help is open. Close help on history sync so a Back/Forward trip never
+  leaves an orphan modal. Opening pauses the slideshow until explicit Play.
+- After Escape dismisses help, or after reload, Chromium and WebKit can
+  send a non-cancelable `cancel` to the viewer. It closes before the tile's
+  asynchronous Back completes. Use the saved page overflow as the cleanup
+  guard. Checking only `gallery.open` can leave scrolling locked and focus
+  lost. In the two-Escape test keep script evaluations out of the key
+  sequence as they can supply a fresh user activation.
+- Touch zoom in the picture is a single tap. Pinch belongs to the browser.
+  Swiping sideways or down works only when fitted. In Playwright WebKit
+  on Windows a touch context can have zero `navigator.maxTouchPoints`
+  and still match `(any-pointer: coarse)`.
+- At normal text size eight 44px targets fit at 360px with 3px gutters.
+  Keep the scale and its Fit action before the total. The picker shows
+  the current number and chevron below 390px, with the full count in the
+  live caption. At 200% the scale needs 404px and the total needs 478px.
+  Keep the picker focus ring inset. Check intermediate text sizes too.
+  With DejaVu Sans at 125%, restoring normal gaps at a fixed 414px
+  moved Close 2px out of the window. Keep this threshold relative to text.
+- WebKit on Windows can coalesce Fit and rotation in the filmstrip test.
+  The strip is hidden both before Fit and in landscape and its observer
+  misses the momentary 390px width. Observe the viewer size as well so
+  focus leaves the hidden thumbnail and shortcuts still work.
+  At 1440px WebKit can also start the strip's first 640w requests after
+  the large image has loaded. Wait for the visible thumbnails to decode
+  before counting requests during zoom.
+- `tools/check_gallery_shortcuts.mjs` runs with both browser suites.
+  Use `--shortcuts` for just these cases or `--shortcuts-live` on Pages,
+  after either `npm test --` or `npm run test:webkit --`. Keep the published
+  receipt last. The read-only Python checks also run on Windows. The
+  Linux renderer imports `fcntl` only when taking its publication lock.
+  The offline receipt fixture gives each closed-port request its own
+  short timeout. Windows can otherwise spend the full one-second test
+  deadline on the first connection. Live timeouts are unchanged.

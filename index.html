@@ -198,7 +198,7 @@
   .gallery-count { min-width: 5.6ch; text-align: center; color: var(--mist);
                    /* Large text stops growing here on a phone, so the toolbar fits
                       one row. The number is also in the caption and the picker. */
-                   font-size: min(.875rem, 4.4vw);
+                   font-size: min(.875rem, 4.4cqw);
                    font-variant-numeric: tabular-nums; white-space: nowrap; }
   .gallery button { display: inline-grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0;
                     border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--mist); }
@@ -212,19 +212,68 @@
   .gallery .gallery-zoom-fit { width: 3.4em; font-size: .875rem; font-variant-numeric: tabular-nums; border-radius: 22px; color: var(--glow); }
   .gallery .gallery-zoom-fit:disabled { color: var(--mist); opacity: 1; }
   /* Keep the same targets on one line, including during loading and at 200% text. */
-  @container (width < calc(260px + 18rem)) {
+  @container (width < calc(308px + 18rem)) {
     .gallery-picker-name { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
     .gallery-picker { padding-inline: 8px 24px; }
     .gallery-picker::after { right: 10px; }
   }
-  @container (width < calc(276px + 8rem)) {
+  @container (width < calc(322px + 8rem)) {
     .gallery-toolbar { gap: 2px; }
     .gallery-picker { padding-inline: 5px 20px; }
     .gallery-picker::after { right: 8px; }
     .gallery .gallery-zoom-fit { width: 3em; }
   }
-  @container (width < calc(250px + 6.6rem)) {
+  @container (width < max(360px, 316px + 2.75rem)) {
     .gallery .gallery-zoom-fit { display: none; }
+  }
+  @container (width < calc(318px + 6rem)) {
+    .gallery-toolbar { gap: 0; padding-inline: 5px; }
+    .gallery-count { min-width: 5.2ch; word-spacing: -.13em; }
+    .gallery-toolbar button:focus-visible, .gallery-picker:has(:focus-visible) { outline-offset: -3px; }
+  }
+  @container (width < calc(302px + 5.5rem)) {
+    /* Keep the scale before the total. Eight 44px targets fit at 360px. */
+    .gallery-toolbar { padding-inline: 3px; }
+    .gallery-picker { min-width: 44px; }
+    .gallery-count { min-width: 2ch; }
+    .gallery-count span { display: none; }
+  }
+  .gallery-shortcuts { width: min(26rem, 100% - 24px); max-width: none; max-height: calc(100dvh - 24px);
+                       padding: 0; overflow: hidden; container-type: inline-size; border: 1px solid var(--line); border-radius: 16px;
+                       color: var(--foam); background: var(--deep); font-size: 1rem; line-height: 1.4; }
+  .gallery-shortcuts[open] { display: flex; flex-direction: column; }
+  .gallery-shortcuts::backdrop { background: rgba(2, 9, 13, .65); }
+  .gallery-shortcuts header { display: flex; align-items: center; justify-content: space-between;
+                              padding: 8px 8px 4px min(5vw, 24px); }
+  .gallery-shortcuts h3 { font: 400 min(1.75rem, 13vw)/1.15 var(--serif); }
+  .shortcuts-body { overflow: auto; overscroll-behavior: contain; padding: 4px min(5vw, 24px) 18px;
+                    color: var(--mist); outline-offset: -4px; overflow-wrap: anywhere;
+                    /* The bottom padding covers the scroll cue at the end of the list. */
+                    background: linear-gradient(var(--deep), var(--deep)) bottom / 100% 18px no-repeat local,
+                                linear-gradient(transparent, var(--water)) bottom / 100% 18px no-repeat; }
+  .shortcuts-body dl { display: grid; grid-template-columns: max-content 1fr; gap: .55em 1em;
+                       align-items: center; margin: 0; }
+  .shortcuts-body dd { margin: 0; }
+  .shortcuts-body kbd { display: inline-block; min-width: 1.75em; padding: .08em .32em; text-align: center;
+                        font: inherit; color: var(--glow); border: 1px solid var(--line); border-radius: .35em; }
+  .shortcuts-body p { border-top: 1px solid var(--line); padding-top: .75em; margin-top: 1em; }
+  @container (width < 18rem) {
+    .shortcuts-body dl { grid-template-columns: 1fr; row-gap: .2em; }
+    .shortcuts-body dd:not(:last-child) { margin-bottom: .6em; }
+  }
+  @media (max-height: 460px) {
+    .gallery-shortcuts { width: min(42rem, 100% - 24px); }
+    .gallery-shortcuts header { padding-block: 6px; }
+    .shortcuts-body dl { row-gap: .25em; }
+    .shortcuts-body p { margin-top: .5em; padding-top: .5em; }
+  }
+  @container (width >= 38rem) {
+    .shortcuts-body { display: grid; grid-template-columns: 1.4fr 1fr; grid-template-rows: auto 1fr; column-gap: 1.5em; }
+    .shortcuts-body dl { grid-row: span 2; }
+    .shortcuts-body p:first-of-type { margin: 0; padding: 0; border: 0; }
+  }
+  @media (forced-colors: active) {
+    .gallery-shortcuts, .shortcuts-body kbd { border-color: CanvasText; }
   }
   .gallery-pause, .gallery-play[aria-pressed="true"] svg:first-child { display: none; }
   .gallery .gallery-play[aria-pressed="true"] { color: var(--glow); border-color: var(--line); background: rgba(4,22,29,.5); }
@@ -469,7 +518,7 @@
     a { color: var(--glow); text-decoration-thickness: 1px; }
     .skip-link, .site-nav, .dive, .hero-controls, .film, .film iframe,
     .film-preview, .film-play, .film-label, .film-status, .film-reload,
-    .film-close, .gallery-hint, .gallery, .gallery[open] {
+    .film-close, .gallery-hint, .gallery, .gallery[open], .gallery-shortcuts[open], .gallery-shortcuts::backdrop {
       display: none !important;
     }
     .hero {
@@ -774,6 +823,7 @@
       </div>
       <button class="gallery-play" type="button" aria-label="Slideshow" aria-pressed="false" title="Play slideshow (P)" aria-keyshortcuts="P"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8.5 6l9.5 6-9.5 6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-pause"><path d="M9 6v12M15 6v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       <button class="gallery-copy" type="button" aria-label="Copy image link" title="Copy image link (C)" aria-keyshortcuts="C"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-copied"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="gallery-help" type="button" aria-label="Shortcuts" title="Shortcuts (?)" aria-keyshortcuts="?" aria-haspopup="dialog" aria-controls="gallery-shortcuts" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.3 9a2.7 2.7 0 1 1 4.3 2.2Q12 12.3 12 13.5M12 16.8v.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
       <button class="gallery-close" type="button" aria-label="Close" title="Close (Esc)" aria-keyshortcuts="Escape" autofocus><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <p class="gallery-copy-status" role="status"></p>
     </header>
@@ -798,6 +848,25 @@
       </div>
     </div>
   </div>
+  <dialog class="gallery-shortcuts" id="gallery-shortcuts" aria-labelledby="shortcuts-title">
+    <header>
+      <h3 id="shortcuts-title">Shortcuts</h3>
+      <button class="shortcuts-close" type="button" aria-label="Close shortcuts" title="Close shortcuts (Esc)" aria-keyshortcuts="Escape" autofocus><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+    </header>
+    <div class="shortcuts-body" tabindex="0">
+      <dl>
+        <dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Previous / next</dd>
+        <dt><kbd>Home</kbd> <kbd>End</kbd></dt><dd>First / last</dd>
+        <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Zoom in / out / fit</dd>
+        <dt><kbd>P</kbd></dt><dd>Play / pause slideshow</dd>
+        <dt><kbd>C</kbd></dt><dd>Copy image link</dd>
+        <dt><kbd>?</kbd></dt><dd>Toggle shortcuts</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Close help or viewer</dd>
+      </dl>
+      <p>When a zoomed picture has focus, the arrow keys pan.</p>
+      <p class="shortcuts-touch">Tap to zoom or fit. Pinch to zoom. With the whole picture in view, swipe sideways to browse or down to close.</p>
+    </div>
+  </dialog>
 </dialog>
 <!-- Resolve a direct image link before the hero can start autoplay. -->
 <script src="gallery-history.js" defer></script>

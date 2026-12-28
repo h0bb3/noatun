@@ -23,6 +23,8 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
       ['.gallery-zoom-fit', 'Show the whole picture (0)', '0'],
       ['.gallery-zoom-in', 'Zoom in (+)', 'Plus ='],
       ['.gallery-copy', 'Copy image link (C)', 'C'],
+      ['.gallery-help', 'Shortcuts (?)', '?'],
+      ['.shortcuts-close', 'Close shortcuts (Esc)', 'Escape'],
     ]) {
       const button = page.locator(selector);
       assert.equal(await button.getAttribute('title'), title);
@@ -31,11 +33,17 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
     const press = button => touch ? button.tap() : button.click();
     const entry = () => page.evaluate(() => [location.href, history.length, history.state]);
     const original = await entry();
-    const requests = [];
-    page.on('request', r => { if (r.resourceType() === 'image') requests.push(r.url()); });
     const fitView = await stage.boundingBox();
     const strip = page.locator('.gallery-strip');
     const hasStrip = await strip.isVisible();
+    // WebKit can start the strip's initial lazy requests after the main image
+    // loads. Let the visible thumbnails settle before measuring zoom traffic.
+    if (hasStrip) await strip.locator('img').evaluateAll(images => Promise.all(images.filter(img => {
+      const box = img.getBoundingClientRect();
+      return box.right > 0 && box.left < innerWidth;
+    }).map(img => img.decode())));
+    const requests = [];
+    page.on('request', r => { if (r.resourceType() === 'image') requests.push(r.url()); });
     const fit = await picture.boundingBox();
     const toolbar = () => page.locator('.gallery-toolbar :is(select, button)').evaluateAll(controls =>
       controls.filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect().toJSON()));
