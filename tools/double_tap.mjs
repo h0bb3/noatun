@@ -4,10 +4,14 @@ import assert from 'node:assert/strict';
 // of how long decoding or history traversal takes on the test machine.
 export async function tapSequence(page, [x, y], interval, between, count = 2) {
   const cdp = await page.context().newCDPSession(page);
-  await page.evaluate(() => {
+  await page.evaluate(count => {
     window.taps = [];
-    window.addEventListener('click', event => window.taps.push([event.pointerType, event.detail]), true);
-  });
+    function record(event) {
+      window.taps.push([event.pointerType, event.detail]);
+      if (window.taps.length === count) window.removeEventListener('click', record, true);
+    }
+    window.addEventListener('click', record, true);
+  }, count);
   async function tap(timestamp) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }], timestamp });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [], timestamp: timestamp + .025 });

@@ -297,7 +297,11 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
     await page.emulateMedia({ media: 'screen' });
     await page.locator('.shots a').first().click();
     await page.locator('#gallery[open]').waitFor();
+    await page.keyboard.press('?');
+    await page.locator('#gallery-shortcuts[open]').waitFor();
     await page.emulateMedia({ media: 'print' });
+    assert(await page.locator('#gallery-shortcuts').isHidden(), 'Shortcuts must not print');
+    assert.equal(await page.locator('#gallery-shortcuts').evaluate(el => getComputedStyle(el, '::backdrop').display), 'none');
     const galleryHidden = await page.locator('#gallery').evaluate(el => ({
       display: getComputedStyle(el).display,
       visible: el.checkVisibility({ visibilityProperty: true }),

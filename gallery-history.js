@@ -9,6 +9,8 @@
   let picture = stage.querySelector('img');
   const status = gallery.querySelector('.gallery-status');
   const count = gallery.querySelector('.gallery-count');
+  const total = document.createElement('span');
+  total.textContent = ` / ${links.length}`;
   const picker = gallery.querySelector('.gallery-picker select');
   const zoomControls = gallery.querySelector('.gallery-zoom');
   const smaller = zoomControls.querySelector('.gallery-zoom-out');
@@ -24,6 +26,10 @@
   const copy = gallery.querySelector('.gallery-copy');
   const copyStatus = gallery.querySelector('.gallery-copy-status');
   const play = gallery.querySelector('.gallery-play');
+  const help = gallery.querySelector('.gallery-help');
+  const shortcuts = gallery.querySelector('.gallery-shortcuts');
+  const dismiss = shortcuts.querySelector('.shortcuts-close');
+  const instructions = shortcuts.querySelector('.shortcuts-body');
   const captionRegion = gallery.querySelector('.gallery-caption');
   const manualLink = gallery.querySelector('.gallery-link');
   const linkValue = gallery.querySelector('#gallery-link-value');
@@ -110,6 +116,29 @@
     else queueSlide();
   }
   play.addEventListener('click', toggleSlideshow);
+  function showShortcuts(event) {
+    if (closing || !gallery.open || shortcuts.open) return;
+    pauseSlideshow();
+    endGesture();
+    shortcuts.querySelector('.shortcuts-touch').hidden = !navigator.maxTouchPoints && !matchMedia('(any-pointer: coarse)').matches;
+    help.setAttribute('aria-expanded', 'true');
+    shortcuts.showModal();
+    instructions.scrollTop = 0;
+    focusControl(dismiss, !event.pointerType);
+    guardDoubleClick(event, true);
+  }
+  function hideShortcuts(event) {
+    shortcuts.close();
+    help.setAttribute('aria-expanded', 'false');
+    focusControl(help, !event?.pointerType);
+    guardDoubleClick(event, true);
+  }
+  help.addEventListener('click', showShortcuts);
+  dismiss.addEventListener('click', hideShortcuts);
+  shortcuts.addEventListener('cancel', hideShortcuts);
+  shortcuts.addEventListener('click', event => {
+    if (event.target === shortcuts) hideShortcuts(event); // Backdrop.
+  });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pauseSlideshow(); });
   window.visualViewport?.addEventListener('resize', () => {
     if (window.visualViewport.scale > 1.01) pauseSlideshow();
@@ -336,13 +365,19 @@
     // The row moves focus with the selection, so reaching it takes over.
     strip.addEventListener('focusin', pauseSlideshow);
     // Rotation or returning from zoom can expose a different part of the row.
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
-      if (!gallery.open) return;
-      if (strip.clientWidth) revealThumbnail(false);
-      else if (strip.contains(document.activeElement) || document.activeElement === document.body) {
-        stage.focus({preventScroll: true});
-      }
-    }).observe(strip);
+    if (typeof ResizeObserver !== 'undefined') {
+      const resize = new ResizeObserver(() => {
+        if (!gallery.open) return;
+        if (strip.clientWidth) revealThumbnail(false);
+        else if (strip.contains(document.activeElement) || document.activeElement === document.body) {
+          stage.focus({preventScroll: true});
+        }
+      });
+      resize.observe(strip);
+      // Fit and rotation can happen in one frame. The strip then measures
+      // zero both times, even though its newly focused button just vanished.
+      resize.observe(gallery);
+    }
   }
   function selectThumbnail() {
     if (!strip.isConnected) buildStrip();
@@ -397,7 +432,7 @@
     status.hidden = false;
     stage.setAttribute('aria-busy', 'true');
     picker.selectedIndex = current;
-    count.textContent = `${current + 1} / ${links.length}`;
+    count.replaceChildren(String(current + 1), total);
     position.textContent = `Image ${current + 1} of ${links.length}: `;
     caption.textContent = picker.options[current].text;
     // A fresh element binds load/error events to this attempt, even after Close/Next.
@@ -511,7 +546,9 @@
     } else if (index !== current) showImage(index);
   }
   function closeImage(action) {
-    if (!gallery.open) return;
+    // After dismissing help or reloading, Escape can be non-cancelable.
+    // The browser then closes the dialog before Back reaches this cleanup.
+    if (oldOverflow === undefined) return;
     gallery.close();
     pauseSlideshow();
     resetLoad();
@@ -519,6 +556,7 @@
     cancelPicker();
     suppressClick = false;
     document.documentElement.style.overflow = oldOverflow;
+    oldOverflow = undefined;
     for (const [tile, sizes] of tileSizes) tile.sizes = sizes;
     tileSizes.clear();
     picture.removeAttribute('src');
@@ -541,6 +579,7 @@
     } else restoreOpener(action?.focusVisible);
   }
   function syncLocation() {
+    if (shortcuts.open) hideShortcuts();
     cancelWrite();
     const action = closing;
     closing = null;
@@ -572,10 +611,10 @@
   // Opening, closing or hiding Retry can change the target of the second press.
   // Use the browser's count for both mouse and touch. Cancel mousedown
   // before it moves focus, then click before a control or link can act.
-  function guardDoubleClick(event) {
+  function guardDoubleClick(event, withinGallery = false) {
     // Enter on a link can have detail 1 in Firefox, with an empty pointerType.
     if (event?.detail !== 1 || event.pointerType === '' || !plainClick(event)) return;
-    const expectInside = event.currentTarget === retry || !gallery.contains(event.target);
+    const expectInside = withinGallery || event.currentTarget === retry || !gallery.contains(event.target);
     let previousTouch = touchStart;
     // Choosing another picture can happen without an intervening click.
     const selection = picture;
@@ -814,8 +853,25 @@
   window.addEventListener('blur', () => { escapeDown = false; });
   gallery.addEventListener('keydown', event => {
     if (event.isComposing) return;
-    escapeDown = event.key === 'Escape';
+    escapeDown = !shortcuts.open && event.key === 'Escape';
     if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === '?' && event.target !== linkValue && event.target !== picker) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (shortcuts.open) hideShortcuts(event);
+      else showShortcuts(event);
+      return;
+    }
+    // The nested modal owns Escape and scrolling. Keep Tab inside it, including
+    // the instructions only when they need a keyboard scroll target.
+    if (shortcuts.open) {
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        const scrollable = instructions.scrollHeight > instructions.clientHeight;
+        (scrollable && document.activeElement === dismiss ? instructions : dismiss).focus();
+      }
+      return;
+    }
     if (event.key === 'Tab') {
       const controls = [...gallery.querySelectorAll('button:not(:disabled), select, input, [tabindex="0"]')]
         .filter(control => control.tabIndex >= 0 && control.getClientRects().length);
@@ -866,6 +922,7 @@
   // The viewer fills the window: a click on the picture zooms; a click on the
   // empty area around it fits a zoomed picture, or else closes like a backdrop.
   gallery.addEventListener('click', event => {
+    if (shortcuts.open) return;
     if (suppressClick && event.detail) {
       suppressClick = false;
       event.stopPropagation();
