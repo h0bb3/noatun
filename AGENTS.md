@@ -1697,9 +1697,11 @@ the other samples.
   Swiping sideways or down works only when fitted. In Playwright WebKit
   on Windows a touch context can have zero `navigator.maxTouchPoints`
   and still match `(any-pointer: coarse)`.
-- At 320px the six 44px controls and horizontal padding leave 46px for
-  the picker. Below 356px show the current number and chevron, keeping
-  the full count in the live caption. Check intermediate text sizes too.
+- At normal text size eight 44px targets fit at 360px with 3px gutters.
+  Keep the scale and its Fit action before the total. The picker shows
+  the current number and chevron below 390px, with the full count in the
+  live caption. At 200% the scale needs 404px and the total needs 478px.
+  Keep the picker focus ring inset. Check intermediate text sizes too.
   With DejaVu Sans at 125%, restoring normal gaps at a fixed 414px
   moved Close 2px out of the window. Keep this threshold relative to text.
 - WebKit on Windows can coalesce Fit and rotation in the filmstrip test.

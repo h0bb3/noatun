@@ -557,9 +557,9 @@ async function checkAll() {
     }
     await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
     // Icon buttons only, apart from the scale between minus and plus.
-    assert.equal(await page.locator('#gallery button:visible:not(.gallery-strip button)').count(), viewport.width >= 390 ? 9 : 8);
+    assert.equal(await page.locator('#gallery button:visible:not(.gallery-strip button)').count(), viewport.width >= 360 ? 9 : 8);
     assert.deepEqual(await page.locator('#gallery button:visible').evaluateAll(buttons =>
-      buttons.map(b => b.textContent.trim()).filter(Boolean)), viewport.width >= 390 ? ['1×'] : []);
+      buttons.map(b => b.textContent.trim()).filter(Boolean)), viewport.width >= 360 ? ['1×'] : []);
     const stage = page.locator('.gallery-stage');
     const picture = page.locator('.gallery-stage img');
     // The fitted picture is the clickable target; its box keeps the 16:9 delivery ratio.

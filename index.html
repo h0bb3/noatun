@@ -223,16 +223,17 @@
     .gallery-picker::after { right: 8px; }
     .gallery .gallery-zoom-fit { width: 3em; }
   }
-  @container (width < calc(302px + 5.5rem)) {
+  @container (width < max(360px, 316px + 2.75rem)) {
     .gallery .gallery-zoom-fit { display: none; }
   }
   @container (width < calc(318px + 6rem)) {
     .gallery-toolbar { gap: 0; padding-inline: 5px; }
     .gallery-count { min-width: 5.2ch; word-spacing: -.13em; }
-    .gallery-toolbar button:focus-visible { outline-offset: -3px; }
+    .gallery-toolbar button:focus-visible, .gallery-picker:has(:focus-visible) { outline-offset: -3px; }
   }
-  @container (width < 356px) {
-    /* Six 44px buttons leave 46px for the picker at 320px. */
+  @container (width < calc(302px + 5.5rem)) {
+    /* Keep the scale before the total. Eight 44px targets fit at 360px. */
+    .gallery-toolbar { padding-inline: 3px; }
     .gallery-picker { min-width: 44px; }
     .gallery-count { min-width: 2ch; }
     .gallery-count span { display: none; }

@@ -46,7 +46,10 @@ export async function checkShortcuts({ setup, origin, output, passed, loaded }) 
         controls: [...el.querySelectorAll('select, button')].filter(c => c.getClientRects().length)
           .map(c => c.getBoundingClientRect().toJSON()),
       }));
-      assert(toolbar.width <= width && toolbar.controls.length >= 7, label);
+      const scale = width >= (text === 100 ? 360 : 404);
+      assert.equal(await gallery.locator('.gallery-zoom-fit').isVisible(), scale, label);
+      assert.equal(await gallery.locator('.gallery-count span').isVisible(), width >= (text === 100 ? 390 : 478), label);
+      assert(toolbar.width <= width && toolbar.controls.length === (scale ? 8 : 7), label);
       let right = 0;
       for (const box of toolbar.controls) {
         assert(box.width >= 44 && box.height >= 44 && box.left >= right && box.right <= width &&
