@@ -169,10 +169,10 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
     const { context, page, errors } = await setup({ viewport: desktop, reducedMotion: 'reduce' });
     const base = origin + '/#pictures';
     await page.goto(base);
-    const status = page.locator('.site-nav a[href="#status"]');
-    const inactive = await color(status);
-    await status.hover();
-    assert.notEqual(await color(status), inactive, 'Mouse hover still highlights menu links');
+    const about = page.locator('.site-nav a[href="#about"]');
+    const inactive = await color(about);
+    await about.hover();
+    assert.notEqual(await color(about), inactive, 'Mouse hover still highlights menu links');
     const link = page.locator('[data-gallery-id="longship"]');
     await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
     const normal = await tileStyle(link);
@@ -232,31 +232,31 @@ export async function checkGalleryOpeners({ setup, origin, output, passed, loade
 
   for (const interval of [120, 250]) {
     const { context, page, errors } = await setup(mobile);
-    const base = origin + '/#about';
+    const base = origin + '/#pictures';
     await page.goto(base);
-    const link = page.locator('[data-gallery-open="whale"]');
+    const link = page.locator('[data-gallery-id="hammerheads"]');
     await link.evaluate(el => el.scrollIntoView({ block: 'center' }));
     const saved = await page.evaluate(() => scrollY);
     const point = [360, 30];
-    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.hash, point), '#status');
-    const status = page.locator('.site-nav a[href="#status"]');
-    const inactive = await color(status);
+    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.hash, point), '#about');
+    const about = page.locator('.site-nav a[href="#about"]');
+    const inactive = await color(about);
     await page.touchscreen.tap(...await link.evaluate(centre)); await loaded(page);
     await tapSequence(page, point, interval, () => returned(page, link));
     assert.equal(page.url(), base);
     await returned(page, link);
     assert.equal(await page.evaluate(() => scrollY), saved);
     const current = page.locator('.site-nav a[aria-current="location"]');
-    assert.equal(await current.getAttribute('href'), '#about');
+    assert.equal(await current.getAttribute('href'), '#pictures');
     assert.notEqual(await color(current), inactive);
-    assert.equal(await color(status), inactive, 'The second tap must not highlight Status underneath Close');
+    assert.equal(await color(about), inactive, 'The second tap must not highlight About underneath Close');
     await page.keyboard.press('Enter'); await loaded(page);
     await page.locator('.gallery-close').tap(); await returned(page, link);
-    await page.locator('.site-nav a[href="#pictures"]').tap();
-    assert.equal(page.url(), origin + '/#pictures');
+    await page.locator('.site-nav a[href="#film"]').tap();
+    assert.equal(page.url(), origin + '/#film');
     assert.deepEqual(errors, []);
     await context.close();
-    passed(`Double-tap Close at ${interval}ms highlights only About, preserves focus and scroll, first new menu tap works`);
+    passed(`Double-tap Close at ${interval}ms highlights only Pictures, preserves focus and scroll, first new menu tap works`);
   }
 
   {

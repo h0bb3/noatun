@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 
 export async function checkNavigation({ setup, origin, output, passed, loaded, closed }) {
-  const anchors = ['film', 'pictures', 'about', 'status'];
+  const anchors = ['film', 'pictures', 'about'];
   for (const [name, viewport] of [
     ['narrow', { width: 320, height: 640 }],
     ['phone', { width: 390, height: 844 }],
@@ -154,6 +154,8 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
       const t = await prepare({ javaScriptEnabled: javascript, reducedMotion: javascript ? 'reduce' : 'no-preference' });
       await t.page.goto(`${origin}/`);
       const baseMetrics = await t.navMetrics();
+      assert.deepEqual(await t.page.locator('main > section').evaluateAll(sections =>
+        sections.map(section => section.getAttribute('aria-labelledby'))), anchors);
       await t.expectCurrent(null);
       await t.page.keyboard.press('Tab');
       assert(await t.page.locator('.skip-link').evaluate(el => document.activeElement === el));
@@ -182,7 +184,7 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
         assert.deepEqual(await t.navMetrics(), baseMetrics, `Marking #${id} must not change nav dimensions`);
       }
       for (const id of anchors) {
-        await t.page.goto(id === 'status' ? `${origin}/#status` : `${origin}/?section=${id}#${id}`);
+        await t.page.goto(`${origin}/?section=${id}#${id}`);
         await t.target(id); await t.layout();
         await t.expectCurrent(javascript ? id : null);
         assert.deepEqual(await t.navMetrics(), baseMetrics, `Direct #${id} must not change nav dimensions`);
@@ -212,9 +214,9 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
           window.scrollTo(0, Math.round(top - (navHeight + 20)));
         }, zoomMetrics.height);
         await t.expectCurrent('pictures');
-        await t.page.locator('.site-nav a[href="#status"]').press('Enter');
-        await t.target('status');
-        await t.expectCurrent('status');
+        await t.page.locator('.site-nav a[href="#about"]').press('Enter');
+        await t.target('about');
+        await t.expectCurrent('about');
       }
       // Wide fallback fonts must not let an unbroken technical link label overflow.
       await t.page.locator('a[href="https://github.com/awtterpip/bevy_oxr"]').evaluate(el => { el.style.fontFamily = 'monospace'; });
@@ -222,7 +224,7 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
       await t.page.screenshot({ path: resolve(output, `${name}-navigation-200-${javascript ? 'js' : 'nojs'}.png`) });
       for (const input of ['Enter', 'tap']) await t.topAndBack(input, null, javascript);
       await t.finish();
-      passed(`${name}: ${javascript ? 'reduced motion' : 'no-JS'} skip, sections, active nav, Status → ship → Back by Enter and tap, 100/200% text, no overflow/media`);
+      passed(`${name}: ${javascript ? 'reduced motion' : 'no-JS'} skip, sections, active nav, About → ship → Back by Enter and tap, 100/200% text, no overflow/media`);
     }
 
     {
@@ -253,7 +255,7 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
         }
       }
       await t.page.evaluate(y => window.scrollTo(0, y), stops.bottom);
-      await t.expectCurrent('status');
+      await t.expectCurrent('about');
       for (const stop of [...stops.sections].reverse()) {
         await t.page.evaluate(y => window.scrollTo(0, y), stop.y);
         await t.expectCurrent(stop.id);
@@ -275,15 +277,15 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
     {
       const t = await prepare({ reducedMotion: 'no-preference' });
       await t.page.clock.install();
-      await t.page.goto(`${origin}/#status`);
-      await t.target('status');
-      await t.expectCurrent('status');
-      // Let even the poster timeout and the delayed autoplay callback run at Status.
+      await t.page.goto(`${origin}/#about`);
+      await t.target('about');
+      await t.expectCurrent('about');
+      // Let even the poster timeout and the delayed autoplay callback run at About.
       await t.page.clock.fastForward(11000);
       await t.page.clock.fastForward(1500);
       await t.layout();
-      await t.expectCurrent('status');
-      assert.deepEqual(t.media, [], 'Direct Status visit must not start a film');
+      await t.expectCurrent('about');
+      assert.deepEqual(t.media, [], 'Direct About visit must not start a film');
       await t.topAndBack('Enter', async () => {
         await t.page.waitForFunction(() => document.querySelector('.hero').dataset.playback === 'playing');
         await t.page.getByRole('button', { name: 'Pause background video' }).click();
@@ -301,7 +303,7 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
         assert(await t.page.locator('#hero-video').evaluate(video => video.paused && !video.querySelector('source[src]')));
       });
       await t.finish(true);
-      passed(`${name}: direct Status stays quiet, marks Status, ship starts playback once and preserves an explicit pause`);
+      passed(`${name}: direct About stays quiet, marks About, ship starts playback once and preserves an explicit pause`);
     }
 
     {
@@ -360,32 +362,32 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
     }
   }
 
-  // Tall viewport where Status + Footer stay shorter than the window below the nav:
-  // reaching the bottom of the page must still mark Status, and scrolling back up restores About.
+  // Tall viewport where About and the footer stay shorter than the window below the nav:
+  // reaching the bottom of the page must still mark About, and scrolling back up restores Pictures.
   {
-    const { context, page, errors } = await setup({ viewport: { width: 1440, height: 1400 }, reducedMotion: 'reduce' });
+    const { context, page, errors } = await setup({ viewport: { width: 1440, height: 2200 }, reducedMotion: 'reduce' });
     await page.goto(`${origin}/`);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const atEnd = await page.evaluate(() => {
       const navBottom = document.querySelector('.site-nav').getBoundingClientRect().bottom;
-      const statusTop = document.querySelector('section[aria-labelledby="status"]').getBoundingClientRect().top;
-      return { navBottom, statusTop, scrollY, maxScroll: document.documentElement.scrollHeight - innerHeight };
+      const aboutTop = document.querySelector('section[aria-labelledby="about"]').getBoundingClientRect().top;
+      return { navBottom, aboutTop, scrollY, maxScroll: document.documentElement.scrollHeight - innerHeight };
     });
-    assert(atEnd.statusTop > atEnd.navBottom + 2, `Expected tall viewport where Status stays below nav: ${JSON.stringify(atEnd)}`);
-    await page.waitForFunction(() => {
-      const marked = [...document.querySelectorAll('.site-nav a[aria-current]')];
-      return marked.length === 1 && marked[0].getAttribute('href') === '#status' &&
-        marked[0].getAttribute('aria-current') === 'location';
-    });
-    await page.evaluate(y => window.scrollTo(0, y), Math.max(0, atEnd.maxScroll - 120));
+    assert(atEnd.aboutTop > atEnd.navBottom + 2, `Expected tall viewport where About stays below nav: ${JSON.stringify(atEnd)}`);
     await page.waitForFunction(() => {
       const marked = [...document.querySelectorAll('.site-nav a[aria-current]')];
       return marked.length === 1 && marked[0].getAttribute('href') === '#about' &&
         marked[0].getAttribute('aria-current') === 'location';
     });
+    await page.evaluate(y => window.scrollTo(0, y), Math.max(0, atEnd.maxScroll - 120));
+    await page.waitForFunction(() => {
+      const marked = [...document.querySelectorAll('.site-nav a[aria-current]')];
+      return marked.length === 1 && marked[0].getAttribute('href') === '#pictures' &&
+        marked[0].getAttribute('aria-current') === 'location';
+    });
     assert.deepEqual(errors, []);
     await context.close();
-    passed('tall desktop: page end marks Status even when Status starts below the nav, scrolling up restores About');
+    passed('tall desktop: page end marks About even when About starts below the nav, scrolling up restores Pictures');
   }
 
   // Screen rotation (portrait <-> landscape) keeps the marker synced with the live layout and wrapped nav.
@@ -422,22 +424,24 @@ export async function checkNavigation({ setup, origin, output, passed, loaded, c
     await page.waitForFunction(() => document.querySelector('.site-nav a[aria-current="location"]')?.getAttribute('href') === '#about');
     await page.setViewportSize({ width: 390, height: 844 });
     await expectMatchesGeometry();
-    // Rotate again at 200% text so nav switches between wrapped and unwrapped heights.
+    // Three links can fit on one row at 390px even at 200%. Use the
+    // narrower phone to exercise a wrapped navigation before rotation.
+    await page.setViewportSize({ width: 320, height: 640 });
     await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
     await expectMatchesGeometry();
     const wrappedHeight = await page.locator('.site-nav').evaluate(el => el.getBoundingClientRect().height);
-    assert(wrappedHeight > 80, `Expected wrapped nav at 390px 200% text, got ${wrappedHeight}`);
+    assert(wrappedHeight > 80, `Expected wrapped nav at 320px 200% text, got ${wrappedHeight}`);
     await page.setViewportSize({ width: 844, height: 390 });
     await expectMatchesGeometry();
     const unwrappedHeight = await page.locator('.site-nav').evaluate(el => el.getBoundingClientRect().height);
     assert(unwrappedHeight < wrappedHeight, `Expected single-row nav after rotating to 844px (${unwrappedHeight} < ${wrappedHeight})`);
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 320, height: 640 });
     await expectMatchesGeometry();
     await page.locator('.site-nav a.ship').tap();
     await page.waitForFunction(() => scrollY === 0 && document.querySelectorAll('.site-nav a[aria-current]').length === 0);
     assert.deepEqual(errors, []);
     await context.close();
-    passed('rotation: active section follows 390x844 <-> 844x390 at 100% and 200% text without stale nav height');
+    passed('rotation: active section follows 390x844 and 320x640 <-> 844x390 at 100% and 200% text without stale nav height');
   }
 
   // Forced colours (Windows high contrast) replaces backgrounds, so the line must stay visible as a border.

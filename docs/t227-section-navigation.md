@@ -1,9 +1,8 @@
 # t227: section links and keyboard entry
 
-The page has native links to Film, Pictures, About and Status, and an initial
-Skip to content link. The section fragments are `#film`, `#pictures`,
-`#about`, `#status`, and the main skip target is `#content`. Film and Pictures
-now have visible headings; About keeps the existing What it is heading.
+The page has native links to Film, Pictures and About, and an initial
+Skip to content link. The section fragments are `#film`, `#pictures`
+and `#about`. The main skip target is `#content`.
 The links work without JavaScript, and focus their targets on activation.
 
 The navigation wraps at narrow widths and remains visible while scrolling.

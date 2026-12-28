@@ -162,9 +162,8 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
       const filmLinkSpan = document.querySelector('.filmlink span');
       const heroAfter = getComputedStyle(hero, '::after').content;
       const chapterBefore = getComputedStyle(document.querySelector('.chapter'), '::before');
-      const triedDot = getComputedStyle(document.querySelector('.status-head.is-tried'), '::before');
 
-      const breakAvoid = ['.hero', '.feature', '.story', '.status', 'footer', '.notes > div'].map(sel => ({
+      const breakAvoid = ['.hero', '.feature', '.story', 'footer', '.notes > div'].map(sel => ({
         sel,
         breakInside: getComputedStyle(document.querySelector(sel)).breakInside,
       }));
@@ -204,8 +203,6 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
         colors,
         heroAfter,
         chapterRuleBorder: parseFloat(chapterBefore.borderTopWidth),
-        triedDotBorder: parseFloat(triedDot.borderTopWidth),
-        triedDotBox: triedDot.boxSizing,
         heroRect: hero.getBoundingClientRect().toJSON(),
         heroImgRect: heroImg.getBoundingClientRect().toJSON(),
         heroImgVisible: heroImg.checkVisibility({ visibilityProperty: true }),
@@ -249,8 +246,6 @@ export async function checkPrint({ setup, origin, root, output, passed, scrollGa
     // Compact hero poster and clean dark wordmark without drop-shadow or dark gradient scrim.
     assert.equal(data.heroAfter, 'none', `${label}: hero gradient overlay must be removed in print`);
     assert(data.chapterRuleBorder >= 1, `${label}: chapter rule must use border so it prints without background graphics`);
-    assert(data.triedDotBorder >= 4 && data.triedDotBox === 'border-box',
-      `${label}: tried status dot must use border-box border fill so it prints solid without background graphics`);
     assert(data.heroImgVisible, `${label}: hero poster image must be visible in print`);
     assert(data.heroImgRect.width > 100 && data.heroImgRect.height > 60 && data.heroImgRect.height <= 300,
       `${label}: hero poster should render compactly, got ${data.heroImgRect.width}x${data.heroImgRect.height}`);

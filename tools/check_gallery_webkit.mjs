@@ -229,7 +229,7 @@ async function checkDoubleTaps({ setup, origin, passed, loaded }, width, height)
     return [Math.round(box.left + box.width / 4), y];
   });
   const scroll = await page.evaluate(() => scrollY);
-  const status = await page.locator('.site-nav a[href="#status"]').boundingBox();
+  const about = await page.locator('.site-nav a[href="#about"]').boundingBox();
   await page.touchscreen.tap(x, y);
   await loaded(page);
   const nextX = width === 390 ? x + 16 : x;
@@ -243,20 +243,20 @@ async function checkDoubleTaps({ setup, origin, passed, loaded }, width, height)
   await loaded(page);
   assert.equal(page.url(), new URL('#image-longship', origin).href);
 
-  // Aim inside the overlap with Status. Wait for the asynchronous Back
+  // Aim inside the overlap with About. Wait for the asynchronous Back
   // so the second tap really does hit the navigation underneath Close.
   const close = await page.locator('.gallery-close').boundingBox();
-  const point = [Math.min(close.x + close.width / 2, status.x + status.width - 4), 30];
+  const point = [Math.min(close.x + close.width / 2, about.x + about.width - 4), 30];
   assert(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('.gallery-close'), point));
   await page.touchscreen.tap(...point);
   await page.waitForFunction(() => !document.querySelector('#gallery').open);
-  assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.hash, point), '#status');
+  assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).closest('a')?.hash, point), '#about');
   await page.touchscreen.tap(...point);
   assert.equal(page.url(), base);
   await checkFocus(tile, false);
   assert.equal(await page.evaluate(() => scrollY), scroll);
-  await page.locator('.site-nav a[href="#about"]').tap();
-  assert.equal(page.url(), new URL('#about', origin).href);
+  await page.locator('.site-nav a[href="#film"]').tap();
+  assert.equal(page.url(), new URL('#film', origin).href);
   assert.deepEqual(errors, []);
   await context.close();
   passed(`WebKit ${width}x${height}: double-tap opens fitted, Close preserves focus and position, new taps act immediately`);

@@ -58,7 +58,7 @@
     content: ""; position: absolute; left: 0; right: 0; bottom: 7px; box-sizing: border-box;
     height: 2px; border-bottom: 2px solid var(--glow); pointer-events: none;
   }
-  #top, #content, #film, #pictures, #about, #status { scroll-margin-top: calc(78px + 3.2rem); }
+  #top, #content, #film, #pictures, #about { scroll-margin-top: calc(78px + 3.2rem); }
   /* End the film in a band of deep water. A viewport-sized background
      is excluded from Chromium's LCP candidates, hiding poster timing. */
   .hero { border-bottom: 16px solid var(--deep); display: grid; align-items: start; position: relative; min-height: max(100svh, 420px);
@@ -428,9 +428,9 @@
   }
   .shots span::before { flex: none; content: counter(still, decimal-leading-zero); font: .7rem system-ui, sans-serif;
                         font-variant-numeric: tabular-nums; color: var(--glow); letter-spacing: .1em; }
-  /* About and Status (t344): one reading measure of about 75 characters
+  /* About (t344): one reading measure of about 75 characters
      in any system font, and inline links tall enough to tap. */
-  .story p, .notes, .status-details, footer p { max-width: 62ch; }
+  .story p, .notes, footer p { max-width: 62ch; }
   .story p + p { margin-top: 1em; }
   main p a { padding-block: .25em; }
   /* Room inside each line fragment for the ring, without moving text on focus. */
@@ -440,28 +440,16 @@
   .story h3 { font-size: 1.75rem; line-height: 1.15; margin-bottom: 14px; }
   footer, .notes { display: grid; gap: 32px; }
   .notes { gap: 40px; margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--line); }
-  .status .lead { margin-bottom: 0; }
-  /* The two groups read as a legend: a filled mark for what the owner
-     has tried in the headset, an open ring for what waits to be tried. */
-  .status-head { display: flex; align-items: flex-start; gap: 12px; color: var(--foam);
-                 font-size: 1.125rem; font-weight: 500; text-wrap: balance; line-height: 1.4; }
-  .status-head::before { content: ""; flex: none; width: 10px; height: 10px; margin-top: calc(.7em - 5px); border-radius: 50%;
-                         border: 1.5px solid var(--glow); background: var(--glow); }
-  .status-head.is-pending { margin-top: 40px; }
-  .status-head.is-pending::before { background: transparent; border-color: var(--mist); }
-  .status-list { margin: 12px 0 0; padding: 0; list-style: none; color: var(--mist); }
-  .status-list li { padding: .6em 0; border-top: 1px solid var(--line); font-size: 1rem; }
-  .status-list.is-tried li { color: var(--foam); }
-  /* A quiet colophon after chapter 04 (t368): a label, a lower tone and
-     tighter lines keep it from reading as a fifth section. */
+  /* A quiet colophon after About (t368): a label, a lower tone and
+     tighter lines keep it from reading as another section. */
   footer { padding-top: 40px; font-size: 1rem; line-height: 1.5; gap: 14px; color: var(--quiet); }
   footer .chapter { margin-bottom: 6px; }
   .byline { display: flex; align-items: center; gap: .4em; color: var(--foam); }
   .byline .ship { color: var(--glow); margin-right: 12px; }
   @media (min-width: 760px) {
-    .feature, .story, .status { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); gap: min(6vw, 88px); }
+    .feature, .story { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); gap: min(6vw, 88px); }
     .feature { align-items: start; }
-    .story h2, .status h2, .feature h2 { font-size: clamp(2.6rem, 4.7vw, 4.6rem); }
+    .story h2, .feature h2 { font-size: clamp(2.6rem, 4.7vw, 4.6rem); }
     .gallery-intro { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 44px; gap: 1em; }
     .gallery-hint { margin: 0; }
     .shots { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 24px; }
@@ -482,15 +470,15 @@
     footer p:not(.chapter) { grid-column: 2; grid-row: auto; }
   }
   @media (max-width: 1000px) {
-    .feature, .story, .status { display: block; }
-    .story h2, .status .lead { margin-bottom: 32px; }
-    .feature h2, .story h2, .status h2, .gallery-intro h2 { font-size: clamp(2rem, 10.6vw, 3rem); }
+    .feature, .story { display: block; }
+    .story h2 { margin-bottom: 32px; }
+    .feature h2, .story h2, .gallery-intro h2 { font-size: clamp(2rem, 10.6vw, 3rem); }
     .gallery-intro { display: block; }
     .gallery-hint { margin-top: 12px; }
     .film-meta { font-size: 1rem; }
   }
   @media (max-height: 520px) {
-    #content, #film, #pictures, #about, #status { scroll-margin-top: 128px; }
+    #content, #film, #pictures, #about { scroll-margin-top: 128px; }
   }
   /* A tap can leave :hover on the link underneath a closing dialog. */
   @media (hover: hover) {
@@ -550,14 +538,14 @@
     main { max-width: none; padding: 0; }
     section { padding-block: 16px; }
     .feature { padding-top: 16px; }
-    .feature, .story, .status { display: block; }
-    .feature, .story, .status, .notes > div, footer { break-inside: avoid; page-break-inside: avoid; }
+    .feature, .story { display: block; }
+    .feature, .story, .notes > div, footer { break-inside: avoid; page-break-inside: avoid; }
     .chapter { margin-bottom: 6px; font-size: .7rem; color: var(--glow); }
     .chapter::before { width: 24px; height: 0; background: none; border-top: 1px solid currentColor; }
-    h2, .story h2, .status h2, .feature h2, .gallery-intro h2 {
+    h2, .story h2, .feature h2, .gallery-intro h2 {
       font-size: 1.65rem; line-height: 1.1; margin-bottom: 10px; color: var(--foam);
     }
-    h2, h3, .chapter, .gallery-intro, .status-head { break-after: avoid; page-break-after: avoid; }
+    h2, h3, .chapter, .gallery-intro { break-after: avoid; page-break-after: avoid; }
     .lead { max-width: none; margin: 8px 0 10px; }
     .film-meta { justify-content: flex-start; margin: 6px 0 0; font-size: .9rem; color: var(--mist); }
     .filmlink { display: block; min-height: 0; }
@@ -574,17 +562,10 @@
     .shots img { border: 1px solid var(--line); }
     .shots span { margin-top: 5px; font-size: .95rem; line-height: 1.3; gap: 8px; color: var(--foam); }
     .shots span::before { display: inline; font-size: .68rem; color: var(--glow); }
-    .story p, .notes, .status-details, footer p { max-width: none; }
+    .story p, .notes, footer p { max-width: none; }
     .story p + p { margin-top: .75em; }
     .story h3 { font-size: 1.15rem; margin-bottom: 6px; color: var(--foam); }
     .notes { margin-top: 14px; padding-top: 14px; gap: 14px 20px; }
-    .status .lead { margin-bottom: 12px; }
-    .status-head { font-size: 1rem; color: var(--foam); }
-    .status-head::before { box-sizing: border-box; width: 10px; height: 10px; border: 5px solid var(--glow); background: none; }
-    .status-head.is-pending { margin-top: 14px; }
-    .status-head.is-pending::before { border: 1.5px solid var(--quiet); background: none; }
-    .status-list { margin-top: 6px; }
-    .status-list li { padding: .35em 0; font-size: .95rem; }
     footer {
       grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 14px;
       font-size: .88rem; line-height: 1.45; color: var(--quiet);
@@ -622,7 +603,6 @@
   <a href="#film">Film</a>
   <a href="#pictures">Pictures</a>
   <a href="#about">About</a>
-  <a href="#status">Status</a>
 </nav>
 <header class="hero" id="top" tabindex="-1">
   <video id="hero-video" width="1280" height="720" autoplay muted loop playsinline preload="none" poster="img/hero.jpg?v=cc13c2369cfc" aria-hidden="true">
@@ -758,30 +738,6 @@
             WGSL shaders, carried over from the original&rsquo;s WebGPU ones.</p>
         </div>
       </div>
-    </div>
-  </section>
-
-  <section class="status" aria-labelledby="status">
-    <div>
-      <p class="chapter">04 &nbsp; Status</p>
-      <h2 id="status" tabindex="-1">In <em>development</em></h2>
-      <p class="lead">There’s no download yet. Follow the project in
-        <a href="https://h0bb3.github.io/log/2026/11/22/noatun-sunken-gardens.html">the log</a>.</p>
-    </div>
-    <div class="status-details">
-      <h3 class="status-head is-tried" id="status-tried">Tried in the headset</h3>
-      <ul class="status-list is-tried" aria-labelledby="status-tried">
-        <li>The big animals&rsquo; turns and close passes</li>
-        <li>The reef sharks among the rock</li>
-      </ul>
-      <h3 class="status-head is-pending" id="status-pending">Implemented, not yet tried in the headset</h3>
-      <ul class="status-list is-pending" aria-labelledby="status-pending">
-        <li>The sound of the orcas and sharks</li>
-        <li>Small fish making way for the diver</li>
-        <li>Reef fish whose school splits around the diver and closes again</li>
-        <li>Orcas and hammerheads swimming as one group behind a leader, with the orca calf at its mother&rsquo;s side</li>
-        <li>Reef sharks that dart away from a diver who comes too close</li>
-      </ul>
     </div>
   </section>
 
