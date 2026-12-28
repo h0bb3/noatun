@@ -567,7 +567,8 @@ async function checkAll() {
     }
     await page.screenshot({ path: resolve(output, `${name}-gallery.png`) });
     // Icon buttons only, apart from the scale between minus and plus.
-    assert.equal(await page.locator('#gallery button:visible:not(.gallery-strip button)').count(), viewport.width >= 360 ? 9 : 8);
+    assert.equal(await page.locator('#gallery button:visible:not(.gallery-strip button)').count(),
+      8 + (viewport.width >= 360) + await page.locator('.gallery-fullscreen').isVisible());
     assert.deepEqual(await page.locator('#gallery button:visible').evaluateAll(buttons =>
       buttons.map(b => b.textContent.trim()).filter(Boolean)), viewport.width >= 360 ? ['1×'] : []);
     const stage = page.locator('.gallery-stage');

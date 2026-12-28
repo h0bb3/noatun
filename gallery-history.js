@@ -132,9 +132,7 @@
     try {
       if (on) await (shell.requestFullscreen ?? shell.webkitRequestFullscreen).call(shell);
       else await (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
-    } catch { // Refused. The button follows the change events, so it still tells the truth.
-      if (on) wantsFullscreen = false;
-    }
+    } catch {} // Refused. The button follows the change events, so it still tells the truth.
   }
   function toggleFullscreen(event) {
     if (closing || !gallery.open) return;
@@ -648,7 +646,7 @@
   function syncLocation() {
     if (shortcuts.open) hideShortcuts();
     cancelWrite();
-    endReturn(); // Further traversal belongs to the visitor.
+    endReturn();
     const action = closing;
     closing = null;
     escapeDown = false;
@@ -1022,6 +1020,7 @@
   // Fragment traversal applies native scroll/focus after popstate, before hashchange.
   // Finish there, so closing never schedules a scroll that could override the user.
   window.addEventListener('popstate', () => {
+    endReturn(); // Further traversal belongs to the visitor.
     if (location.hash === lastHash) syncLocation();
   });
   window.addEventListener('hashchange', () => {

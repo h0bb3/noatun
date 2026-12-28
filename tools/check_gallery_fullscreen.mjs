@@ -225,14 +225,40 @@ async function checkClose({ setup, origin, passed, loaded }) {
   await page.keyboard.press('f');
   await page.locator('.gallery-close').click();
   await page.waitForURL(base);
+  await page.locator('#gallery').waitFor({ state: 'hidden' });
   await page.goForward();
   await loaded(page);
   await grant(page);
   await settled(page, false);
   assert(await page.locator('#gallery').isVisible());
 
+  // Its refusal must not cancel a newer request either.
+  await page.evaluate(() => {
+    const real = Element.prototype.requestFullscreen;
+    window.held = [];
+    Element.prototype.requestFullscreen = function () {
+      return new Promise((done, refuse) => window.held.push({ grant: () => done(real.call(this)), refuse }));
+    };
+  });
+  await page.keyboard.press('f');
+  await page.locator('.gallery-close').click();
+  await page.waitForURL(base);
+  await page.locator('#gallery').waitFor({ state: 'hidden' });
+  await page.goForward();
+  await loaded(page);
+  await page.keyboard.press('f');
+  await page.evaluate(async () => {
+    window.held[0].refuse(new TypeError('No'));
+    await new Promise(done => setTimeout(done));
+    window.held[1].grant();
+  });
+  await settled(page, true);
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await settled(page, true);
+
   // Going further back must win over the delayed return to the tile.
   await page.goto(new URL('#film', origin).href);
+  await page.reload(); // Drop the held requests.
   await page.locator('.site-nav a[href="#pictures"]').click();
   await tile.click();
   await loaded(page);
@@ -241,13 +267,20 @@ async function checkClose({ setup, origin, passed, loaded }) {
   await page.evaluate(() => history.back());
   await page.waitForURL(base);
   await page.locator('#gallery').waitFor({ state: 'hidden' });
-  await page.evaluate(() => history.back());
+  await settled(page, false);
+  await page.evaluate(() => {
+    // The window can also shrink between popstate and hashchange.
+    window.scrollTo = () => { window.pulled = true; };
+    addEventListener('popstate', () => dispatchEvent(new Event('resize')), { once: true });
+    history.back();
+  });
   await page.waitForURL(new URL('#film', origin).href);
   await settled(page, false);
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   await page.setViewportSize({ width: small.width, height: small.height + 10 });
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   assert(await page.evaluate(y => scrollY < y - 500, before.scroll), 'The film stays in view');
+  assert.equal(await page.evaluate(() => window.pulled), undefined, 'Nothing may scroll for the old opening');
   assert.deepEqual(errors, []);
   await context.close();
   passed('Fullscreen: Close, Escape, Back and an early Close leave it and restore scroll and focus');
