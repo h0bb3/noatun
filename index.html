@@ -217,6 +217,14 @@
     .gallery-picker { padding-inline: 8px 24px; }
     .gallery-picker::after { right: 10px; }
   }
+  /* The ninth target needs 48px more than the full row above. Narrower
+     windows keep their eight, and F still works there. */
+  @container (width < calc(356px + 18rem)) {
+    .gallery .gallery-fullscreen { display: none; }
+  }
+  .gallery-shell:fullscreen { background: #02090d; }
+  /* Safari on iPad lays its own close button over the top of the page. */
+  :fullscreen .gallery-toolbar { margin-top: env(fullscreen-inset-top, 0px); }
   @container (width < calc(322px + 8rem)) {
     .gallery-toolbar { gap: 2px; }
     .gallery-picker { padding-inline: 5px 20px; }
@@ -275,9 +283,9 @@
   @media (forced-colors: active) {
     .gallery-shortcuts, .shortcuts-body kbd { border-color: CanvasText; }
   }
-  .gallery-pause, .gallery-play[aria-pressed="true"] svg:first-child { display: none; }
-  .gallery .gallery-play[aria-pressed="true"] { color: var(--glow); border-color: var(--line); background: rgba(4,22,29,.5); }
-  .gallery-play[aria-pressed="true"] .gallery-pause { display: block; }
+  .gallery-toolbar button svg + svg, .gallery-toolbar [aria-pressed="true"] svg:first-child { display: none; }
+  .gallery .gallery-toolbar [aria-pressed="true"] { color: var(--glow); border-color: var(--line); background: rgba(4,22,29,.5); }
+  .gallery-toolbar [aria-pressed="true"] svg + svg { display: block; }
   .gallery-copied, .gallery-copy.is-copied svg:first-child { display: none; }
   .gallery-copy.is-copied .gallery-copied { display: block; color: var(--glow); }
   .gallery-copy-status { position: absolute; top: calc(100% + 6px); right: 8px; max-width: calc(100% - 16px); margin: 0;
@@ -780,6 +788,7 @@
       <button class="gallery-play" type="button" aria-label="Slideshow" aria-pressed="false" title="Play slideshow (P)" aria-keyshortcuts="P"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8.5 6l9.5 6-9.5 6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-pause"><path d="M9 6v12M15 6v12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
       <button class="gallery-copy" type="button" aria-label="Copy image link" title="Copy image link (C)" aria-keyshortcuts="C"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" class="gallery-copied"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="gallery-help" type="button" aria-label="Shortcuts" title="Shortcuts (?)" aria-keyshortcuts="?" aria-haspopup="dialog" aria-controls="gallery-shortcuts" aria-expanded="false"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.3 9a2.7 2.7 0 1 1 4.3 2.2Q12 12.3 12 13.5M12 16.8v.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+      <button class="gallery-fullscreen" type="button" aria-label="Fullscreen" aria-pressed="false" title="Fullscreen (F)" aria-keyshortcuts="F" hidden><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9.5V5h4.5M14.5 5H19v4.5M19 14.5V19h-4.5M9.5 19H5v-4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9.5 5v4.5H5M19 9.5h-4.5V5M14.5 19v-4.5H19M5 14.5h4.5V19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button class="gallery-close" type="button" aria-label="Close" title="Close (Esc)" aria-keyshortcuts="Escape" autofocus><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <p class="gallery-copy-status" role="status"></p>
     </header>
@@ -816,6 +825,7 @@
         <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Zoom in / out / fit</dd>
         <dt><kbd>P</kbd></dt><dd>Play / pause slideshow</dd>
         <dt><kbd>C</kbd></dt><dd>Copy image link</dd>
+        <dt class="shortcuts-fullscreen" hidden><kbd>F</kbd></dt><dd class="shortcuts-fullscreen" hidden>Fullscreen</dd>
         <dt><kbd>?</kbd></dt><dd>Toggle shortcuts</dd>
         <dt><kbd>Esc</kbd></dt><dd>Close help or viewer</dd>
       </dl>

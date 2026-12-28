@@ -211,6 +211,10 @@ export async function checkGalleryRecovery({ setup, origin, root, output, passed
       await t.page.keyboard.press('Tab');
       assert(await t.page.locator('.gallery-help').evaluate(el => document.activeElement === el));
       await t.page.keyboard.press('Tab');
+      if (await t.page.locator('.gallery-fullscreen').isVisible()) {
+        assert(await t.page.locator('.gallery-fullscreen').evaluate(el => document.activeElement === el));
+        await t.page.keyboard.press('Tab');
+      }
       assert(await t.page.locator('.gallery-close').evaluate(el => document.activeElement === el));
       for (let i = 0; i < 3; i++) await t.page.keyboard.press('Tab');
       assert(await t.retry.evaluate(el => document.activeElement === el));

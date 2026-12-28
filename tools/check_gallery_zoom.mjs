@@ -24,6 +24,7 @@ export async function checkZoomSteps({ setup, origin, output, passed, loaded }) 
       ['.gallery-zoom-in', 'Zoom in (+)', 'Plus ='],
       ['.gallery-copy', 'Copy image link (C)', 'C'],
       ['.gallery-help', 'Shortcuts (?)', '?'],
+      ['.gallery-fullscreen', 'Fullscreen (F)', 'F'],
       ['.shortcuts-close', 'Close shortcuts (Esc)', 'Escape'],
     ]) {
       const button = page.locator(selector);
