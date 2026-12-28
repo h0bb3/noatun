@@ -1712,3 +1712,29 @@ the other samples.
   The offline receipt fixture gives each closed-port request its own
   short timeout. Windows can otherwise spend the full one-second test
   deadline on the first connection. Live timeouts are unchanged.
+
+## Gallery fullscreen (t1418)
+
+- Fullscreen goes on `.gallery-shell`. Browsers refuse it on a `dialog`,
+  and Playwright WebKit 27.2 draws a fullscreen `:root` over the open
+  dialog. The shell works in both, with help opening above it.
+- The ninth toolbar button needs 48px beyond the full row, so it shows from
+  644px at normal text and 932px at 200%. Narrower toolbars are unchanged.
+  F works at every width where the browser supports fullscreen, and help
+  then lists it. The name stays **Fullscreen** with `aria-pressed`.
+- Real Chromium and WebKit windows spend Escape on fullscreen without
+  sending the page a keydown, even with help open. If the key is held, the
+  page then gets only repeats. Those must not close the viewer, so an
+  Escape repeat without its first press is ignored. A synthetic Escape
+  in headless Chromium does reach the page, as `cancel`.
+- Close, Back and an early Close (before the request is granted) leave
+  fullscreen too. The window can shrink after the change event, so the
+  reading position is restored again on resize for up to two seconds,
+  until the visitor scrolls, presses or types.
+- `env(fullscreen-inset-top)` leaves room for the close button Safari on
+  iPad lays over the page. This has not been tried on an iPad.
+- `tools/check_gallery_fullscreen.mjs` runs in both suites. Use
+  `--fullscreen`, or `--fullscreen-live` on Pages. Headless windows keep
+  their size in fullscreen, so the test resizes the viewport itself.
+- WebKit lacks system libraries on homarchy. Run its suite in the
+  `mcr.microsoft.com/playwright:v<version>-noble` container instead.

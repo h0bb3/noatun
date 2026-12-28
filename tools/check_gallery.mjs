@@ -14,6 +14,7 @@ import { checkZoomSteps } from './check_gallery_zoom.mjs';
 import { checkFilmstrip } from './check_gallery_strip.mjs';
 import { checkSlideshow } from './check_gallery_slideshow.mjs';
 import { checkShortcuts } from './check_gallery_shortcuts.mjs';
+import { checkFullscreen } from './check_gallery_fullscreen.mjs';
 import { checkHeroPlayback } from './check_hero_playback.mjs';
 import { checkPrint } from './check_print.mjs';
 import { checkFilmPlayer } from './check_film_player.mjs';
@@ -27,7 +28,8 @@ import { denyClipboard, missingImage } from './recovery_fixtures.mjs';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const webkitOnly = process.argv.includes('--webkit');
 const shortcutsOnly = process.argv.includes('--shortcuts') || process.argv.includes('--shortcuts-live');
-const live = ['--readability-live', '--filmstrip-live'].includes(process.argv[2]) || process.argv.includes('--shortcuts-live');
+const fullscreenOnly = process.argv.includes('--fullscreen') || process.argv.includes('--fullscreen-live');
+const live = ['--readability-live', '--filmstrip-live'].includes(process.argv[2]) || process.argv.includes('--shortcuts-live') || process.argv.includes('--fullscreen-live');
 const readabilityOnly = ['--readability', '--readability-live'].includes(process.argv[2]);
 const stripOnly = ['--filmstrip', '--filmstrip-live'].includes(process.argv[2]);
 const output = resolve(root, '.local/gallery-qa', live ? 'live' : '', webkitOnly ? 'webkit' : '');
@@ -134,12 +136,14 @@ try {
     console.log(`Gallery test server: ${origin}`);
   }
   if (shortcutsOnly) await checkShortcuts({ setup, origin, output, passed, loaded });
+  else if (fullscreenOnly) await checkFullscreen({ setup, origin, output, passed, loaded });
   else if (stripOnly) await checkFilmstrip({ setup, origin, output, passed, loaded });
   else if (webkitOnly) {
     const { checkGalleryWebKit } = await import('./check_gallery_webkit.mjs');
     await checkFilmstrip({ setup, origin, output, passed, loaded });
     await checkSlideshow({ setup, origin, output, passed, loaded });
     await checkShortcuts({ setup, origin, output, passed, loaded });
+    await checkFullscreen({ setup, origin, output, passed, loaded });
     await checkZoomSteps({ setup, origin, output, passed, loaded });
     await checkRapidHistory({ setup, origin, passed, loaded, closed });
     await checkPortraitArrows();
@@ -433,6 +437,7 @@ async function checkAll() {
   await checkFilmstrip({ setup, origin, output, passed, loaded });
   await checkSlideshow({ setup, origin, output, passed, loaded });
   await checkShortcuts({ setup, origin, output, passed, loaded });
+  await checkFullscreen({ setup, origin, output, passed, loaded });
   await checkPortraitArrows();
   await checkZoomSteps({ setup, origin, output, passed, loaded });
   await checkZoomResize(true);

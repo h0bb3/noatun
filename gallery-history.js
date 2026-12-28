@@ -26,6 +26,7 @@
   const copy = gallery.querySelector('.gallery-copy');
   const copyStatus = gallery.querySelector('.gallery-copy-status');
   const play = gallery.querySelector('.gallery-play');
+  const fullscreen = gallery.querySelector('.gallery-fullscreen');
   const help = gallery.querySelector('.gallery-help');
   const shortcuts = gallery.querySelector('.gallery-shortcuts');
   const dismiss = shortcuts.querySelector('.shortcuts-close');
@@ -67,6 +68,9 @@
   let suppressClick = false;
   let pickerPressed = false;
   let pickerFrame = null;
+  let onFullscreen = false;
+  let entering = false;
+  let leaving = null;
   gallery.hidden = false;
 
   function imageURL(index) {
@@ -116,6 +120,59 @@
     else queueSlide();
   }
   play.addEventListener('click', toggleSlideshow);
+  // Browsers refuse fullscreen on a dialog, and WebKit draws a fullscreen page
+  // over an open one. The shell holds the whole viewer. Help opens above it.
+  const shell = gallery.querySelector('.gallery-shell');
+  const canFullscreen = Boolean(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  function isFullscreen() {
+    return (document.fullscreenElement ?? document.webkitFullscreenElement) === shell;
+  }
+  async function setFullscreen(on) {
+    entering = on;
+    try {
+      if (on) await (shell.requestFullscreen ?? shell.webkitRequestFullscreen).call(shell);
+      else await (document.exitFullscreen ?? document.webkitExitFullscreen).call(document);
+    } catch {} // Refused. The button follows the change events, so it still tells the truth.
+    entering = false;
+  }
+  function toggleFullscreen(event) {
+    if (closing || !gallery.open) return;
+    setFullscreen(!isFullscreen());
+    guardDoubleClick(event, true); // The toolbar moves away under the pointer.
+  }
+  function syncFullscreen() {
+    const on = isFullscreen();
+    // Close can beat a request that is still being granted.
+    if (on && !gallery.open) return setFullscreen(false);
+    fullscreen.setAttribute('aria-pressed', String(on));
+    fullscreen.title = on ? 'Exit fullscreen (F)' : 'Fullscreen (F)';
+    settleReturn();
+  }
+  // The window shrinks after Close, sometimes a little after the change event.
+  // Return to the reading position again until the visitor takes over.
+  function settleReturn() {
+    if (leaving && !gallery.open && !isFullscreen()) leaving.restore();
+  }
+  function endReturn() {
+    clearTimeout(leaving?.timer);
+    leaving = null;
+  }
+  if (canFullscreen) {
+    fullscreen.hidden = false;
+    for (const row of shortcuts.querySelectorAll('.shortcuts-fullscreen')) row.hidden = false;
+    fullscreen.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    document.addEventListener('webkitfullscreenchange', syncFullscreen);
+    window.addEventListener('resize', settleReturn);
+    for (const type of ['wheel', 'pointerdown', 'keydown']) window.addEventListener(type, endReturn, { capture: true, passive: true });
+    // Leaving a large screen can hide the button while it has focus.
+    gallery.addEventListener('focusin', event => { onFullscreen = event.target === fullscreen; });
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => {
+      if (!onFullscreen || !gallery.open || shortcuts.open || fullscreen.getClientRects().length) return;
+      onFullscreen = false;
+      stage.focus({preventScroll: true});
+    }).observe(gallery);
+  }
   function showShortcuts(event) {
     if (closing || !gallery.open || shortcuts.open) return;
     pauseSlideshow();
@@ -526,6 +583,7 @@
   }
   function openImage(index) {
     if (!gallery.open) {
+      endReturn();
       const entry = ownedEntry();
       prepareOpen(entry ? null : links[0]);
       // Even a manually changed hash can be undone with browser Back.
@@ -567,8 +625,14 @@
     retry.hidden = true;
     stage.setAttribute('aria-busy', 'false');
     fitImage();
+    const wasFullscreen = entering || isFullscreen();
+    if (isFullscreen()) setFullscreen(false);
     // Let unrelated fragment navigation keep its native anchor scrolling.
     if (location.hash && location.hash !== baseHash) return;
+    returnToPage(action);
+    if (wasFullscreen) leaving = { restore: () => returnToPage(action), timer: setTimeout(endReturn, 2000) };
+  }
+  function returnToPage(action) {
     if (action?.direct) {
       // A shared link has no opener. Centre the last selection below the
       // sticky nav, or show its top if the tile is taller than the space.
@@ -781,7 +845,14 @@
     if (index >= 0) bindOpener(link, index, `about:${id}`);
   });
   close.addEventListener('click', requestClose);
-  gallery.addEventListener('cancel', event => { event.preventDefault(); requestClose(); });
+  gallery.addEventListener('cancel', event => {
+    event.preventDefault();
+    // Escape leaves fullscreen first. Most browsers do that by themselves.
+    if (isFullscreen() && event.cancelable) {
+      escapeDown = false;
+      setFullscreen(false);
+    } else requestClose();
+  });
   gallery.querySelector('.gallery-prev').addEventListener('click', () => navigate(current - 1));
   gallery.querySelector('.gallery-next').addEventListener('click', () => navigate(current + 1));
   // Pointer gestures on the picture: tap/click zooms, horizontal swipes browse
@@ -853,6 +924,8 @@
   window.addEventListener('blur', () => { escapeDown = false; });
   gallery.addEventListener('keydown', event => {
     if (event.isComposing) return;
+    // A held Escape that has just left fullscreen or help must not close too.
+    if (event.key === 'Escape' && event.repeat && !escapeDown) return event.preventDefault();
     escapeDown = !shortcuts.open && event.key === 'Escape';
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === '?' && event.target !== linkValue && event.target !== picker) {
@@ -894,6 +967,11 @@
     if (event.key === 'p' || event.key === 'P') {
       event.preventDefault();
       if (!event.repeat) toggleSlideshow();
+      return;
+    }
+    if (canFullscreen && (event.key === 'f' || event.key === 'F')) {
+      event.preventDefault();
+      if (!event.repeat) toggleFullscreen();
       return;
     }
     if (zoomReady() && ['+', '=', '-', '−', '0'].includes(event.key)) {

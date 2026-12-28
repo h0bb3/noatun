@@ -47,9 +47,10 @@ export async function checkShortcuts({ setup, origin, output, passed, loaded }) 
           .map(c => c.getBoundingClientRect().toJSON()),
       }));
       const scale = width >= (text === 100 ? 360 : 404);
+      const full = await page.evaluate(() => document.fullscreenEnabled) && width >= (text === 100 ? 644 : 932);
       assert.equal(await gallery.locator('.gallery-zoom-fit').isVisible(), scale, label);
       assert.equal(await gallery.locator('.gallery-count span').isVisible(), width >= (text === 100 ? 390 : 478), label);
-      assert(toolbar.width <= width && toolbar.controls.length === (scale ? 8 : 7), label);
+      assert(toolbar.width <= width && toolbar.controls.length === (scale ? 8 : 7) + full, label);
       let right = 0;
       for (const box of toolbar.controls) {
         assert(box.width >= 44 && box.height >= 44 && box.left >= right && box.right <= width &&
@@ -61,7 +62,7 @@ export async function checkShortcuts({ setup, origin, output, passed, loaded }) 
       await key('?');
       await focused(dismiss, true);
       assert.equal(await help.getAttribute('aria-expanded'), 'true');
-      assert.deepEqual(await panel.locator('kbd').allTextContents(), ['←', '→', 'Home', 'End', '+', '−', '0', 'P', 'C', '?', 'Esc']);
+      assert.deepEqual(await panel.locator('kbd').allTextContents(), ['←', '→', 'Home', 'End', '+', '−', '0', 'P', 'C', 'F', '?', 'Esc']);
       assert.equal(await panel.locator('.shortcuts-touch').isVisible(), touch);
       const box = await panel.boundingBox();
       assert(box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, label);
